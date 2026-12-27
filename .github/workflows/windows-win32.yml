@@ -1,0 +1,108 @@
+name: Windows Win32 reference
+
+# Builds the unchanged i386-win32 target with the documented toolchain
+# (Lazarus 4.4, FPC 3.2.2) on real Windows and renders every sample scene.
+
+on:
+  push:
+    branches: ['test/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-win32-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  win32:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      LAZARUS_URL: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2032%20bits/Lazarus%204.4/lazarus-4.4-fpc-3.2.2-win32.exe/download
+      LAZARUS_SHA256: '67fbcc3977da54ba45dc82be94b8d13c00ad9c9b4a825beb0219206f993b79f1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Lazarus 4.4 with FPC 3.2.2 (win32)
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'lazarus-setup.exe'
+          curl.exe -fsSL --retry 5 --retry-all-errors -o $setup $env:LAZARUS_URL
+          if ($LASTEXITCODE -ne 0) { throw "download failed ($LASTEXITCODE)" }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($hash -ne $env:LAZARUS_SHA256) { throw "checksum mismatch: $hash" }
+          $p = Start-Process $setup -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=C:\lazarus'
+          if ($p.ExitCode -ne 0) { throw "installer failed ($($p.ExitCode))" }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $fpc = 'C:\lazarus\fpc\3.2.2\bin\i386-win32\ppc386.exe'
+          & 'C:\lazarus\lazbuild.exe' "--primary-config-path=$env:RUNNER_TEMP\lazcfg" --lazarusdir=C:\lazarus `
+            "--compiler=$fpc" --cpu=i386 --os=win32 --build-all Mandelbulb3D.lpi 2>&1 | Tee-Object build.log
+          if ($LASTEXITCODE -ne 0) { throw "lazbuild failed ($LASTEXITCODE)" }
+          if (-not (Test-Path Mandelbulb3D.exe)) { throw 'Mandelbulb3D.exe was not produced' }
+
+      # A scene passes only if the program exits 0 within the time limit and
+      # writes an image that is not a single colour. No golden images yet.
+      - name: Render sample scenes
+        shell: pwsh
+        timeout-minutes: 60
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force renders | Out-Null
+          $failed = 0
+          $scenes = Get-ChildItem M3Parameter -Filter *.m3p | Sort-Object Name
+          if ($scenes.Count -eq 0) { throw 'no scenes found' }
+          foreach ($s in $scenes) {
+            $png = Join-Path $PWD "renders\$($s.BaseName).png"
+            $start = Get-Date
+            $p = Start-Process .\Mandelbulb3D.exe -PassThru -ArgumentList '--render', "`"$($s.FullName)`"", '--output', "`"$png`"", '--width', '200', '--height', '150', '--threads', '1'
+            $null = $p.Handle  # keeps ExitCode readable after the process ends
+            if (-not $p.WaitForExit(120000)) {
+              $p.Kill(); $p.WaitForExit()
+              $result = 'timeout'
+            } elseif ($p.ExitCode -ne 0) {
+              $result = "exit $($p.ExitCode)"
+            } elseif (-not (Test-Path -LiteralPath $png)) {
+              $result = 'no image'
+            } else {
+              $result = 'blank image'
+              try {
+                $bmp = [System.Drawing.Bitmap]::new($png)
+                $first = $bmp.GetPixel(0, 0).ToArgb()
+                for ($y = 0; $y -lt $bmp.Height -and $result -ne 'ok'; $y++) {
+                  for ($x = 0; $x -lt $bmp.Width; $x++) {
+                    if ($bmp.GetPixel($x, $y).ToArgb() -ne $first) { $result = 'ok'; break }
+                  }
+                }
+                $bmp.Dispose()
+              } catch { $result = 'unreadable image' }
+            }
+            if ($result -ne 'ok') { $failed++ }
+            $row = [pscustomobject]@{ scene = $s.Name; result = $result; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1) }
+            $row | Export-Csv renders\summary.csv -Append -NoTypeInformation
+            Write-Host "$($row.result)`t$($row.seconds)s`t$($row.scene)"
+          }
+          $line = "$($scenes.Count - $failed) of $($scenes.Count) scenes passed"
+          Write-Host $line
+          $line >> $env:GITHUB_STEP_SUMMARY
+          Import-Csv renders\summary.csv | Where-Object result -ne 'ok' |
+            ForEach-Object { "- $($_.result): $($_.scene)" >> $env:GITHUB_STEP_SUMMARY }
+          if ($failed -gt 0) { exit 1 }
+
+      - name: Upload build and renders
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: win32-reference
+          path: |
+            build.log
+            mb3d_startup.log
+            Mandelbulb3D.exe
+            renders/
+          if-no-files-found: ignore
+          retention-days: 14
