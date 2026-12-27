@@ -92,6 +92,9 @@ def check_volume(folder):
     check(position != direct, "missing positional light")
     check(render(1, "directional") != direct, "missing directional light")
     render(3, "off-light", reject=True)
+    data[660:692] = data[500:532]  # light 6 enabled, distinct from a missing light 7
+    render(6, "sixth-light")
+    render(7, "invalid-light", reject=True)
 
 
 def rejected_slots(folder):

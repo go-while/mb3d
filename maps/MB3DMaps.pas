@@ -397,7 +397,7 @@ procedure CalculateVolumeRows(var MCTparas: TMCTparameter; var It3Dext: TIterati
 var ps: PSingle;
     bInsideTmp: LongBool;
     x, y, side, HS: Integer;
-    RStepFactorDiff, RLastStepWidth, st2, maxDist, dist, sgl: Single;
+    RStepFactorDiff, RLastStepWidth, st2, maxDist, dist, PrevDist, sgl: Single;
     ds, zz, zzmul, RLastDE: Double;
     vec, v: TVec3D;
     ms: TSMatrix3;
@@ -467,7 +467,15 @@ begin
               RLastDE := ds;
               RLastStepWidth := MinCS(MaxCS(s011, (ds - msDEsub * msDEstop) * sZstepDiv * RStepFactorDiff),
                                       MaxCS(msDEstop, 0.4) * mctMH04ZSD);
+              PrevDist := dist;
               dist := dist + RLastStepWidth;
+              // At high zoom a positive step can be smaller than half a
+              // Single ULP. Never publish a partial map or loop forever.
+              if not (dist > PrevDist) then
+              begin
+                MCalcStop := True;
+                Exit;
+              end;
               mAddVecWeight(@It3Dext.C1, @vec, RLastStepWidth * StepWidth);
               zz := zz + RLastStepWidth * zzmul;
               msDEstop := DEstop * (1 + Abs(zz) * mctDEstopFactor);

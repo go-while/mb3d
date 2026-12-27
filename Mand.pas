@@ -1632,6 +1632,10 @@ begin
     Shape1.Visible := False;
     Inc(RepaintCounter);
     MHeader.bHScalculated := 0;
+    // MakeHeader clamps the light number entered in the editor to 1..6.
+    // Reject invalid input before the CLI can silently substitute light 6.
+    if HeadlessMode and (MHeader.bCalc3D <> 0) and ((MHeader.bVolLightNr and 7) > 6) then
+      raise Exception.Create('Selected volume light is unavailable.');
     if bMakeHeader then
     begin
       MakeHeader;
@@ -1675,8 +1679,7 @@ begin
     if HeadlessMode and (MHeader.bCalc3D <> 0) and ((MHeader.bVolLightNr and 7) > 0) then
     begin
       bSRVolLightMapCalculated := False;
-      if ((MHeader.bVolLightNr and 7) > 6) or
-         ((MHeader.Light.Lights[(MHeader.bVolLightNr and 7) - 1].Loption and 3) <> 0) then
+      if (MHeader.Light.Lights[(MHeader.bVolLightNr and 7) - 1].Loption and 3) <> 0 then
         raise Exception.Create('Selected volume light is unavailable.');
       if not CalcVolumeMapSync(@MHeader, @HeaderLightVals) then
         raise Exception.Create('Volume light map calculation failed or was cancelled.');
