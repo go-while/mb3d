@@ -1058,6 +1058,14 @@ var i: Integer;
     {$ENDIF}
 begin
     if ListBoxEx15.Visible then ShowListBox(ListBoxEx15, False);
+    {$IFNDEF CPUI386}
+    // Workers borrow the active slots' variable buffers until rendering ends.
+    if Mand3DForm.MCalcThreadStats.iProcessingType > 0 then
+    begin
+      Mand3DForm.OutMessage('Stop the render before changing formulas.');
+      Exit;
+    end;
+    {$ENDIF}
     s := Trim(FName);
     success := False;
     if s <> '' then
