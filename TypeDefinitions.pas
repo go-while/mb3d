@@ -84,7 +84,12 @@ type
   TFormulaInitialization = procedure(PIteration3D: Pointer);
   TPFormulaInitialization = ^TFormulaInitialization;
   TIFSIteration = procedure;
+  TPFormulaMaps = ^TFormulaMaps;
+  {$IFDEF CPUI386}
   TLMSfunction  = function (PVec3D: TPVec3D; MapNr: Integer): TVec3D;
+  {$ELSE}
+  TLMSfunction  = function (PVec3D: TPVec3D; MapNr: Integer; Maps: TPFormulaMaps): TVec3D;
+  {$ENDIF}
 
   TIteration3Dext = packed record
     J4:         Double;     //-56   4d extension         FastMove(dJUx, It3Dex.J1, 168);
@@ -131,6 +136,9 @@ type
     bIsInsideRender: LongBool; //+384 for dIFS to calc always all iters when inside
     OTrapMode:  Integer;
     OTrapDE:    Double;
+    {$IFNDEF CPUI386}
+    FormulaMaps: TPFormulaMaps;
+    {$ENDIF}
 
  //   maxIt2:     Integer;     //for DEcomb with different Maxits
  //   DEoption2:  Integer;
@@ -188,6 +196,7 @@ type
     LMa:          array of Cardinal;  //the lightmap, twice as much for 64bit
   end;
   TPLightMap = ^TLightMap;
+  TFormulaMaps = array[0..2] of TLightMap;
   TLCol8 = packed record
     Position: Word;
     ColorDif: Cardinal;
@@ -721,6 +730,10 @@ type
     withZBuffer:      boolean;
     MCrecordExt:      TPMCrecordExt;
     SLoffsetExt:      Integer;
+    {$IFNDEF CPUI386}
+    // Record assignment retains the loaded pixel arrays for each worker.
+    FormulaMaps:      TFormulaMaps;
+    {$ENDIF}
   end;
   PMCTparameter = ^TMCTparameter;
 

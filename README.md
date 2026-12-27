@@ -101,13 +101,19 @@ before editing scenes in an experimental build.
   Box, Bulbox, Folding Int Pow and Aexion C. Start with the supplied box or
   `QuatP4hybridJulia.m3p`. The latter combines Quaternion and Integer Power.
 - Try `DEcomb1.m3p`, `MengerTrees.m3p` or `Lenord - The Beanstalk.m3p` for
-  examples using the 22 stock formulas in [NativeFormulas.pas](NativeFormulas.pas).
+  examples using the 51 stock formulas in [NativeFormulas.pas](NativeFormulas.pas).
   Keep the matching `M3Formulas` files beside the program. Win64 checks each
   file against its SHA-256 digest using Windows CNG and reads the options
   from those same bytes. LF and CRLF line endings both work. Even a change
   in a description requires the original file to be restored.
+- Try `ApolloBalloons dIFS.m3p` for repeated transforms, `dIFS heart shrub
+  otrap.m3p` for map sampling, or `genQuat helix mix.m3p` for a combination.
+  Keep `M3Maps` beside the program. Up to three distinct formula maps can
+  be active at once. A missing static map stops the render. Each dIFS orbit
+  needs a counted shape. Use a DE combination to put normal formulas and
+  dIFS in separate parts. Interpolation does not support dIFS.
 - Only native callbacks compiled into the application run on Win64.
-  For other `.m3f` files, the formula compiler, dIFS and the two internal
+  For other `.m3f` files, the formula compiler and the two internal
   test formulas, use Win32 with trusted input. An unsupported active slot
   stops the Win64 load. Both builds accept up to six slots and parameter
   ID 44. Neither opens the eight-slot ID 45 format.

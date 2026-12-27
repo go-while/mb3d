@@ -138,14 +138,17 @@ end;
 // a weight is zero. In other modes the counts control which slots run.
 function PortableFormulaError(const Addon: THeaderCustomAddon; Before42: Boolean): String;
 var
-  I, J, Mode, Last, Split, DE: Integer;
-  FirstUsed, SecondUsed: Boolean;
+  I, J, Mode, Last, Split, DE, Part: Integer;
+  Used, Shapes, Orbits: array[0..1] of Boolean;
+  OldMix: Boolean;
   Name: String;
 begin
   Result := '';
   Mode := Addon.bOptions1 and 3;
-  if (Mode = 3) or ((Mode = 2) and (Addon.bOptions3 >= 5)) then
-    Exit('Win64 does not support dIFS or mix mode.');
+  // Before version 42 the second mix variant stores the dIFS shape first.
+  OldMix := Before42 and (Mode = 2) and (Addon.bOptions3 = 6);
+  if (Mode = 3) or ((Mode = 2) and (Addon.bOptions3 > 5) and not OldMix) then
+    Exit('Unsupported hybrid mode.');
   if Mode = 1 then Last := 1
   else begin
     Last := High(Addon.Formulas);
@@ -154,8 +157,9 @@ begin
   // Match CheckHybridOptions. Older DE combinations always start with F1.
   Split := Max(1, Min(Last, Addon.bHybOpt2 and 7));
   if Before42 then Split := 1;
-  FirstUsed := False;
-  SecondUsed := False;
+  FillChar(Used, SizeOf(Used), 0);
+  FillChar(Shapes, SizeOf(Shapes), 0);
+  FillChar(Orbits, SizeOf(Orbits), 0);
   for I := 0 to Last do
     with Addon.Formulas[I] do
     begin
@@ -163,12 +167,15 @@ begin
          not (Before42 and (Mode = 2) and (I = 0)) then Continue;
       if (Mode <> 1) and (iItCount < 0) then
         Exit(Format('Invalid iteration count in formula slot %d.', [I + 1]));
+      Part := Ord((Mode = 2) and (I >= Split));
+      if OldMix then Part := 1 - Part;
+      DE := 0;
       if (iFnr >= 20) and StockFromName(CustomFtoStr(CustomFname), DE) then
       begin
         if (iOptionCount < 0) or (iOptionCount > 16) then
           Exit(Format('Invalid option count in formula slot %d.', [I + 1]));
-        // A transform updates state without advancing the escape counter.
-        if DE < 0 then Continue;
+        if (Mode = 1) and (DE >= 20) then
+          Exit('dIFS cannot be used in an interpolation hybrid.');
       end
       else if (iFnr < 0) or (iFnr > 9) or (iFnr in [7, 8]) then
       begin
@@ -184,10 +191,17 @@ begin
         Exit(Format('Win64 does not support formula %s in slot %d. Open this scene in Win32.',
           [Name, I + 1]));
       end;
-      if I < Split then FirstUsed := True else SecondUsed := True;
+      if DE >= 20 then Shapes[Part] := True else Orbits[Part] := True;
+      if Shapes[Part] and Orbits[Part] then
+        Exit('Separate dIFS from other formulas using a DE combination.');
+      // Both transform kinds update state without advancing the counter.
+      if DE in [0..20] then Used[Part] := True;
     end;
-  if not (FirstUsed or SecondUsed) or ((Mode = 2) and not (FirstUsed and SecondUsed)) then
-    Result := 'Each hybrid must have at least one counted formula.';
+  if not Used[0] or ((Mode = 2) and not Used[1]) then
+    Exit('Each hybrid needs a counted formula or dIFS shape.');
+  if (Mode = 2) and (Addon.bOptions3 >= 5) and
+     (Shapes[0] or not Shapes[1]) then
+    Result := 'Mix requires a regular hybrid followed by dIFS.';
 end;
 {$ENDIF}
 

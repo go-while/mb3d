@@ -56,6 +56,7 @@ implementation
 uses Math, DivUtils, formulas, CustomFormulas, Mand, SysUtils, LightAdjust,
      Navigator, Animation, Interpolation, PaintThread, Types, DOF, Tiling,
      FileHandling, Calc, MB3DMaps{, OTrapDEcalc}
+     {$IFNDEF CPUI386}, HeadlessRender{$ENDIF}
      {$IFDEF FPC_DIAG}, DiagHarness{$ENDIF};
 
 function GetDEstopFactor(Header: TPMandHeader10): Double;
@@ -706,12 +707,14 @@ begin
       with Result do
       begin
         bMCTisValid := (n >= 0) and (DEoption >= 0) and ((DEoption2 >= 0) or not bIsDEcomb);
+        {$IFDEF CPUI386}
         if ((DEoption = 20) or (DEoption2 = 20)) and not SupportSSE2 then
         begin
           bMCTisValid := False;
           Mand3DForm.OutMessage('Error, CPU must support SSE2 for dIFS.');
           Exit;
         end;
+        {$ENDIF}
         if bMCTisValid then
         begin
           dColPlus := 0;  //for am.box color vary on scale
@@ -1007,11 +1010,28 @@ begin
           end;
           if bMCTisValid then
           begin
+            {$IFDEF CPUI386}
             if bIniCalcMaps then
+            {$ENDIF}
             try
+              // Voxel and mesh previews also need the maps on Win64. A later
+              // preview may reuse the cache while another render is running.
               IniCalcMaps(@Header);
+              {$IFNDEF CPUI386}
+              Result.FormulaMaps := CalcMaps;
+              {$ENDIF}
             except
+              {$IFDEF CPUI386}
               if bGetMCTPverbose then Mand3DForm.OutMessage('Error in calcmap init.');
+              {$ELSE}
+              on E: Exception do
+              begin
+                bMCTisValid := False;
+                if HeadlessMode then HeadlessLog('Error: ' + E.Message)
+                else if bGetMCTPverbose then Mand3DForm.OutMessage('Error in calcmap init. ' + E.Message);
+                Exit;
+              end;
+              {$ENDIF}
             end;
             if bGetMCTPverbose then Mand3DForm.OutMessage('Parameters ok.');
           end;

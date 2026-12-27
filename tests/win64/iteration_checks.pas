@@ -34,13 +34,13 @@ procedure Init3(P: Pointer); begin PInteger(P)^ := 23 end;
 procedure Init4(P: Pointer); begin PInteger(P)^ := 24 end;
 procedure Init5(P: Pointer); begin PInteger(P)^ := 25 end;
 
-function Sphere(P: TPVec3D; N: Integer): TVec3D;
+function Sphere(P: TPVec3D; N: Integer{$IFNDEF CPUI386}; Maps: TPFormulaMaps{$ENDIF}): TVec3D;
 begin
   Result := P^;
   Result[2] := Result[2] + N;
 end;
 
-function XY(P: TPVec3D; N: Integer): TVec3D;
+function XY(P: TPVec3D; N: Integer{$IFNDEF CPUI386}; Maps: TPFormulaMaps{$ENDIF}): TVec3D;
 begin
   Result := P^;
   Result[0] := Result[0] - N;
@@ -151,12 +151,15 @@ begin
     V[0] := 1;
     V[1] := 2;
     V[2] := 3;
+    {$IFNDEF CPUI386}
+    Check(It.FormulaMaps = @M.FormulaMaps, 'worker map context');
+    {$ENDIF}
     Check(Assigned(It.PMapFunc) and Assigned(It.PMapFunc2), 'map callbacks');
-    if Pass = 0 then Res := It.PMapFunc(@V, 7)
-                else Res := It.PMapFunc2(@V, 7);
+    if Pass = 0 then Res := It.PMapFunc(@V, 7{$IFNDEF CPUI386}, It.FormulaMaps{$ENDIF})
+                else Res := It.PMapFunc2(@V, 7{$IFNDEF CPUI386}, It.FormulaMaps{$ENDIF});
     Check((Res[0] = 1) and (Res[2] = 10), 'sphere callback');
-    if Pass = 0 then Res := It.PMapFunc2(@V, 8)
-                else Res := It.PMapFunc(@V, 8);
+    if Pass = 0 then Res := It.PMapFunc2(@V, 8{$IFNDEF CPUI386}, It.FormulaMaps{$ENDIF})
+                else Res := It.PMapFunc(@V, 8{$IFNDEF CPUI386}, It.FormulaMaps{$ENDIF});
     Check((Res[0] = -7) and (Res[2] = 3), 'XY callback');
   end;
   M.fHybrid[5] := nil;
@@ -226,8 +229,8 @@ begin
     begin
       Pixels[Y,X] := $FF000080 or ((X mod 5) shl 16) or (Y shl 8);
       Words[Y,X,0] := 128;
-      Words[Y,X,1] := 256 * Y;
-      Words[Y,X,2] := 256 * (X mod 5);
+      Words[Y,X,1] := 257 * Y;
+      Words[Y,X,2] := 257 * (X mod 5);
     end;
   Map.iLMstart := PtrInt(@Pixels[0,0]);
   V := SampleIterationMap(1.5, 2.25, @Map);
@@ -237,7 +240,7 @@ begin
   Map.iLMstart := PtrInt(@Words[0,0,0]);
   V := SampleIterationMap(1.5, 2.25, @Map);
   Check((Abs(V[0] * 255 - 1.5) < 1e-5) and (Abs(V[1] * 255 - 2.25) < 1e-5)
-    and (Abs(V[2] * 255 - 0.5) < 1e-5), '48-bit map');
+    and (Abs(V[2] * 65535 - 128) < 1e-4), '48-bit map');
   V := SampleIterationMap(0, 0, @Map);
   Seam := SampleIterationMap(5, 5, @Map);
   Check((Abs(V[0] * 255 - 5 / 6) < 1e-5) and (Abs(V[1] * 255 - 5 / 6) < 1e-5)

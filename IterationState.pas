@@ -59,6 +59,9 @@ begin
     if DEoption = 20 then It.RStopD := -1e10;
     It.PMapFunc := SphereMap;
     It.PMapFunc2 := XYMap;
+    {$IFNDEF CPUI386}
+    It.FormulaMaps := @MCT^.FormulaMaps;
+    {$ENDIF}
     It.Deriv1 := 1;
     pIt3Dext := It;
   end;
@@ -106,7 +109,9 @@ var
   Row, Pixel, Stride: PtrInt;
   Columns: array[0..3] of PtrInt;
   XWeights, YWeights: TSVec;
-  Samples, Rows: T4SVec;
+  Values, Rows: T4SVec;
+  Normalize: Single;
+  YFactor: array[0..3] of Double;
 begin
   // Formula maps use pixel coordinates and wrap both axes. The right-hand
   // padding column repeats column zero. Read BGR bytes or BGR words directly
@@ -123,6 +128,14 @@ begin
     XWeights := MakeSplineCoeff(X - Xi);
     YWeights := MakeSplineCoeff(Y - Yi);
     if iMapType = 1 then BytesPerPixel := 6 else BytesPerPixel := 4;
+    // Win32's SSE2 row kernels normalize the weights before multiplying
+    // and add the resulting Singles in pairs (0 + 2), (1 + 3).
+    if BytesPerPixel = 6 then Normalize := 1 / 65535 else Normalize := s1d255;
+    for I := 0 to 3 do
+    begin
+      XWeights[I] := XWeights[I] * Normalize;
+      YFactor[I] := YWeights[I];
+    end;
     Stride := (PtrInt(LMWidth) + 1) * BytesPerPixel;
     for I := 0 to 3 do
     begin
@@ -141,19 +154,18 @@ begin
         Pixel := Row + Columns[I];
         for C := 0 to 2 do
           if BytesPerPixel = 6 then
-            Samples[I,C] := PWord(Pixel + 2 * (2 - C))^ / 256
+            Values[I,C] := PWord(Pixel + 2 * (2 - C))^ * XWeights[I]
           else
-            Samples[I,C] := PByte(Pixel + 2 - C)^;
+            Values[I,C] := PByte(Pixel + 2 - C)^ * XWeights[I];
       end;
       for C := 0 to 2 do
-        Rows[J,C] := Samples[0,C] * XWeights[0] + Samples[1,C] * XWeights[1] +
-                     Samples[2,C] * XWeights[2] + Samples[3,C] * XWeights[3];
+        Rows[J,C] := (Values[0,C] + Values[2,C]) + (Values[1,C] + Values[3,C]);
       Inc(Yi);
       if Yi = LMHeight then Yi := 0;
     end;
     for C := 0 to 2 do
-      Result[C] := (Rows[0,C] * YWeights[0] + Rows[1,C] * YWeights[1] +
-                    Rows[2,C] * YWeights[2] + Rows[3,C] * YWeights[3]) * s1d255;
+      Result[C] := Rows[0,C] * YFactor[0] + Rows[1,C] * YFactor[1] +
+                   Rows[2,C] * YFactor[2] + Rows[3,C] * YFactor[3];
   end;
 end;
 

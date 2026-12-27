@@ -1,0 +1,189 @@
+program difs_checks;
+
+{$mode delphi}
+{$apptype console}
+
+{$if defined(CPUI386) or defined(CPU386)}
+  {$fatal The i386 dIFS engine requires register callbacks}
+{$endif}
+
+uses Interfaces, SysUtils, Math, TypeDefinitions, formulas, CustomFormulas, DivUtils, FileHandling;
+
+var
+  It: TIteration3Dext;
+  Samples: array[1..3] of Double;
+  Shapes, Transforms, EntryWinner: Integer;
+
+procedure Check(OK: Boolean; const What: string);
+begin
+  if OK then Exit;
+  WriteLn('FAIL ', What);
+  Halt(1);
+end;
+
+procedure CheckHybrids;
+var
+  Addon: THeaderCustomAddon;
+
+  procedure SetSlot(I: Integer; const Name: string);
+  begin
+    with Addon.Formulas[I] do
+    begin
+      iFnr := 20;
+      iItCount := 1;
+      PutStringInCustomF(CustomFname, Name);
+    end;
+  end;
+
+begin
+  IniDirs[3] := 'M3Formulas';
+  Addon := Default(THeaderCustomAddon);
+  SetSlot(0, 'FernTransform');
+  Check(PortableFormulaError(Addon) <> '', 'uncounted dIFS only');
+  SetSlot(1, 'cylinderIFS');
+  Check(PortableFormulaError(Addon) = '', 'transform and shape');
+  Addon.Formulas[0].iItCount := -1;
+  Check(PortableFormulaError(Addon) <> '', 'negative count');
+  Addon.Formulas[0].iItCount := 0;
+  Check(PortableFormulaError(Addon) = '', 'skip inactive transform');
+  Addon.bOptions1 := 1;
+  Check(PortableFormulaError(Addon) <> '', 'dIFS interpolation');
+  Addon.bOptions1 := 0;
+  Addon.Formulas[0].iItCount := 1;
+  Addon.Formulas[0].iFnr := 4;
+  Check(PortableFormulaError(Addon) <> '', 'mixed orbit');
+  Addon.bOptions1 := 2;
+  Addon.bOptions3 := 5;
+  Check(PortableFormulaError(Addon) = '', 'ordinary then dIFS mix');
+  Addon.bOptions3 := 6;
+  Check(PortableFormulaError(Addon) <> '', 'obsolete mix after ID 41');
+  SetSlot(0, 'SphereIFS');
+  Addon.Formulas[1].iFnr := 4;
+  Check(PortableFormulaError(Addon, True) = '', 'old dIFS then ordinary mix');
+  Addon.bOptions3 := 5;
+  Check(PortableFormulaError(Addon) <> '', 'reversed mix');
+  Addon.bOptions3 := 0;
+  SetSlot(0, 'Menger3');
+  SetSlot(1, 'transformIFS');
+  Check(PortableFormulaError(Addon) <> '', 'uncounted second part');
+  SetSlot(2, 'SphereIFS');
+  Check(PortableFormulaError(Addon) = '', 'separate counted parts');
+end;
+
+procedure Transform(var X, Y, Z, W: Double; P: Pointer);
+begin
+  Check((P = @It.C1) and (It.PVar = @Transforms), 'transform slot');
+  Check((It.ItResultI = 0) and (Transforms < 2), 'uncounted repeats');
+  Inc(Transforms);
+  X := X + 1;
+  It.VaryScale := It.VaryScale * 2;
+  It.Rout := -100;
+end;
+
+procedure Shape(var X, Y, Z, W: Double; P: Pointer);
+begin
+  Check((P = @It.C1) and (It.PVar = @Samples[1]), 'shape slot');
+  Check((@X = @It.x) and (@Y = @It.y) and (@Z = @It.z) and (@W = @It.w), 'vector aliases');
+  Check(PInteger(@It.SmoothItD)^ = PInteger(@It.bIsInsideRender)^, 'borrowed inside bits');
+  Check((It.ItResultI = Shapes) and (Shapes < Length(Samples)), 'count before callback');
+  if Shapes = 0 then
+    Check((It.bTmp = EntryWinner) and (It.bFirstIt = 0) and (It.OTrap = 65535)
+      and (It.Dfree1 = 0) and (It.Dfree2 = 92), 'entry state');
+  Inc(Shapes);
+  It.Rout := Samples[Shapes];
+  It.Dfree1 := 10 + Shapes;
+  It.PVar := nil; // The driver must supply it again on a repeated call.
+end;
+
+procedure Prepare(Flag: Integer = 0);
+begin
+  It := Default(TIteration3Dext);
+  Shapes := 0;
+  Transforms := 0;
+  Samples[1] := 8; Samples[2] := 4; Samples[3] := 4;
+  It.C1 := 1; It.C2 := 2; It.C3 := 3;
+  It.Ju1 := 11; It.Ju2 := 12; It.Ju3 := 13;
+  It.x := 21; It.y := 22; It.z := 23; It.w := 24;
+  It.J1 := 31; It.J2 := 32; It.J3 := 33; It.J4 := 34;
+  It.bTmp := 17; It.bFirstIt := 18; It.ItResultI := 19;
+  It.Dfree1 := 91; It.Dfree2 := 92; It.VaryScale := 93;
+  It.PVar := @It;
+  PInteger(@It.bIsInsideRender)^ := Flag;
+  It.RStopD := 9;
+  It.maxIt := 3;
+  It.iStartFrom := 1;
+  It.iRepeatFrom := 3;
+  It.EndTo := 4;
+  // Neither adjacent hybrid is callable from this range.
+  It.nHybrid[0] := 1;
+  It.nHybrid[5] := 1;
+  It.nHybrid[4] := 2;
+  It.fHybrid[4] := Shape;
+  It.fHPVar[4] := @Samples[1];
+end;
+
+procedure Run(Init: Boolean; Count, Winner: Integer; Distance, Color: Double);
+var
+  D: Double;
+begin
+  if Init then EntryWinner := 17 else EntryWinner := 0;
+  if Init then D := doHybridIFS3D(@It.C1) else D := doHybridIFS3DnoVecIni(@It.C1);
+  if IsNaN(Distance) then Check(IsNaN(D), 'unordered distance')
+  else Check(D = Distance, 'minimum distance');
+  Check((Shapes = Count) and (It.bTmp = Winner) and (It.ItResultI = Winner)
+    and (It.SmoothItD = Winner), 'winner and count');
+  Check((It.OTrap = Color) and (It.Dfree2 = Color) and (It.Dfree1 = 10 + Count), 'colors');
+  Check((It.PVar = @It) and (It.w = 24) and (It.J4 = 34), 'preserved fields');
+  if Init then
+  begin
+    Check((It.x = 1 + Transforms) and (It.y = 2) and (It.z = 3), 'pixel vector');
+    if It.DoJulia then Check((It.J1 = 11) and (It.J2 = 12) and (It.J3 = 13), 'Julia')
+    else Check((It.J1 = 1) and (It.J2 = 2) and (It.J3 = 3), 'pixel constants');
+  end
+  else Check((It.x = 21) and (It.y = 22) and (It.z = 23)
+    and (It.J1 = 31) and (It.J2 = 32) and (It.J3 = 33), 'incoming vectors');
+end;
+
+var
+  Init: Boolean;
+begin
+  CheckHybrids;
+  for Init := False to True do
+  begin
+    Prepare(0);
+    Run(Init, 1, 1, 8, 11);
+    Prepare(-1);
+    Run(Init, 3, 2, 4, 12);
+    Prepare(1);
+    if Init then Run(True, 1, 1, 8, 11) else Run(False, 3, 2, 4, 12);
+
+    Prepare;
+    Samples[1] := 65535; Samples[2] := 65536; Samples[3] := 65537;
+    It.RStopD := 70000;
+    if Init then Run(True, 3, 17, 65535, 92) else Run(False, 3, 0, 65535, 92);
+  end;
+
+  // Two uncounted transforms, two shapes, wrap past an empty slot, tie.
+  Prepare;
+  It.DoJulia := True;
+  It.nHybrid[1] := Low(Integer) or 2;
+  It.fHybrid[1] := Transform;
+  It.fHPVar[1] := @Transforms;
+  It.RStopD := 1;
+  Run(True, 3, 2, 1, 12);
+  Check((Transforms = 2) and (It.VaryScale = 4) and (It.Rout = 4), 'scaled tie');
+
+  Prepare(-1);
+  It.maxIt := 0;
+  Run(False, 1, 1, 8, 11);
+  Prepare;
+  Samples[1] := NaN;
+  Run(True, 1, 1, NaN, 11);
+  Prepare(-1);
+  Samples[1] := NaN;
+  Run(False, 3, 2, 4, 12);
+  Prepare;
+  It.RStopD := NaN;
+  Run(False, 1, 1, 8, 11);
+  WriteLn('PASS portable dIFS drivers, pointer bytes=', SizeOf(Pointer));
+end.

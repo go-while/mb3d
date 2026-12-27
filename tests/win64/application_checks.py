@@ -27,13 +27,14 @@ def bitmap(path, width, height):
     return pixels
 
 
-def run(folder, scene, tag, threads=1, width=105, height=77, reject=False, scale=1):
+def run(folder, scene, tag, threads=1, width=105, height=77, reject=False, scale=1, source=None):
     output = Path(folder).name + "\\" + tag + ".bmp"
     path = Path(folder, tag + ".bmp")
     check(not path.exists(), "output already exists")
-    check(Path("M3Parameter", scene + ".m3p").is_file(), f"missing scene {scene}")
+    source = source or Path("M3Parameter", scene + ".m3p")
+    check(source.is_file(), f"missing scene {scene}")
     cmd = sys.argv[1:] or [r".\Mandelbulb3D64.exe"]
-    result = subprocess.run(cmd + ["--render", "M3Parameter\\" + scene + ".m3p",
+    result = subprocess.run(cmd + ["--render", str(source).replace("/", "\\"),
                                    "--output", output, "--width", str(width * scale),
                                    "--height", str(height * scale), "--threads", str(threads)],
                             timeout=90)
@@ -42,6 +43,24 @@ def run(folder, scene, tag, threads=1, width=105, height=77, reject=False, scale
         return
     check(result.returncode == 0 and path.is_file(), f"render failed for {tag}")
     return bitmap(path, width, height)
+
+
+def missing_map(folder):
+    # The ID 44 addon starts at 840. Keep the scene untouched, change only
+    # the active map number in a private copy of its packed 188-byte slot.
+    data = bytearray(Path("M3Parameter/dIFS heart shrub otrap.m3p").read_bytes())
+    check(len(data) == 1976 and data[840] == 16, "unexpected dIFS layout")
+    for slot in range(848, len(data), 188):
+        count, nr, opts, name = struct.unpack_from("<iii32s", data, slot)
+        if count and nr >= 20 and name.split(b"\0", 1)[0].lower() == b"heightmapifs":
+            check(opts > 0, "missing height map options")
+            struct.pack_into("<d", data, slot + 60, 31999.0)
+            break
+    else:
+        raise RuntimeError("no active height map")
+    test = Path(folder, "missing.m3p")
+    test.write_bytes(data)
+    run(folder, "missing", "no-map", reject=True, source=test)
 
 
 if __name__ == "__main__":
@@ -56,6 +75,11 @@ if __name__ == "__main__":
         run(tmp, "MengerTrees", "menger", scale=2)
         run(tmp, "Lenord - The Beanstalk", "rotate-then-surf")
         run(tmp, "Test8", "eight-slots", reject=True)
-        run(tmp, "ApolloBalloons dIFS", "external", reject=True)
+        run(tmp, "ApolloBalloons dIFS", "difs")
+        run(tmp, "Wada basin - Reflect test", "difs-fold", scale=2)
+        run(tmp, "dIFS heart shrub otrap", "difs-map", threads=4)
+        missing_map(tmp)
+        run(tmp, "genQuat helix mix", "mixed")
+        run(tmp, "Dainbramage - Hydra", "external", reject=True)
         run(tmp, "ABoxScale2Start", "too-wide", width=30001, reject=True)
     print("PASS Win64 application renders, BMP colors, worker counts and rejections")

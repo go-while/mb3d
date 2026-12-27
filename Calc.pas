@@ -45,7 +45,7 @@ function CalcDEnoADE(It3Dex: TPIteration3Dext; mctp: Pointer): Double;
 function RMcalcVLight(StepCount: Single): Integer;
 //function CalcDEfullNoCol(It3Dex: TPIteration3Dext; mctp: Pointer): Double;
 
-var CalcMaps: array[0..2] of TLightMap; //max 3 lightmaps?   todo: Global Map Handler with depencies + exclusive free+load
+var CalcMaps: TFormulaMaps;
     MapIsMissing: LongBool;
   //  CalcDE: TCaldDEfunction = CalcDEfull;
 
@@ -53,7 +53,7 @@ implementation
 
 uses Mand, LightAdjust, CalcThread, CalcThread2D, HeaderTrafos, Math, MB3DMaps,
      Navigator, SysUtils, Types, DivUtils, Forms, ImageProcess, FileHandling,
-     MapSequences, IterationState;
+     MapSequences, IterationState{$IFNDEF CPUI386}, NativeFormulas{$ENDIF};
 
 //{$CODEALIGN 8}
 
@@ -107,6 +107,23 @@ var i, i2, j, n, c, Mcount: Integer;
 begin
     Mcount := 0;
     bIsIpol := (PTHeaderCustomAddon(Header.PCFAddon).bOptions1 and 3) = 1;
+    {$IFNDEF CPUI386}
+    if bIsIpol then i2 := 1 else i2 := High(Header.PHCustomF);
+    for i := 0 to i2 do
+    begin
+      if not bIsIpol and (PTHeaderCustomAddon(Header.PCFAddon).Formulas[i].iItCount = 0) then Continue;
+      if not NativeFormulaMap(PTCustomFormula(Header.PHCustomF[i])^, n) then Continue;
+      if (n <= 0) or (n > 32000) then
+        raise Exception.CreateFmt('Invalid formula map number %d.', [n]);
+      j := 0;
+      while (j < Mcount) and (MA[j] <> n) do Inc(j);
+      if j < Mcount then Continue;
+      if Mcount = Length(MA) then
+        raise Exception.Create('At most three distinct formula maps are supported.');
+      MA[Mcount] := n;
+      Inc(Mcount);
+    end;
+    {$ELSE}
     if bIsIpol then i2 := 2 else i2 := 5;
     for i := 0 to i2 do if bIsIpol or (PTHeaderCustomAddon(Header.PCFAddon).Formulas[i].iItCount <> 0) then
       for j := 0 to Min(16, PTHeaderCustomAddon(Header.PCFAddon).Formulas[i].iOptionCount) - 1 do
@@ -125,6 +142,7 @@ begin
           end;
         end;
       end;
+    {$ENDIF}
     for i := 0 to 2 do
     begin
       j := 0;
@@ -146,7 +164,12 @@ begin
     begin
       for j := 0 to 2 do if CalcMaps[j].LMnumber = 0 then
       begin
+        {$IFDEF CPUI386}
         LoadLightMapNr(MA[i], @CalcMaps[j]);
+        {$ELSE}
+        if not LoadLightMapNr(MA[i], @CalcMaps[j]) then
+          raise Exception.CreateFmt('Missing formula map %d.', [MA[i]]);
+        {$ENDIF}
         Break;
       end;
     end;
@@ -2652,32 +2675,37 @@ begin
 end;
 {$endif}
                                  // eax             edx             ecx
-function GetMapPixelSphereSpline(PVec3D: TPVec3D; MapNr: Integer): TVec3D;
+function GetMapPixelSphereSpline(PVec3D: TPVec3D; MapNr: Integer
+    {$IFNDEF CPUI386}; Maps: TPFormulaMaps{$ENDIF}): TVec3D;
 var n: Integer;
+    {$IFDEF CPUI386}Maps: TPFormulaMaps;{$ENDIF}
     dv: TVec3D;
     x, y: Double;
 begin                  //4 st slots might be already used by calling formula!!!
+    {$IFDEF CPUI386}Maps := @CalcMaps;{$ENDIF}
     n := 0;
     repeat
-      if CalcMaps[n].LMnumber = MapNr then Break else
-      if CalcMaps[n].LMnumber = 0 then
-      if LoadLightMapNr(MapNr, @CalcMaps[n]) then Break;
+      if Maps^[n].LMnumber = MapNr then Break;
+      {$IFDEF CPUI386}
+      if Maps^[n].LMnumber = 0 then
+      if LoadLightMapNr(MapNr, @Maps^[n]) then Break;
+      {$ENDIF}
       Inc(n);
     until n > 2;
     if n > 2 then
     begin
-      MapIsMissing := True;
+      {$IFDEF CPUI386}MapIsMissing := True;{$ENDIF}
       ClearDVec(Result);
       Exit;
     end;
     dv := NormaliseVector(PVec3D);  
     x := ArcTan2(dv[0], dv[1]) * MPi05d + s05;
     y := s05 - ArcSinSafe(dv[2]) * Pi1d;
-    with CalcMaps[n] do
+    with Maps^[n] do
     begin
       if LMWidth > 0 then
         Result := SplineIpolMap(Min0MaxCD(x * sLMXfactor, sLMXfactor),
-                            Min0MaxCD(y * sLMYfactor, sLMYfactor), @CalcMaps[n])
+                            Min0MaxCD(y * sLMYfactor, sLMYfactor), @Maps^[n])
       else ClearDVec(Result);
     end;
 end;
@@ -2738,29 +2766,34 @@ begin
 end;   }
 
                                  // eax             edx             ecx
-function GetMapPixelDirectXYspline(PVec3D: TPVec3D; MapNr: Integer): TVec3D; //Direct pixel coords 0..1 with tiling
+function GetMapPixelDirectXYspline(PVec3D: TPVec3D; MapNr: Integer
+    {$IFNDEF CPUI386}; Maps: TPFormulaMaps{$ENDIF}): TVec3D; //Direct pixel coords 0..1 with tiling
 var n: Integer;
+    {$IFDEF CPUI386}Maps: TPFormulaMaps;{$ENDIF}
     x, y: Double;
 begin
+    {$IFDEF CPUI386}Maps := @CalcMaps;{$ENDIF}
     n := 0;
     repeat
-      if CalcMaps[n].LMnumber = MapNr then Break else
-      if CalcMaps[n].LMnumber = 0 then
-      if LoadLightMapNr(MapNr, @CalcMaps[n]) then Break;
+      if Maps^[n].LMnumber = MapNr then Break;
+      {$IFDEF CPUI386}
+      if Maps^[n].LMnumber = 0 then
+      if LoadLightMapNr(MapNr, @Maps^[n]) then Break;
+      {$ENDIF}
       Inc(n);
     until n > 2;
     if n > 2 then
     begin
-      MapIsMissing := True;
+      {$IFDEF CPUI386}MapIsMissing := True;{$ENDIF}
       ClearDVec(Result);
       Exit;
     end;
-    with CalcMaps[n] do
+    with Maps^[n] do
     if LMWidth > 0 then
     begin
       x := FracA(PVec3D^[0]) * sLMXfactor;
       y := FracA(PVec3D^[1]) * sLMYfactor;
-      Result := SplineIpolMap(x, y, @CalcMaps[n]);
+      Result := SplineIpolMap(x, y, @Maps^[n]);
     end
     else ClearDVec(Result);
 end;

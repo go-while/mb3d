@@ -19,16 +19,22 @@ type
 // Return the checked bytes so the option parser never needs to reopen them.
 function ReadNativeFormula(const FileName: String; out Body: RawByteString): PNativeFormula;
 function NativeFormulaName(const Name: String): Boolean;
+function NativeFormulaMap(const Formula: TCustomFormula; out MapNr: Integer): Boolean;
 
 implementation
 
-uses Classes, SysUtils, Math;
+uses Classes, SysUtils, Math3D, Math;
 
 // FillCustomVBufWithVars packs options backwards starting below PVar - 8.
 // The other side of PVar holds the constants read from the same file.
 function OptionD(P: Pointer; Distance: PtrUInt): Double; inline;
 begin
   Result := PDouble(PByte(P) - Distance)^;
+end;
+
+function OptionS(P: Pointer; Distance: PtrUInt): Single; inline;
+begin
+  Result := PSingle(PByte(P) - Distance)^;
 end;
 
 function OptionI(P: Pointer; Distance: PtrUInt): Integer; inline;
@@ -68,11 +74,29 @@ end;
 {$I NativeMenger.inc}
 {$I NativeSurf.inc}
 {$I NativeTransforms.inc}
+{$I NativeShapes.inc}
+{$I NativeIFSTransforms.inc}
+{$I NativeShapeSolids.inc}
+{$I NativeShapeFolds.inc}
+{$I NativeMaps.inc}
+
+// Resolve the packed integer used by the callback. A map channel in a
+// neighboring slot is a color selector and must never cause another load.
+function NativeFormulaMap(const Formula: TCustomFormula; out MapNr: Integer): Boolean;
+begin
+  if (Formula.pCodePointer = @NativeHeightMapIFS) or
+     (Formula.pCodePointer = @NativeMapTranslate) then
+    MapNr := OptionI(Formula.pConstPointer16, 12)
+  else if Formula.pCodePointer = @NativeABoxMapSFold then
+    MapNr := OptionI(Formula.pConstPointer16, 44)
+  else Exit(False);
+  Result := True;
+end;
 
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..21] of TNativeFormula = (
+  Stock: array[0..50] of TNativeFormula = (
     (Name: 'Menger3'; DE: 2; Apply: NativeMenger3;
      Digest: '124A4826E3AF5F7DAA2DF04C0EA809F9BCE3E31DC3A097DEC5B4790889CABC46'),
     (Name: 'SierpHilbert'; DE: 2; Apply: NativeSierpHilbert;
@@ -116,7 +140,65 @@ const
     (Name: '_Scaling'; DE: 2; Apply: NativeScaling;
      Digest: '6BF1874557DD4907396B3131F9D89427122051395DE30BFEE9815A5A636B10AB'),
     (Name: '_FoldingOct'; DE: -1; Apply: NativeFoldingOct;
-     Digest: '0401EEE2876869AD35425CC92668D10E29CDFA7682D863A4A77C748EE8B1A332')
+     Digest: '0401EEE2876869AD35425CC92668D10E29CDFA7682D863A4A77C748EE8B1A332'),
+    (Name: '_MapTranslate'; DE: -1; Apply: NativeMapTranslate;
+     Digest: 'C900CB71CF11A7E3F2FAA9BBBDB7DD672843DAF3E6376F3B7FDBF7A9C95C2C0E'),
+    (Name: 'ABoxMapSFold'; DE: 11; Apply: NativeABoxMapSFold;
+     Digest: 'FA0323873E15124B9B7434C31867293E8A6D45154FE9571CA9CE4E4B4FDF2E46'),
+    (Name: 'amazingIFS'; DE: 21; Apply: NativeamazingIFS;
+     Digest: 'C985E51FA51AE5175130665C0A0D2BFCF6871510CDC2253E8A4A310A94724F3A'),
+    (Name: 'Apollo2D-IFS'; DE: 21; Apply: NativeApollo2DIFS;
+     Digest: 'BEB85CD5467B9CD8DB836A7C8580BE33DED69A1A6A866B0BF645536EAC794ED0'),
+    (Name: 'boardIFS'; DE: 20; Apply: NativeboardIFS;
+     Digest: '00D147D8B1A32BF29EB81996087440CF6B491F397BBB7AC16306AECDF269EFE9'),
+    (Name: 'boxIFS'; DE: 20; Apply: NativeboxIFS;
+     Digest: 'B720A2A47629DEBF5EEDEC43D8A05A93E8F586A205A06A3E6DF739E54FA3A366'),
+    (Name: 'cayley2IFS'; DE: 21; Apply: Nativecayley2IFS;
+     Digest: 'F20847C41EB767A14ED6DBCDB95FC1DECEBD5C31DCF43874216C796CC2CAFE56'),
+    (Name: 'columnsIFS'; DE: 20; Apply: NativecolumnsIFS;
+     Digest: 'F70C6128007FCF91F9226B1F626097136B5CCA4AD23FF1D22D8E0C3F7EDD6D86'),
+    (Name: 'CommaIFS'; DE: 20; Apply: NativeCommaIFS;
+     Digest: '0B85FC537B5A8AD63D6D5099E0BC3F481EED6D450A04974CE591F3BF7E2E45EF'),
+    (Name: 'cubetubeIFS'; DE: 20; Apply: NativecubetubeIFS;
+     Digest: 'ABB8F5978EF4A237FFE944DFEE501BB701FA33B56637EFACB7C02CDA0C0424A7'),
+    (Name: 'cylinderIFS'; DE: 20; Apply: NativecylinderIFS;
+     Digest: 'C39CD2098CEBDD7357A4227D4C81FCF7644F2D06D4384C8D11B15E2060BF4638'),
+    (Name: 'FernTransform'; DE: 21; Apply: NativeFernTransform;
+     Digest: '54E46665724C29B0C5716E6F120EDC8769609CF531CEE29A8642E706B549653C'),
+    (Name: 'foldinghexIFS'; DE: 21; Apply: NativefoldinghexIFS;
+     Digest: '7A142478BF725AC7254AD841961E1BC8918F4FB5327FE2A76904B2BA5C775AF3'),
+    (Name: 'gnarly2IFS'; DE: 20; Apply: Nativegnarly2IFS;
+     Digest: '5BAD0002B4F15BF9B19BB5897EA21A0E6AF0C176E81F095355B5D5948F7CAD8E'),
+    (Name: 'HeightMapIFS'; DE: 20; Apply: NativeHeightMapIFS;
+     Digest: 'A946A7B6E6D5C44C38E0E7034C51C681BF5D9F6ED54C1F8C3F3F6E983DD5FD49'),
+    (Name: 'helixIFS'; DE: 20; Apply: NativehelixIFS;
+     Digest: '0F32E63D74CD04A10035CBB73577F7D437FA1796781895FD5B4D8456021E275B'),
+    (Name: 'hextgrid2IFS'; DE: 20; Apply: Nativehextgrid2IFS;
+     Digest: 'D08E4CC4165CDE2773D1F312D8653A30634B0E9ADCB4800DB024C88F732EE6E9'),
+    (Name: 'KnotsIFS'; DE: 20; Apply: NativeKnotsIFS;
+     Digest: 'F91D9B211958B6DC6261E036C94706C82B292D83DB8DAD89DB697A7DFF6EDF85'),
+    (Name: 'PiriformIFS'; DE: 20; Apply: NativePiriformIFS;
+     Digest: '4FAD807D6918890195BE8084985A5FB3CFCAD0D6BDD0B05D68B4926CB8FDA6E6'),
+    (Name: 'PolyFold-symIFS'; DE: 21; Apply: NativePolyFoldsymIFS;
+     Digest: '591BE42621343563E4D53B648ED52A00E8C5779067E0871E5649695D52D728D6'),
+    (Name: 'PolyPyraIFS'; DE: 20; Apply: NativePolyPyraIFS;
+     Digest: '45C02C1CBC66D2311BCC1B498C104599D0396497F4F4F396DE17B7EF83A5F05E'),
+    (Name: 'RoundedBox'; DE: 20; Apply: NativeRoundedBox;
+     Digest: 'CCF2CFC70856AD3A38DBD2B1BC297819769A1D5A37AD7EFADD8E96CB61494A5C'),
+    (Name: 'SphCageIFS'; DE: 20; Apply: NativeSphCageIFS;
+     Digest: 'B4F2B0139BA3B9F1A766BC7AF2FA1F6FBAC4D27AE6529F49AB93021A741107E4'),
+    (Name: 'SphereIFS'; DE: 20; Apply: NativeSphereIFS;
+     Digest: 'FB8D648BB17A93947FED0840552755D97F03369707E1CDCEE742BD6A30B60B49'),
+    (Name: 'TilingIFS'; DE: 21; Apply: NativeTilingIFS;
+     Digest: '455C9BA9FEE872FD1C5EA9B9F011C05C7C8B7A3BD84A0BCA64D77C740A09ACC7'),
+    (Name: 'TorusEllipIFS'; DE: 20; Apply: NativeTorusEllipIFS;
+     Digest: '61DB13530D99FB7F316E451A2598EB7B392C17B64E03F80E144904AE4759B511'),
+    (Name: 'TorusIFS'; DE: 20; Apply: NativeTorusIFS;
+     Digest: '0E86778D74C66CA32CCF8BF6414376A4F6DC8224EF3C9DDEADD40A7037046AD8'),
+    (Name: 'totoricalIFS'; DE: 21; Apply: NativetotoricalIFS;
+     Digest: 'D194C475AD041F2F7D26828EEE8793F3ADA9C1D9E8B67BE0077A7473FFE51E64'),
+    (Name: 'transformIFS'; DE: 21; Apply: NativetransformIFS;
+     Digest: '175804573FE0505D178934F8567DEF000035882E5373D4CCDB6F01F9FEE8B28F')
   );
 
 function FindStock(const Name: String): PNativeFormula;
