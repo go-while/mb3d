@@ -109,7 +109,31 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..196] of TNativeFormula = (
+  Stock: array[0..208] of TNativeFormula = (
+    (Name: 'transform2IFS'; DE: 21; Apply: Nativetransform2IFS;
+     Digest: '9B4F0A56E86AE8A8FBB3AD947E0D940440FAAD98279540A43CE8FC5EAE2A4A85'),
+    (Name: 'tilingbrickIFS'; DE: 21; Apply: NativetilingbrickIFS;
+     Digest: '3A0F0AEDFE07B18B78C55B680F419B98A2E0FA1E2E285E97CEC9C13B714CE2C6'),
+    (Name: 'Menger1-IFS'; DE: 21; Apply: NativeMenger1IFS;
+     Digest: 'F523981E6F7CA14A01B30CB75A8B2922B4488C5B750EC9AD067A3F8B44325FE6'),
+    (Name: 'foldingoctIFS'; DE: 21; Apply: NativefoldingoctIFS;
+     Digest: '7AC3774B5810BA52C77A364740137E18F9481F29FA731D53B0D3178D0F05BC00'),
+    (Name: 'trans-qIFS'; DE: 21; Apply: NativetransqIFS;
+     Digest: 'C381177011A2C96A3E99C3B89D30A09A3C8E4D07694D2E62F856A8708BE1E5D4'),
+    (Name: 'PolyFoldEx-symIFS'; DE: 21; Apply: NativePolyFoldExsymIFS;
+     Digest: '01198591DF6A480167C18C14A8EC2FF89F343D17FA49622A2AB40ECE4FFAED2D'),
+    (Name: 'Apollo3D-IFS'; DE: 21; Apply: NativeApollo3DIFS;
+     Digest: '72F82A6A0E80CDEBC2929914BC07FA76A1F0DC128A821569575E1273E206E05E'),
+    (Name: 'foldinginfyIFS'; DE: 21; Apply: NativefoldinginfyIFS;
+     Digest: 'F19EB824A17627170657D5FE0C116470D0BEDBE81DEB8906549F6857C0CD0F77'),
+    (Name: 'tilingbrick2IFS'; DE: 21; Apply: Nativetilingbrick2IFS;
+     Digest: 'EEA6FDB85D1F8FD2CADDC100C2549C90805EBC5708CF2770B6A21551F96E24FE'),
+    (Name: 'PolyFoldIFS'; DE: 21; Apply: NativePolyFoldIFS;
+     Digest: '7DD9C0268039A400C6C83A2FE6A21A6DE6D4C6A6D4EACBA1AC792DEB66CDF97A'),
+    (Name: 'transLogSpIFS'; DE: 21; Apply: NativetransLogSpIFS;
+     Digest: '86E8A3D008E4DB1E243BB2954B42D5F08E86DBF0735FEFED28CD9C7D3D690D6F'),
+    (Name: 'PolyFoldExIFS'; DE: 21; Apply: NativePolyFoldExIFS;
+     Digest: 'EABD36057809D31EDCA8989E0D09961824F2481B7FAD29D1B1327213D1FF7E65'),
     (Name: '_SphereFolding2'; DE: -1; Apply: NativeSphereFolding2;
      Digest: '0FD3C5DD6512B6A3BF5AACA32573BAE63CD88F1B3CDB3170582D2E0124562E28'),
     (Name: '_BPolygonFromCircle'; DE: -1; Apply: NativeBPolygonFromCircle;

@@ -37,19 +37,25 @@ begin
   end;
 end;
 
-procedure SymmetricFoldIFS(var x, y: Double; Angle: Double; P: Pointer);
+procedure FoldSectorIFS(var x, y: Double; Angle: Double; P: Pointer;
+  OrderAt: PtrUInt; Symmetric: Boolean);
 var
   Order, Sector, SN, CS, NewY: Double;
 begin
-  Order := OptionI(P, 72);
+  Order := OptionI(P, OrderAt);
   Sector := NearestIFS(Angle * PDouble(P)[0] * Order);
   Math.SinCos(Sector / Order * PDouble(P)[1], SN, CS);
   NewY := y * CS + x * SN;
   // The parity check uses a 32-bit FIST, which returns an even value on overflow.
-  if not ((Sector >= Low(Integer)) and (Sector <= High(Integer)) and
+  if Symmetric and not ((Sector >= Low(Integer)) and (Sector <= High(Integer)) and
           Odd(Trunc(Sector))) then NewY := -NewY;
   x := x * CS - y * SN;
   y := NewY;
+end;
+
+procedure SymmetricFoldIFS(var x, y: Double; Angle: Double; P: Pointer); inline;
+begin
+  FoldSectorIFS(x, y, Angle, P, 72, True);
 end;
 
 procedure NativePolyFoldsymIFS(var x, y, z, w: Double; It: TPIteration3D);
@@ -269,4 +275,185 @@ begin
   x := FoldAngle(A1 * OptionD(P, 24) - OptionD(P, 32));
   y := FoldAngle(A2 * OptionD(P, 40) - OptionD(P, 48));
   z := Radius * OptionD(P, 56) - OptionD(P, 64);
+end;
+
+procedure NativeTransform2IFS(var x, y, z, w: Double; It: TPIteration3D);
+var
+  P: Pointer;
+begin
+  // Transform2 applies absolute values before rotation and translation.
+  P := It^.PVar;
+  if OptionI(P, 72) <> 0 then x := Abs(x);
+  if OptionI(P, 76) <> 0 then y := Abs(y);
+  if OptionI(P, 80) <> 0 then z := Abs(z);
+  RotateStock(x, y, z, P, 36);
+  x := x + OptionD(P, 16);
+  y := y + OptionD(P, 24);
+  z := z + OptionD(P, 32);
+end;
+
+procedure TileBrickIFS(var x, y, z: Double; P: Pointer; Inclined: Boolean);
+var
+  Width, Height, Row: Double;
+  Index: Integer;
+begin
+  AddRotateIFS(x, y, z, P);
+  Width := OptionD(P, 76);
+  Height := OptionD(P, 84);
+  // Only the row is first rounded to a 32-bit integer.
+  Row := y / Height;
+  if (Row >= Low(Integer) - 0.5) and (Row < High(Integer) + 0.5) then
+    Index := Round(Row)
+  else Index := Low(Integer);
+  y := y - Index * Height;
+  if Inclined then x := OptionD(P, 92) * Index + x
+  else if not Odd(Index) then x := x + OptionD(P, 92);
+  x := x - NearestIFS(x / Width) * Width;
+end;
+
+procedure NativeTilingbrickIFS(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  TileBrickIFS(x, y, z, It^.PVar, False);
+end;
+
+procedure NativeTilingbrick2IFS(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  TileBrickIFS(x, y, z, It^.PVar, True);
+end;
+
+procedure NativeMenger1IFS(var x, y, z, w: Double; It: TPIteration3D);
+var
+  P: Pointer;
+  Scale, Undo: Double;
+begin
+  P := It^.PVar;
+  x := Abs(x);
+  y := Abs(y);
+  z := Abs(z);
+  if x < y then ExchangeStockAxes(x, y);
+  if x < z then ExchangeStockAxes(x, z);
+  if y < z then ExchangeStockAxes(y, z);
+  RotateStock(x, y, z, P, 44);
+  Scale := OptionD(P, 16);
+  It^.VaryScale := It^.VaryScale * Scale;
+  x := x * Scale - (Scale - 1) * OptionD(P, 24);
+  y := y * Scale - (Scale - 1) * OptionD(P, 32);
+  Undo := (Scale - 1) / Scale * OptionD(P, 40);
+  z := Scale * (Undo - Abs(z - Undo));
+end;
+
+procedure NativeFoldingoctIFS(var x, y, z, w: Double; It: TPIteration3D);
+var
+  P: Pointer;
+  A, B, C: Integer;
+begin
+  P := It^.PVar;
+  AddRotateIFS(x, y, z, P);
+  A := OptionI(P, 72);
+  B := OptionI(P, 76);
+  C := OptionI(P, 80);
+  if Odd(A) then x := Abs(x);
+  if Odd(B) then y := Abs(y);
+  if Odd(C) then z := Abs(z);
+  if ((A and 2) <> 0) and not (x > y) then ExchangeStockAxes(x, y);
+  if ((B and 2) <> 0) and not (x > z) then ExchangeStockAxes(x, z);
+  ExchangeStockAxes(x, y);
+  if ((C and 2) <> 0) and not (x > z) then ExchangeStockAxes(x, z);
+end;
+
+procedure NativeTransqIFS(var x, y, z, w: Double; It: TPIteration3D);
+  procedure Quadratic(var V: Double; Power: Double);
+  begin
+    V := 1 - Abs(V);
+    if V > 0 then
+    begin
+      Power := Power - 1;
+      V := (1 - Power) * V + Power * V * V;
+    end;
+  end;
+begin
+  AddRotateIFS(x, y, z, It^.PVar);
+  Quadratic(x, OptionD(It^.PVar, 76));
+  Quadratic(y, OptionD(It^.PVar, 84));
+end;
+
+procedure NativePolyFoldIFS(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  AddRotateIFS(x, y, z, It^.PVar);
+  FoldSectorIFS(x, y, OptionD(It^.PVar, 80) - StockAngle(y, x), It^.PVar, 72, False);
+end;
+
+procedure NativePolyFoldExIFS(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  NativePolyFoldIFS(x, y, z, w, It);
+  FoldSectorIFS(x, z, OptionD(It^.PVar, 92) - StockAngle(z, x), It^.PVar, 84, False);
+end;
+
+procedure NativePolyFoldExsymIFS(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  NativePolyFoldsymIFS(x, y, z, w, It);
+  FoldSectorIFS(x, z, OptionD(It^.PVar, 92) - StockAngle(z, x), It^.PVar, 84, True);
+end;
+
+procedure NativeTransLogSpIFS(var x, y, z, w: Double; It: TPIteration3D);
+var
+  P: Pointer;
+  K: PDouble;
+  Radius, LogR, Theta, Bend, Arms, Tight, A, B, Scale: Double;
+begin
+  P := It^.PVar;
+  K := P;
+  AddRotateIFS(x, y, z, P);
+  Bend := OptionI(P, 72);
+  Arms := OptionI(P, 76);
+  Tight := OptionD(P, 84);
+  Radius := Sqrt(Sqr(x) + Sqr(y)) * OptionD(P, 92);
+  LogR := Tight * Math.Log2(Radius) * K[0];
+  Theta := StockAngle(y, x) * K[0];
+  A := Bend * LogR + Arms * Theta;
+  B := Arms * LogR - Bend * Theta;
+  x := (NearestIFS(A) - A) * K[1];
+  y := (NearestIFS(B) - B) * K[1];
+  Scale := (Sqrt(Radius) + K[2]) / It^.VaryScale;
+  It^.VaryScale := Scale * Sqrt(Sqr(Arms) + Sqr(Bend) + Sqr(Tight)) * K[3];
+end;
+
+procedure NativeApollo3DIFS(var x, y, z, w: Double; It: TPIteration3D);
+var
+  P: Pointer;
+  Scale, R2, Denom, U, V, MulZ: Double;
+begin
+  P := It^.PVar;
+  Scale := OptionD(P, 80);
+  x := x * Scale + OptionD(P, 16);
+  y := y * Scale;
+  SymmetricFoldIFS(x, y, -StockAngle(y, x), P);
+  x := x + OptionD(P, 24);
+  RotateStock(x, y, z, P, 36);
+  R2 := Sqr(y) + Sqr(x);
+  Denom := R2 + 1 + (x + x);
+  U := (R2 - 1) / Denom + OptionD(P, 88);
+  V := (y + y) / Denom;
+  x := U / Scale;
+  y := V / Scale;
+  MulZ := OptionD(P, 32) / Sqrt(Sqr(U) + Sqr(V) + OptionD(P, 96));
+  It^.VaryScale := It^.VaryScale * Abs(MulZ);
+  z := z * MulZ;
+end;
+
+procedure NativeFoldinginfyIFS(var x, y, z, w: Double; It: TPIteration3D);
+  procedure Fold(var V: Double; Size: Double);
+  var
+    Period: Double;
+  begin
+    if (Size = 0) or IsNan(Size) then Exit;
+    Period := Size * 4;
+    V := V - NearestIFS(V / Period) * Period;
+    V := -V + (Abs(V + Size) - Abs(V - Size));
+  end;
+begin
+  AddRotateIFS(x, y, z, It^.PVar);
+  Fold(x, OptionD(It^.PVar, 76));
+  Fold(y, OptionD(It^.PVar, 84));
+  Fold(z, OptionD(It^.PVar, 92));
 end;

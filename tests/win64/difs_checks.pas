@@ -21,12 +21,12 @@ begin
   Halt(1);
 end;
 
-// Sample one full Win32 doHybridIFS3D orbit per shape. The probe starts
+// Sample one full Win32 doHybridIFS3D orbit per formula. The probe starts
 // at slot 2 so using the first slot's option buffer would fail.
 procedure Surface(const Name: String; Options, Constants, Winner, Count: Integer;
-  X, Y, Z, Scale, Color, Distance, Smooth: Double);
+  X, Y, Z, Scale, Color, Distance, Smooth: Double; Transform: Boolean = False);
 var
-  CF: TCustomFormula;
+  CF, Sphere: TCustomFormula;
   Tag: array[0..31] of Byte;
   Values: array[0..15] of Double;
   D: Double;
@@ -40,11 +40,12 @@ var
 
 begin
   IniCustomF(@CF);
+  if Transform then IniCustomF(@Sphere);
   try
     PutStringInCustomF(Tag, Name);
     Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
     Check((CF.pCodePointer <> nil) and not CF.bCPmemReserved and
-      (CF.iDEoption = 20) and (CF.iCFOptionCount = Options) and
+      (CF.iDEoption = 20 + Ord(Transform)) and (CF.iCFOptionCount = Options) and
       (CF.iConstCount = Constants), 'metadata ' + Name);
     FillCustomVBufWithVars(@CF, Values);
     It := Default(TIteration3Dext);
@@ -53,6 +54,18 @@ begin
     It.DoJulia := True;
     It.iStartFrom := 1; It.iRepeatFrom := 1; It.EndTo := 1;
     It.nHybrid[1] := 1;
+    if Transform then
+    begin
+      // The reference applies the uncounted transform before SphereIFS.
+      PutStringInCustomF(Tag, 'SphereIFS');
+      Check(LoadCustomFormulaFromHeader(Tag, Sphere, Values), 'load SphereIFS');
+      FillCustomVBufWithVars(@Sphere, Values);
+      It.EndTo := 2;
+      It.nHybrid[1] := Low(Integer) + 1;
+      It.nHybrid[2] := 1;
+      It.fHybrid[2] := ThybridIteration2(Sphere.pCodePointer);
+      It.fHPVar[2] := Sphere.pConstPointer16;
+    end;
     It.fHybrid[1] := ThybridIteration2(CF.pCodePointer);
     It.fHPVar[1] := CF.pConstPointer16;
     It.DEoption := 20; It.maxIt := 4; It.bTmp := 2;
@@ -64,6 +77,7 @@ begin
     Near('scale', It.VaryScale, Scale); Near('color', It.Dfree1, Color);
     Near('distance', D, Distance); Near('smooth', It.SmoothItD, Smooth);
   finally
+    if Transform then FreeCF(@Sphere);
     FreeCF(@CF);
   end;
 end;
@@ -231,6 +245,30 @@ begin
   CheckMinimum('diniIFS', 1, 0, 0, NaN);
   CheckMinimum('Knots2IFS', 1, 7, 0, NaN);
   {$I surface_checks.inc}
+  Surface('transform2IFS', 9, 0, 1, 1,
+    48.75, 2.0, -7.25, 16.0, 1.01, 1.296942933498446, 1.0, True);
+  Surface('tilingbrickIFS', 9, 0, 1, 1,
+    4.75, -2.0, -7.25, 16.0, 1.01, 0.039911016974093605, 1.0, True);
+  Surface('Menger1-IFS', 7, 0, 1, 1,
+    517.25, 199.25, -1.9999999999999911, 1296.0, 1.01, 0.3667744845445569, 1.0, True);
+  Surface('foldingoctIFS', 9, 0, 1, 1,
+    27.765671632512458, 30.319425603688728, 4.1607520173712125, 16.0, 1.01, 1.8449890061452732, 1.0, True);
+  Surface('trans-qIFS', 8, 0, 3, 3,
+    1.62109375, 1.53125, -7.25, 16.0, 1.01, 0.37516406466985075, 3.0, True);
+  Surface('PolyFoldEx-symIFS', 10, 4, 4, 4,
+    -0.7500000000336717, 1.2499999987316717, -2.000000000763242, 16.0, 1.01, 0.0921796083837069, 4.0, True);
+  Surface('Apollo3D-IFS', 10, 4, 1, 1,
+    25.279247447527695, 6.822989667763185, -1.8922161690827124, 4.175925338665296, 1.01, 3.112601364269525, 1.0, True);
+  Surface('foldinginfyIFS', 9, 0, 3, 3,
+    5.25, -2.0, -7.25, 16.0, 1.01, 0.46669050714879645, 3.0, True);
+  Surface('tilingbrick2IFS', 9, 0, 4, 4,
+    0.75, -2.0, -7.25, 16.0, 1.01, 0.40988176430721796, 4.0, True);
+  Surface('PolyFoldIFS', 8, 4, 4, 4,
+    -2.958203931310603, 0.6941678624795458, -7.25, 16.0, 1.01, 0.42881257362501407, 4.0, True);
+  Surface('transLogSpIFS', 10, 4, 2, 2,
+    2.695936428293164, -5.361778250535239, -7.25, 6.595703067751477, 1.01, 0.4873722765690975, 2.0, True);
+  Surface('PolyFoldExIFS', 10, 4, 4, 4,
+    -0.7500000008867072, -1.2499999986867754, -1.9999999979796534, 16.0, 1.01, 0.09217960825785398, 4.0, True);
   for Init := False to True do
   begin
     Prepare(0);
