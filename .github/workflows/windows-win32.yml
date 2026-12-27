@@ -36,6 +36,8 @@ jobs:
           if ($hash -ne $env:LAZARUS_SHA256) { throw "checksum mismatch: $hash" }
           $p = Start-Process $setup -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DIR=C:\lazarus'
           if ($p.ExitCode -ne 0) { throw "installer failed ($($p.ExitCode))" }
+          # Mandelbulb3D.lpi names C:\FPC\3.2.2; --compiler does not cover its packages
+          New-Item -ItemType Junction -Path C:\FPC\3.2.2 -Target C:\lazarus\fpc\3.2.2 -Force | Out-Null
 
       - name: Build
         shell: pwsh
