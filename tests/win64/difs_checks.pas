@@ -7,7 +7,7 @@ program difs_checks;
   {$fatal The i386 dIFS engine requires register callbacks}
 {$endif}
 
-uses Interfaces, SysUtils, Math, TypeDefinitions, formulas, CustomFormulas, DivUtils, FileHandling, NativeFormulas;
+uses Interfaces, SysUtils, Math, Math3D, TypeDefinitions, formulas, CustomFormulas, DivUtils, FileHandling, NativeFormulas;
 
 var
   It: TIteration3Dext;
