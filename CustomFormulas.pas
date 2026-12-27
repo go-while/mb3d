@@ -133,6 +133,14 @@ begin
     CanLoadCustomFormula(IncludeTrailingPathDelimiter(IniDirs[3]) + Name + '.m3f', DE);
 end;
 
+// These fields are rounded exactly as in FillCustomVBufWithVars. Check
+// them before a worker can enter an undefined branch of the old formula.
+function ValidStockIndex(V: Double; Upper: Integer): Boolean;
+begin
+  Result := (V >= 0.5) and (V <= High(Integer)) and
+    (Round(V) >= 1) and (Round(V) <= Upper);
+end;
+
 // Check the decoded slots before the legacy name aliases or the GUI can
 // discard a missing formula. Interpolation calls both functions even when
 // a weight is zero. In other modes the counts control which slots run.
@@ -174,6 +182,13 @@ begin
       begin
         if (iOptionCount < 0) or (iOptionCount > 16) then
           Exit(Format('Invalid option count in formula slot %d.', [I + 1]));
+        Name := CustomFtoStr(CustomFname);
+        if SameText(Name, 'ABoxVSShapes') and not ValidStockIndex(dOptionValue[4], 17) then
+          Exit('ABoxVSShapes requires a shape mode from 1 to 17.');
+        if SameText(Name, 'TrifoxComplexAngles') and
+           not (ValidStockIndex(dOptionValue[0], High(Integer)) and
+                ValidStockIndex(dOptionValue[3], High(Integer))) then
+          Exit('TrifoxComplexAngles requires positive integer powers.');
         if (Mode = 1) and (DE >= 20) then
           Exit('dIFS cannot be used in an interpolation hybrid.');
       end
@@ -1159,7 +1174,8 @@ begin
 
         {$ELSE}
         // Never compile [SOURCE] or copy i386 [CODE] into executable memory.
-        if (s <> '[CODE]') or (iDEoption <> Entry^.DE) then Exit(False);
+        if ((s <> '[CODE]') and (s <> '[SOURCE]')) or
+           (iDEoption <> Entry^.DE) then Exit(False);
         repeat LoadNextStr until AtEnd or (s = '[END]');
         if s <> '[END]' then Exit(False);
         ThybridIteration(pCodePointer) := Entry^.Apply;

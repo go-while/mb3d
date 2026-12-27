@@ -46,14 +46,16 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
 - **Orbit** selects the application's actual built-in callbacks. It checks
   all eight built-ins, including integer powers 2 through 8, Julia mode,
   the Folding Int Pow callback and analytical Amazing Box distances.
-- **Render** checks BMP export, the light table and map samples at every alignment.
+- **Render** checks BMP export, 16-bit PGM rows and wrap pixels, the light
+  table and map samples at every alignment.
   On Win64 it allocates above 4 GiB and checks rejected formula slots
   and unsupported modes.
 - **dIFS** checks both iteration entry points, repeated transforms,
   inside flags, hybrid selection and the winning distance and color.
-- **Stock** runs a Win32 reference vector for each of the 22 original
-  additions. It checks
-  the packed options and iteration results and exercises missing, changed,
+- **Stock** compares 71 native callbacks with Win32 reference vectors and
+  checks the supplied `JITTrigExample` expression for 17 inputs. It checks
+  packed options, valid shape and power ranges, and iteration results.
+  It also exercises missing, changed,
   renamed and oversized files, CRLF normalization and invalid hybrids.
   Leave the unmodified `M3Formulas` directory in place for this check.
 
@@ -72,8 +74,9 @@ as two additional arguments. The script runs the Win64 program with one and
 four workers, compares the visible bytes of the resulting 24-bit BMPs and
 checks the quaternion hybrid, DEcomb1, MengerTrees and a rotated Amazing
 Surf hybrid. It renders dIFS with and without a map and a mixed scene.
-It also checks that a missing map, an unsupported scene, ID 45
-and an out-of-range dimension fail without producing an image.
+Additional cases cover Hydra, the supplied source example, and a scene
+using the selectable box shapes at 5x antialiasing. An unknown active formula, a missing map,
+ID 45 and an out-of-range dimension must fail without producing an image.
 
 For a desktop check, open `M3Parameter/ABoxScale2Start.m3p`, press
 **Calculate 3D** and wait for the final repaint. Compare with a Win64

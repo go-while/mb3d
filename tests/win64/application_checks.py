@@ -45,19 +45,25 @@ def run(folder, scene, tag, threads=1, width=105, height=77, reject=False, scale
     return bitmap(path, width, height)
 
 
-def missing_map(folder):
-    # The ID 44 addon starts at 840. Keep the scene untouched, change only
-    # the active map number in a private copy of its packed 188-byte slot.
+def rejected_slots(folder):
+    # The ID 44 addon starts at 840. Change one field at a time in a copy
+    # of the active 188-byte height map slot.
     data = bytearray(Path("M3Parameter/dIFS heart shrub otrap.m3p").read_bytes())
     check(len(data) == 1976 and data[840] == 16, "unexpected dIFS layout")
     for slot in range(848, len(data), 188):
         count, nr, opts, name = struct.unpack_from("<iii32s", data, slot)
         if count and nr >= 20 and name.split(b"\0", 1)[0].lower() == b"heightmapifs":
             check(opts > 0, "missing height map options")
-            struct.pack_into("<d", data, slot + 60, 31999.0)
             break
     else:
         raise RuntimeError("no active height map")
+    unknown = data.copy()
+    struct.pack_into("<32s", unknown, slot + 12, b"UnknownFormula")
+    test = Path(folder, "unknown.m3p")
+    test.write_bytes(unknown)
+    run(folder, "unknown", "unknown-formula", reject=True, source=test)
+
+    struct.pack_into("<d", data, slot + 60, 31999.0)
     test = Path(folder, "missing.m3p")
     test.write_bytes(data)
     run(folder, "missing", "no-map", reject=True, source=test)
@@ -78,8 +84,10 @@ if __name__ == "__main__":
         run(tmp, "ApolloBalloons dIFS", "difs")
         run(tmp, "Wada basin - Reflect test", "difs-fold", scale=2)
         run(tmp, "dIFS heart shrub otrap", "difs-map", threads=4)
-        missing_map(tmp)
+        rejected_slots(tmp)
         run(tmp, "genQuat helix mix", "mixed")
-        run(tmp, "Dainbramage - Hydra", "external", reject=True)
+        run(tmp, "Dainbramage - Hydra", "hydra")
+        run(tmp, "MutaGenD4B12E71C70D4FD00357_canary~", "sinh", scale=2)
+        run(tmp, "AboxShapes-Misty", "box-modes", width=64, height=48, scale=5)
         run(tmp, "ABoxScale2Start", "too-wide", width=30001, reject=True)
     print("PASS Win64 application renders, BMP colors, worker counts and rejections")

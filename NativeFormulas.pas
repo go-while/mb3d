@@ -79,6 +79,20 @@ end;
 {$I NativeShapeSolids.inc}
 {$I NativeShapeFolds.inc}
 {$I NativeMaps.inc}
+{$I NativeOperators.inc}
+{$I NativePolyhedra.inc}
+{$I Native4D.inc}
+{$I NativeBoxes.inc}
+{$I NativeBoxVariants.inc}
+{$I NativePowers.inc}
+{$I NativeKoch.inc}
+
+// The sample's entire [SOURCE] section is a single assignment. It uses
+// the same file check as the ordinary callbacks and needs no compiler.
+procedure NativeJITTrigExample(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  x := Sinh(x * OptionD(It^.PVar, 16));
+end;
 
 // Resolve the packed integer used by the callback. A map channel in a
 // neighboring slot is a color selector and must never cause another load.
@@ -96,7 +110,7 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..50] of TNativeFormula = (
+  Stock: array[0..102] of TNativeFormula = (
     (Name: 'Menger3'; DE: 2; Apply: NativeMenger3;
      Digest: '124A4826E3AF5F7DAA2DF04C0EA809F9BCE3E31DC3A097DEC5B4790889CABC46'),
     (Name: 'SierpHilbert'; DE: 2; Apply: NativeSierpHilbert;
@@ -198,7 +212,111 @@ const
     (Name: 'totoricalIFS'; DE: 21; Apply: NativetotoricalIFS;
      Digest: 'D194C475AD041F2F7D26828EEE8793F3ADA9C1D9E8B67BE0077A7473FFE51E64'),
     (Name: 'transformIFS'; DE: 21; Apply: NativetransformIFS;
-     Digest: '175804573FE0505D178934F8567DEF000035882E5373D4CCDB6F01F9FEE8B28F')
+     Digest: '175804573FE0505D178934F8567DEF000035882E5373D4CCDB6F01F9FEE8B28F'),
+    (Name: '_addC'; DE: -1; Apply: NativeaddC;
+     Digest: 'F2E47069A97B4C30EE353AAC85BF595472553224300D8A1DE111BF4A7A5E679F'),
+    (Name: '_AmazingBox'; DE: 2; Apply: NativeAmazingBox;
+     Digest: 'A3E18AD5FB97EAF275534D24E5B4BECE03110384940EDFA90B8FE93D3F2E06CE'),
+    (Name: '_FoldingTetra3d'; DE: -1; Apply: NativeFoldingTetra3d;
+     Digest: '5218901ADA763BE70A9E975C85F7E4FCB0B8AEA0187AD83F801C3172CDEBEE9C'),
+    (Name: '_helispiral'; DE: -1; Apply: Nativehelispiral;
+     Digest: '6F09CC7C37FE5466D6A39EA78CCDAD0534FF0B5A5284B7AF370C10F2261FA7B2'),
+    (Name: '_invcylindrical'; DE: -1; Apply: Nativeinvcylindrical;
+     Digest: 'B4ECCF41F6BF6E3AA582FB9F03230BEC83B2A8775798B396F781739C01534B94'),
+    (Name: '_ngon'; DE: -1; Apply: Nativengon;
+     Digest: '4A05415FC034E58510978C8B751A198E2BCC0DEAB81B6ED2DE57BE1132C262F9'),
+    (Name: '_PolyFold-sym'; DE: -1; Apply: NativePolyFoldsym;
+     Digest: 'B3B0469B9D299990F612EEAEFDB23B39B1A5999AD52A11EF250D4B24E3E260C6'),
+    (Name: '_PolyFolding'; DE: -1; Apply: NativePolyFolding;
+     Digest: '096ECFE77CD89A8177A1F0F2621660492E83BB28D5EE14CD71A85CA7D5583840'),
+    (Name: '_recFold'; DE: -1; Apply: NativerecFold;
+     Digest: 'FCC226D257ABDA598A9F9AE170762CC7251DA1E2C4B581138DB672A757A9B1A5'),
+    (Name: '_reciprocalX2'; DE: -1; Apply: NativereciprocalX2;
+     Digest: '1EA9243BAD2354D669F3CF6C7EEDD247102E01140BC8F19B0F74FC763E0E31FD'),
+    (Name: '_reciprocalX3b'; DE: -1; Apply: NativereciprocalX3b;
+     Digest: 'A9A679D08CEE10F0F6042670DE7439E085D98F0C9B94FA2F93B3E3D229AFEA57'),
+    (Name: '_reciprocalY3b'; DE: -1; Apply: NativereciprocalY3b;
+     Digest: '49DBF0ABACDB96B2EDFE978F2E775E233571D337DF96C129AEC2EB2B8537C110'),
+    (Name: '_RotatedFolding'; DE: -1; Apply: NativeRotatedFolding;
+     Digest: '475A80DCCF13202B915CEE203F6D99CF056C723CFAD6289A120E077A1BFADBDB'),
+    (Name: '_ScaleC4d'; DE: 5; Apply: NativeScaleC4d;
+     Digest: '8477CA02273ADF254DD957DD1DEAC3C073187D66638ABB2854FEB61808A8BF1C'),
+    (Name: '_SinY'; DE: -1; Apply: NativeSinY;
+     Digest: '10C0FEAE136B76C8620FB9C3EEA1B43DD56BBA0B0E13B6EEE53B4DFFE128D5ED'),
+    (Name: '_Transform'; DE: -1; Apply: NativeTransform;
+     Digest: 'E23A99E1CF4A6F27A79377F2BCF2978CD35BF05A652B897DA0627BF56BB5FE18'),
+    (Name: '_Translate'; DE: -1; Apply: NativeTranslate;
+     Digest: '3ACDCB61881B9007CD1A66A33887D8A13AE7541BD3120472B582E2AC9A09B706'),
+    (Name: '_TranslateC4d'; DE: -1; Apply: NativeTranslateC4d;
+     Digest: 'ACA72CF8B072CCE46646DDCC4F0710787B34F3C669C746ADD7042C94E195505E'),
+    (Name: '_updateC'; DE: -1; Apply: NativeupdateC;
+     Digest: 'DE5CDAD9BD1066351CC84865C92382B74E9A9D69AA3402DD0EC2E443B3FE7C33'),
+    (Name: 'ABoxPlatinumB'; DE: 2; Apply: NativeABoxPlatinumB;
+     Digest: 'DA9765DABDB8C3A1EFCA5625234F9BFF006771EEB5C1255636D9E3BCC31E090C'),
+    (Name: 'ABoxSphereOffset4d'; DE: 5; Apply: NativeABoxSphereOffset4d;
+     Digest: '15CC557C8F1BD5CD41DC3F64C6146C463788BBF7B55E1A6C3C06A0A5661D879B'),
+    (Name: 'ABoxVSShapes'; DE: 11; Apply: NativeABoxVSShapes;
+     Digest: '8CBFF1BE38251B45D7C2A7B53F5D470027934CAC8E60051E328BE2681A27B0F0'),
+    (Name: 'Aexion1'; DE: 4; Apply: NativeAexion1;
+     Digest: 'AD9A768C159B5C26CE5ECCE82263E4C26CDCCFC4865D59B24A1D1B48BEAA2AD8'),
+    (Name: 'ASurfMod1'; DE: 2; Apply: NativeASurfMod1;
+     Digest: '7A74868B3E54D0CFE79201E76D988305CCF45110D5C3FA939219138B402740AE'),
+    (Name: 'ATetraVS'; DE: 11; Apply: NativeATetraVS;
+     Digest: 'B03F38428CA4A48938F6E6C5AF12E60313B82A956ABB62C11CA8FFE2C83BCD9B'),
+    (Name: 'Benesi3Pow2'; DE: 0; Apply: NativeBenesi3Pow2;
+     Digest: 'E107E43DB926AFA2D72E0794C8B390E940FA588DAFF011493B6C0B6504941D4F'),
+    (Name: 'CantorIFS'; DE: 2; Apply: NativeCantorIFS;
+     Digest: '00B07FA86ED74D576F30DE71F2F22AEE49EEB598093032087C4B0FD2FB2BF0BB'),
+    (Name: 'DodecahedronIFS'; DE: 2; Apply: NativeDodecahedronIFS;
+     Digest: 'C8D4B30C7E120FAE531206142E88CC64188275BFE3002FEB1181963089036E1C'),
+    (Name: 'genIFS'; DE: 2; Apply: NativegenIFS;
+     Digest: '8CEF62CC4BC5B70CA6CE4E2495F7749E6B08B526E341AD7E97AF467D35C787FD'),
+    (Name: 'IcosahedronIFS'; DE: 2; Apply: NativeIcosahedronIFS;
+     Digest: '021FA5AF9C368962846EDF51494B81115A4952497D24029E4F09EF7A794C455A'),
+    (Name: 'IdesFormula'; DE: 0; Apply: NativeIdesFormula;
+     Digest: 'C974714DC49D210A231F8006E0489D02CCB513D278F14A70A2E0AF1A8ED7AF2D'),
+    (Name: 'KaliLinCombSSE2sm'; DE: 0; Apply: NativeKaliLinCombSSE2sm;
+     Digest: 'C39EDFDFBD8DC3A0DD79C8354C27801403767D2468A0F364B24246A776E980A4'),
+    (Name: 'koch_cube'; DE: 2; Apply: Nativekochcube;
+     Digest: '21ED99A9217C164BC392474981A4054CB5E9A31C8D2D4AF824A9952FF36A43CC'),
+    (Name: 'koch_oct'; DE: 2; Apply: Nativekochoct;
+     Digest: '04AFCBA911D92CE9201DEC465B8771EFEDCE65F7E68CE70154A0C96D0BFCFE9D'),
+    (Name: 'Makin4D p2a'; DE: 4; Apply: NativeMakin4Dp2a;
+     Digest: '840DE7BC84DA131ED77065BEEA8F71CFAFB8091F6FE3A53D682D60C6865F29C2'),
+    (Name: 'Mandalex'; DE: 2; Apply: NativeMandalex;
+     Digest: '08F0A72F7D59C77DBD4A07734569507268F0DE46751D41743F65214DFF4084E8'),
+    (Name: 'MengerHyper'; DE: 2; Apply: NativeMengerHyper;
+     Digest: '18EFA9BA1162E95E6DC18B474B9DE6554867D12C1E23BA899D592B69BB86A26E'),
+    (Name: 'MengerIFS'; DE: 2; Apply: NativeMengerIFS;
+     Digest: '6A95B84374B4E1E9B53E59D64C57D8DBC2DA8B7F08936195C247AE41E888013E'),
+    (Name: 'MengerIFSplus'; DE: 2; Apply: NativeMengerIFSplus;
+     Digest: 'E8EE799965D5177CA744957DB2038EEFF56D0D046B405850B27E4136212CA920'),
+    (Name: 'MengerKochV2'; DE: 2; Apply: NativeMengerKochV2;
+     Digest: '5BE602A6E0F59F22A88C833C9C9CDB83E18F028DF329A97B966B35FB032D12A4'),
+    (Name: 'MixPinski4'; DE: 6; Apply: NativeMixPinski4;
+     Digest: '83F7E02389574E986281D199EE8C402034BCD9B883AB0BB86DB8945E633119E8'),
+    (Name: 'MixPinski4ex'; DE: 6; Apply: NativeMixPinski4ex;
+     Digest: '10E2F0D7E88419B02603133EC4E6AABDCB43380B2AB6D98A5E9809404A0B0014'),
+    (Name: 'OctahedronIFS'; DE: 2; Apply: NativeOctahedronIFS;
+     Digest: 'D05BD7369A9BBAFBF37551FA57C19D8D99E9F399AB917A135E05A7773DFC24E2'),
+    (Name: 'PseudoXDB'; DE: 0; Apply: NativePseudoXDB;
+     Digest: 'B8E8D6001903631D3EE67096040C7B5E4461ED28BBCF274DD339A470EB5A4ECB'),
+    (Name: 'Quadrat3D'; DE: 0; Apply: NativeQuadrat3D;
+     Digest: '35244971E92D6EEFA1E961ECC8B09493E9B95E555C6CB338F3AFC80FFC0149A9'),
+    (Name: 'Riemann2'; DE: 0; Apply: NativeRiemann2;
+     Digest: '815B275151789F06D0308CC81DF07BE0DD3B2C9B1DA13BEBD3DAC3F61A1BF457'),
+    (Name: 'Sierpinski3alt'; DE: 2; Apply: NativeSierpinski3alt;
+     Digest: '0BA6DB659E14C7F5F8C2C94BEBD92A0B6B6CC175856F22CCAE6DD3E509113E04'),
+    (Name: 'Sierpinski4ex'; DE: 6; Apply: NativeSierpinski4ex;
+     Digest: '59CE38C714CACA496ED5C8D25694ACD1C7363F1E2F186BC4397BD7B2E3E3AF6C'),
+    (Name: 'TrifoxComplexAngles'; DE: 0; Apply: NativeTrifoxComplexAngles;
+     Digest: '60AF786F711DA84DF496BE626975C997BE656407057EEC4814566EBA0DA16CC1'),
+    (Name: 'JITTrigExample'; DE: 0; Apply: NativeJITTrigExample;
+     Digest: '929BF1D508B9DC385CDB8A83A202983DE40438F5EEA52CB9EFDA6749A4865F57'),
+    (Name: 'logspIFS'; DE: 20; Apply: NativelogspIFS;
+     Digest: '2FE7CD3E3BD5EAFD43BCA9BE042E3AF13E2138BAD344B59B16C3ED6E690426A5'),
+    (Name: 'Trans-KochIFS'; DE: 21; Apply: NativeTransKochIFS;
+     Digest: '63F56F378DA4F44E6B21129735EEC10741421EDC2E55AFB432AE85A3A803E663')
   );
 
 function FindStock(const Name: String): PNativeFormula;
