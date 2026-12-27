@@ -21,6 +21,53 @@ begin
   Halt(1);
 end;
 
+// Sample one full Win32 doHybridIFS3D orbit per shape. The probe starts
+// at slot 2 so using the first slot's option buffer would fail.
+procedure Surface(const Name: String; Options, Constants, Winner, Count: Integer;
+  X, Y, Z, Scale, Color, Distance, Smooth: Double);
+var
+  CF: TCustomFormula;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  D: Double;
+
+  procedure Near(const Field: String; A, B: Double);
+  begin
+    Check((A = B) or (IsNan(A) and IsNan(B)) or
+      (not IsInfinite(B) and (Abs(A - B) <= 5e-13 * Max(1.0, Abs(B)))),
+      Name + '.' + Field);
+  end;
+
+begin
+  IniCustomF(@CF);
+  try
+    PutStringInCustomF(Tag, Name);
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
+    Check((CF.pCodePointer <> nil) and not CF.bCPmemReserved and
+      (CF.iDEoption = 20) and (CF.iCFOptionCount = Options) and
+      (CF.iConstCount = Constants), 'metadata ' + Name);
+    FillCustomVBufWithVars(@CF, Values);
+    It := Default(TIteration3Dext);
+    It.C1 := 15/64; It.C2 := -1/8; It.C3 := -29/64;
+    It.Ju1 := 1/4; It.Ju2 := -3/16; It.Ju3 := 2/8;
+    It.DoJulia := True;
+    It.iStartFrom := 1; It.iRepeatFrom := 1; It.EndTo := 1;
+    It.nHybrid[1] := 1;
+    It.fHybrid[1] := ThybridIteration2(CF.pCodePointer);
+    It.fHPVar[1] := CF.pConstPointer16;
+    It.DEoption := 20; It.maxIt := 4; It.bTmp := 2;
+    It.RStopD := 0.01; It.Rold := 0.02;
+    PInteger(@It.bIsInsideRender)^ := 1;
+    D := doHybridIFS3D(@It.C1);
+    Check((It.bTmp = Winner) and (It.ItResultI = Count), Name + '.winner');
+    Near('x', It.x, X); Near('y', It.y, Y); Near('z', It.z, Z);
+    Near('scale', It.VaryScale, Scale); Near('color', It.Dfree1, Color);
+    Near('distance', D, Distance); Near('smooth', It.SmoothItD, Smooth);
+  finally
+    FreeCF(@CF);
+  end;
+end;
+
 procedure CheckHybrids;
 var
   Addon: THeaderCustomAddon;
@@ -148,6 +195,7 @@ var
   Init: Boolean;
 begin
   CheckHybrids;
+  {$I surface_checks.inc}
   for Init := False to True do
   begin
     Prepare(0);
