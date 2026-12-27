@@ -175,7 +175,6 @@ begin
     RowCount := Max(1, Min(PhysikMemAvail div (MWidth * 32 * 4), MHeight));
     ymin := ((MHeight - 1) div RowCount) + 1;  //blockcount
     RowCount := Min(MHeight, (MHeight + ymin) div ymin);
-    ymin := 1;
     if ATi = 6 then
     begin
       RowCount := MHeight;
@@ -184,12 +183,18 @@ begin
     else
     repeat
       try
-        SetLength(ATmaxArrHiQ, MWidth * RowCount);
-        ymin := 0;
+        if Int64(MWidth) * RowCount * SizeOf(ATmaxArrHiQ[0]) > High(SizeInt) then
+          raise EOutOfMemory.Create('Shadow block exceeds the addressable size');
+        SetLength(ATmaxArrHiQ, SizeInt(MWidth) * RowCount);
+        Break;
       except
-        RowCount := (RowCount div 2) + 1;
+        on EOutOfMemory do
+        begin
+          if RowCount = 1 then raise;
+          RowCount := (RowCount + 1) div 2;
+        end;
       end;
-    until ymin = 0;
+    until False;
     ThreadCount := Min(Mand3DForm.UpDown3.Position, RowCount);
     if ATi = 6 then Ati := 10 else if IsPano then ATi := ATi + 4;
     case ATi of
@@ -214,7 +219,7 @@ begin
     if ((Header.bCalcAmbShadowAutomatic and 12) <> 8) or (Mand3DForm.SSAORiteration = 1) then
     PCTS.cCalcTime := GetTickCount;
 
-    while ASCparameter.aYBlockStart < MHeight do
+    while Result and (ASCparameter.aYBlockStart < MHeight) do
     begin
       ASCparameter.aCurrentLevel := 1; //level of wavelet
       if ATi < 10 then

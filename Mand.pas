@@ -455,7 +455,7 @@ type
     { Public-Deklarationen }
     MHeader: TMandHeader10;
     MCalcThreadStats: TCalcThreadStats;
-    siLight5: array of TsiLight5;
+    siLight5: TLightPlane;
     mSLoffset: Integer;
  //   bLightFormStick: Integer;
     bAniFormStick: Integer;
@@ -530,7 +530,7 @@ var
   TBoostChanged: LongBool = False;
   MCalcStop: LongBool = False;
   ImageScale: Integer = 1;
-  fullSizeImage: array of Cardinal;    //intern FullSizeImage = colors, array of Cardinal
+  fullSizeImage: TColorPlane;    //intern FullSizeImage = colors, array of Cardinal
   mFSIstart, I1BMPstartSL: PtrInt;
   mFSIoffset, I1BMPoffset: Integer;
   FormsSticky: array[0..2] of Integer = (1, 1, 1);
@@ -985,8 +985,44 @@ end;
 procedure TMand3DForm.CalcAmbShadow;
 var pw: PWord;
     x: Integer;
+
+  procedure AbortShadows(const Reason: String);
+  begin
+    if HeadlessMode then
+    begin
+      HeadlessLog('Error: ' + Reason);
+      Halt(1);
+    end;
+    MCalcStop := True;
+    Timer4.Enabled := False;
+    ProgressBar1.Visible := False;
+    MCalcThreadStats.iProcessingType := 0;
+    MCalcThreadStats.iTotalThreadCount := 0;
+    SSAORiteration := 0;
+    SaveM3IfileAuto := False;
+    if bTilingFormCreated then TilingForm.SaveThisTile := False;
+    if BatchStatus > 0 then BatchStatus := -1;
+    if AnimationForm.AniOption > 0 then
+    begin
+      AnimationForm.bCalcStop := True;
+      AnimationForm.EndRendering;
+    end
+    else EnableButtons;
+    OutMessage(Reason);
+  end;
+
 begin
-    if not SizeOK(True) then Exit;
+    if not SizeOK(False) then
+    begin
+      AbortShadows('Image size does not match the light buffer.');
+      Exit;
+    end;
+    // The screen-space filters require all rows of the complete image.
+    if (MHeader.TilingOptions <> 0) and ((MHeader.bCalcAmbShadowAutomatic and 12) <> 12) then
+    begin
+      AbortShadows('Only DEAO ambient shadows are available for a tile.');
+      Exit;
+    end;
     DisableButtons;
     ProgressBar1.Max := MHeader.Height;
     ProgressBar1.Visible := True;
@@ -1013,7 +1049,11 @@ begin
         Label6.Caption := 'ambient shadow calculation ' + IntToStr(SSAORiteration) + ' of ' + IntToStr(MHeader.SSAORcount)
       else
         Label6.Caption := 'ambient shadow calculation';
-      CalcAmbShadowTHiQ(@MHeader, @siLight5[0], @MCalcThreadStats, @ATlevelHiQ);
+      if not CalcAmbShadowTHiQ(@MHeader, @siLight5[0], @MCalcThreadStats, @ATlevelHiQ) then
+      begin
+        AbortShadows('Could not complete the ambient shadow calculation.');
+        Exit;
+      end;
       iActiveThreads := 0;
       Timer4.Interval := 500;
       Timer4.Enabled := True;
@@ -1029,11 +1069,7 @@ begin
         Timer4.Enabled  := True;
         Label6.Caption  := 'ambient shadow calculation';
       end
-      else
-      begin
-        EnableButtons;
-        OutMessage('Error in ambient shadow calculation. Stopped.');
-      end;
+      else AbortShadows('Could not start the ambient shadow calculation.');
     end;
 end;
 
@@ -1520,7 +1556,7 @@ function TMand3DForm.SizeOK(Verbose: LongBool): LongBool;
 var sp: TPoint;
 begin
     sp := GetTileSize(@MHeader);
-    Result := Length(siLight5) = sp.X * sp.Y;
+    Result := (sp.X > 0) and (Length(siLight5) = sp.X * sp.Y);
     if Verbose and not Result then OutMessage('Error with image size.');
 end;
 
@@ -1597,19 +1633,18 @@ begin
     end
     else if AnimationForm.AniOption = 0 then
       CalcPosLightsRelPos(@MHeader, @HeaderLightVals);
-    if (MHeader.Width < 1) or (MHeader.Height < 1) or
-       ((MHeader.TilingOptions = 0) and ((MHeader.Width > 30000) or (MHeader.Height > 30000))) then
+    TileSize := GetTileSize(@MHeader);
+    if TileSize.X = 0 then
     begin
       if HeadlessMode then
       begin
         HeadlessLog('Error: render dimensions must be between 1 and 30000 pixels per axis.');
         Halt(1);
       end;
-      OutMessage('Render dimensions must be between 1 and 30000 pixels per axis.');
+      OutMessage('Render dimensions including tile borders must be between 1 and 30000 pixels per axis.');
       Exit;
     end;
     try
-      TileSize := GetTileSize(@MHeader);
       if Int64(TileSize.X) * TileSize.Y * SizeOf(TsiLight5) > High(SizeInt) then
         raise EOutOfMemory.Create('Light buffer exceeds the addressable size');
       SetLength(siLight5, SizeInt(TileSize.X) * TileSize.Y);
@@ -2302,7 +2337,11 @@ begin
                   Timer4.Enabled := True;
                 end;
             4:  CalcHardShadow;
-            8:  CalcAmbShadow;
+            8:  begin
+                  CalcAmbShadow;
+                  // A failed pass must not fall through to the save path.
+                  if MCalcStop and not Timer4.Enabled then Exit;
+                end;
        //    16:
            32:  begin //reflections
                   ProgressBar1.Max := MHeader.Height;
@@ -3953,13 +3992,17 @@ begin
     PropagateCurrFrameNumber;
     TilingForm.SaveThisTile := False;
     MakeHeader;
-    if (MHeader.Width < 1) or (MHeader.Height < 1) then Exit;
+    TileSize := GetTileSize(@MHeader);
+    if TileSize.X = 0 then
+    begin
+      OutMessage('Invalid preview dimensions.');
+      Exit;
+    end;
     MHeader.bCalc3D := 1;
     MHeader.bStereoMode := 0;
     MakeLightValsFromHeaderLight(@MHeader, @HeaderLightVals, 1, MHeader.bStereoMode);
     ProofPosLight;
     try
-      TileSize := GetTileSize(@MHeader);
       if Int64(TileSize.X) * TileSize.Y * SizeOf(TsiLight5) > High(SizeInt) then
         raise EOutOfMemory.Create('Light buffer exceeds the addressable size');
       SetLength(siLight5, SizeInt(TileSize.X) * TileSize.Y);

@@ -90,6 +90,38 @@ begin
   end;
 end;
 
+procedure CheckTileLimits;
+var H: TMandHeader10;
+    Tile: TPoint;
+    Border: Integer;
+begin
+  H := Default(TMandHeader10);
+  H.Width := 60000;
+  H.Height := 400;
+  H.TilingOptions := 2 or (1 shl 7);
+  Check(GetTileSize(@H).X = 0, 'must not clip a 30002 pixel tile');
+  for Border := 1 to 3 do
+  begin
+    H.TilingOptions := 2 or (2 shl 7) or (Border shl 28);
+    H.Width := 2 * (30000 - 2 * Border);
+    H.Height := H.Width;
+    Tile := GetTileSize(@H);
+    Check((Tile.X = 30000) and (Tile.Y = 30000), 'exact padded tile limit');
+    Inc(H.Height, 2);
+    Check(GetTileSize(@H).X = 0, 'oversized padded height');
+    Dec(H.Height, 2);
+    Inc(H.Width, 2);
+    Check(GetTileSize(@H).X = 0, 'oversized padded width');
+  end;
+  H.TilingOptions := 1;
+  Check(GetTileSize(@H).X = 0, 'missing tile count');
+  H.TilingOptions := 0;
+  Check(GetTileSize(@H).X = 0, 'oversized full frame');
+  H.Width := 1;
+  H.Height := 1;
+  Check(GetTileSize(@H).Y = 1, 'single pixel');
+end;
+
 procedure CheckBitmapExport;
 var
   Source, Saved: Graphics.TBitmap;
@@ -130,6 +162,7 @@ var
   I: Integer;
   L: TPLightVals;
 begin
+  CheckTileLimits;
   CheckBitmapExport;
   {$ifdef CPU64}
   CheckSelection;

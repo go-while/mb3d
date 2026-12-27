@@ -250,16 +250,20 @@ function GetTileSize(Header: TPMandHeader10): TPoint;
 var Tcount: TPoint;
     Crop: Integer;
 begin
-    if Header.TilingOptions = 0 then
-      Result := Types.Point(Header.Width, Header.Height)
-    else
+    // A clipped stride would disagree with the rectangle the workers traverse.
+    Result := Types.Point(0, 0);
+    if (Header.Width < 1) or (Header.Height < 1) then Exit;
+    Tcount := Types.Point(1, 1);
+    Crop := 0;
+    if Header.TilingOptions <> 0 then
     begin
       Crop := Max(1, (Header.TilingOptions shr 28) and 3);
       Tcount := Types.Point(Header.TilingOptions and $7F, (Header.TilingOptions shr 7) and $7F);
-      Result := Types.Point(Header.Width div Tcount.X + 2 * Crop, Header.Height div Tcount.Y + 2 * Crop);
+      if (Tcount.X = 0) or (Tcount.Y = 0) then Exit;
     end;
-    Result.X := Max(1, Min(30000, Result.X));
-    Result.Y := Max(1, Min(30000, Result.Y));
+    if (Header.Width div Tcount.X > 30000 - 2 * Crop) or
+       (Header.Height div Tcount.Y > 30000 - 2 * Crop) then Exit;
+    Result := Types.Point(Header.Width div Tcount.X + 2 * Crop, Header.Height div Tcount.Y + 2 * Crop);
 end;
 
 procedure DisableTiling(Header: TPMandHeader10);

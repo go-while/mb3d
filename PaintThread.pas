@@ -1651,8 +1651,7 @@ begin
   begin
     if not SizeOK(False) then Exit;
     GetPaintTileSizes(@MHeader, wid, hei, Xplus, Yplus);
-    // Block samples are at (x+3,y+3), including in the partial last row.
-    EndRow := Min(EndRow, hei - 4);
+    // A block samples row y+3 but paints through y+7. Keep the display range.
     PaintParameter.ppPaintHeight := hei;
     if MHeader.bPlanarOptic = 2 then sFOV := Pi else
       sFOV := MHeader.dFOVy * Pid180;
@@ -1678,7 +1677,7 @@ begin
         aspect := wid / hei;
       GetStartSPosAndAddVecs(PLV, PaintParameter, SPosYstart, SPosYadd, SPosXadd);
       y := StartRow;
-      while y <= EndRow do
+      while (y <= EndRow) and (y + 3 < hei) do
       begin
         SPosY := AddSVecWeight(SPosYstart, SPosYadd, Yplus + y + 3);
         PSL := @siLight5[PtrInt(y + 3) * wid + 3];

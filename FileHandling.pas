@@ -1950,10 +1950,14 @@ begin
     Result := UpgradeLegacy(Old, Header);
 end;
 
+function LoadImagePlanes(Stream: TStream; var Header: TMandHeader10;
+  out bTrigRepaint: Boolean): Boolean; forward;
+
 function LoadParameterStream(Stream: TStream; var Para10: TMandHeader10;
   const FileName: String; Kind: TMandFileKind; Verbose: LongBool;
   FullImage: Boolean = False): Boolean;
 var MId: Integer;
+    bTrigRepaint: Boolean;
     Tile: TPoint;
     Disk: TDiskMandHeader10;
     Header: TMandHeader10;
@@ -1992,8 +1996,13 @@ begin
     begin
       // Reject an unaddressable buffer before replacing the open scene.
       Tile := GetTileSize(@Header);
-      if Int64(Tile.X) * Tile.Y * SizeOf(TSiLight5) > High(SizeInt) then
-        raise EReadError.Create('Image light buffer is too large');
+      if (Tile.X = 0) or (Int64(Tile.X) * Tile.Y * SizeOf(TSiLight5) > High(SizeInt)) then
+      begin
+        Mand3DForm.OutMessage('Image light buffer is too large.');
+        Exit;
+      end;
+      if not LoadImagePlanes(Stream, Header, bTrigRepaint) then Exit;
+      Mand3DForm.Timer1.Enabled := False;
     end;
     AssignHeader(@Para10, @Header);
     Result := True;
@@ -2018,7 +2027,13 @@ begin
     StoreUndoLight;
     if Para10.Light.BGbmp[0] = 0 then LightAdjustForm.Image5.Visible := False else
       MakeLMPreviewImage(LightAdjustForm.Image5, @M3DBackGroundPic);
-    if not FullImage then SetSaveDialogNames(FileName);
+    if not FullImage then SetSaveDialogNames(FileName)
+    else
+    begin
+      SetImageSize;
+      LightAdjustForm.MakeHisto;
+      if bTrigRepaint then TriggerRepaint else UpdateScaledImage(0, Tile.Y);
+    end;
 
     Mand3DForm.Label1.Caption := '';
 end;
@@ -2153,28 +2168,21 @@ end;
     AmbShadow:   Word;
     SIgradient:  Word;    // Smoothed Iteration gradient for coloring
 }
-function LoadFullM3I(var Header: TMandHeader10; Filename: String): Boolean;
-var Stream: TFileStream;
-    MID, i, j: Integer;
+function LoadImagePlanes(Stream: TStream; var Header: TMandHeader10;
+  out bTrigRepaint: Boolean): Boolean;
+var MID, i, j: Integer;
     ColorOffset: Int64;
     SI3: array of TSiLight3;
     SI4: array of TSiLight4;
     tp: TPoint;
-    bTrigRepaint: LongBool;
+    NewLights: TLightPlane;
+    NewColors: TColorPlane;
+    Display: TBitmap;
 begin
   Result := False;
-  Screen.Cursor := crHourGlass;
+  Display := nil;
   try
-    Application.ProcessMessages;
-    if not FileExists(FileName) then Exit;
-    Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
     try
-      if not LoadParameterStream(Stream, Header, FileName, mfImage, True, True) then
-      begin
-        Mand3DForm.OutMessage('Could not load image ' + FileName);
-        Exit;
-      end;
-      Mand3DForm.Timer1.Enabled := False;
       // The validated add-on may have either of the historical lengths.
       ColorOffset := Stream.Position;
       MID := Header.MandId;
@@ -2202,21 +2210,15 @@ begin
         SetLength(SI3, 0);
       end
       else if MID = 18 then ReadMandPixels(Stream, SI4[0], Int64(j) * SizeOf(TSiLight4));
-      SetImageSize;
-      try
-        SetLength(Mand3DForm.siLight5, j);
-      except
-        Mand3DForm.OutMessage('Not enough memory to load this file.');
-        Exit;
-      end;
-      Mand3DForm.mSLoffset := tp.X * SizeOf(TSiLight5);
+      SetLength(NewLights, j);
+      SetLength(NewColors, j);
       if MID > 18 then
-        ReadMandPixels(Stream, Mand3DForm.siLight5[0], Int64(j) * SizeOf(TSiLight5))
+        ReadMandPixels(Stream, NewLights[0], Int64(j) * SizeOf(TSiLight5))
       else
-        ConvertSiLight4To5(@SI4[0], @Mand3DForm.siLight5[0], j);
+        ConvertSiLight4To5(@SI4[0], @NewLights[0], j);
       if MID < 20 then
       begin
-        for i := 0 to j - 1 do with Mand3DForm.siLight5[i] do
+        for i := 0 to j - 1 do with NewLights[i] do
         begin
           AmbShadow := AmbShadow shr 1;
           NormalZ := -NormalZ;
@@ -2229,24 +2231,56 @@ begin
         end;
       end
       else if (MID = 35) and (Header.bDFogIt > 0) then
-        for i := 0 to j - 1 do with Mand3DForm.siLight5[i] do
+        for i := 0 to j - 1 do with NewLights[i] do
           Shadow := (Shadow and $FC00) or ((Shadow and $3FF) shr 2);
       bTrigRepaint := True;
-      if (MID >= 16) and (Length(fullSizeImage) = j) and
+      if (MID >= 16) and
          (Stream.Size - ColorOffset >= Int64(j) * SizeOf(Cardinal)) then
       begin
         Stream.Position := ColorOffset;
-        ReadMandPixels(Stream, fullSizeImage[0], Int64(j) * SizeOf(Cardinal));
-        UpdateScaledImage(0, tp.Y);
+        ReadMandPixels(Stream, NewColors[0], Int64(j) * SizeOf(Cardinal));
         bTrigRepaint := False;
       end;
+      // Allocate the display too. Until these allocations and reads succeed,
+      // both the active scene and its three image buffers remain untouched.
+      Display := TBitmap.Create;
+      Header.bImageScale := PrepareDisplay(Display, tp.X, tp.Y, Header.bImageScale);
+      Mand3DForm.Image1.Picture.Bitmap.Assign(Display);
+    except
+      on E: Exception do
+      begin
+        Mand3DForm.OutMessage('Could not read the image buffers: ' + E.Message);
+        Exit;
+      end;
+    end;
+  finally
+    Display.Free;
+  end;
+  Mand3DForm.siLight5 := NewLights;
+  Mand3DForm.mSLoffset := tp.X * SizeOf(TSiLight5);
+  fullSizeImage := NewColors;
+  mFSIstart := PtrInt(Pointer(fullSizeImage));
+  mFSIoffset := tp.X * SizeOf(Cardinal);
+  Mand3DForm.getI1BMPSLs;
+  Result := True;
+end;
+
+function LoadFullM3I(var Header: TMandHeader10; Filename: String): Boolean;
+var Stream: TFileStream;
+begin
+  Result := False;
+  Screen.Cursor := crHourGlass;
+  try
+    Application.ProcessMessages;
+    if not FileExists(FileName) then Exit;
+    Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+    try
+      Result := LoadParameterStream(Stream, Header, FileName, mfImage, True, True);
     finally
       Stream.Free;
     end;
-    LightAdjustForm.MakeHisto;
-    if bTrigRepaint then TriggerRepaint;
-    SetSaveDialogNames(FileName);
-    Result := True;
+    if Result then SetSaveDialogNames(FileName)
+    else Mand3DForm.OutMessage('Could not load image ' + FileName);
   finally
     Screen.Cursor := crDefault;
   end;

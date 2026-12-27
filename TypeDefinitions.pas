@@ -348,6 +348,8 @@ type
     SIgradient: Word;     // Smoothed Iteration gradient for coloring,  high bit set = inside color
     OTrap:      Word;     // coloring on OrbitTrap  todo: highest bit for in/outside marking?
   end; 
+  TLightPlane = array of TSiLight5;
+  TColorPlane = array of Cardinal;
   TsiLight4 = packed record  //16 Byte (faster?)
     LightAngleX: Word;    // 3Ns->11bit+11bit+11bit(nx,ny,nz), Rough only 7bit
     LightAngleY: Word;

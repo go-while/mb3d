@@ -28,6 +28,7 @@ TCol2SVec = procedure(c: T4PixelAddresses; sv, svout: TPSVec);
 TCol2SVecX87 = function(c: T4PixelAddresses): T4SVec;
 
 function MakeColPresetGlyph(PresetNr: Integer): TBitmap;
+function PrepareDisplay(Bitmap: TBitmap; W, H, Scale: Integer): Integer;
 function SetImageSize: LongBool;
 procedure UpdateScaledImage(StartYh, EndYh: Integer);
 procedure doAA(StartSLfullBMP, StartSLhalfBMP: PtrInt; OffsetFullBMP, OffsetHalfBMP,
@@ -974,8 +975,27 @@ begin
 end;
 
 
+function PrepareDisplay(Bitmap: TBitmap; W, H, Scale: Integer): Integer;
+var MaxScale: Integer;
+begin
+    MaxScale := Min(10, Min(W, H));
+    Result := Max(1, Min(MaxScale, Scale));
+    Bitmap.PixelFormat := pf32bit;
+    repeat
+      try
+        Bitmap.SetSize(W div Result, H div Result);
+        // Force lazy bitmap allocation before installing a loaded image.
+        if Bitmap.ScanLine[0] = nil then raise EOutOfMemory.Create('Cannot allocate the display image');
+        Exit;
+      except
+        if HeadlessMode or (Result >= MaxScale) then raise;
+        Inc(Result);
+      end;
+    until False;
+end;
+
 function SetImageSize: LongBool;
-var w, h, OrigScale, MaxScale: Integer;
+var w, h, OrigScale: Integer;
     TileSize: TPoint;
 begin
     with Mand3DForm do
@@ -984,7 +1004,7 @@ begin
       TileSize := GetTileSize(@MHeader);
       w := TileSize.X;
       h := TileSize.Y;
-      if (MHeader.TilingOptions = 0) and ((w <> MHeader.Width) or (h <> MHeader.Height)) then
+      if w = 0 then
         raise ERangeError.Create('Image dimensions outside the supported range');
       // A smaller display bitmap cannot reduce the full-resolution allocation.
       if Int64(w) * h * SizeOf(Cardinal) > High(SizeInt) then
@@ -992,19 +1012,8 @@ begin
       if Length(fullSizeImage) <> SizeInt(w) * h then
         SetLength(fullSizeImage, SizeInt(w) * h);
       mFSIstart := PtrInt(Pointer(fullSizeImage));
-      MaxScale := Min(10, Min(w, h));
-      ImageScale := Max(1, Min(MaxScale, ImageScale));
-      Image1.Picture.Bitmap.PixelFormat := pf32bit;
-      repeat
-        try
-          Image1.Picture.Bitmap.SetSize(w div ImageScale, h div ImageScale);
-          getI1BMPSLs;
-          Break;
-        except
-          if HeadlessMode or (ImageScale >= MaxScale) then raise;
-          Inc(ImageScale);
-        end;
-      until False;
+      ImageScale := PrepareDisplay(Image1.Picture.Bitmap, w, h, ImageScale);
+      getI1BMPSLs;
       Result := OrigScale = ImageScale;
       SpeedButton35.Caption := '1:' + IntToStr(ImageScale);
       UpDown1.Position := 11 - ImageScale;

@@ -385,7 +385,8 @@ begin
       Label10.Caption := IntToStr(OrigHeader.Width) + ' x ' + IntToStr(OrigHeader.Height);
       Label11.Caption := IntToStr(brTileWidth div brDownScale) + ' x ' + IntToStr(brTileHeight div brDownScale);
       Label12.Caption := IntToStr(brWidth div brDownScale) + ' x ' + IntToStr(brHeight div brDownScale);
-      if (brTileWidth * brTileHeight > 25000000) or (brTileWidth > 32000) or (brTileHeight > 32000) then
+      if (Int64(brTileWidth) * brTileHeight > 25000000) or
+         (brTileWidth > 30000 - 2 * brDownScale) or (brTileHeight > 30000 - 2 * brDownScale) then
         Label11.Font.Color := clRed
       else
         Label11.Font.Color := clWindowText;
@@ -745,6 +746,7 @@ begin
 end;
 
 procedure TTilingForm.RenderActualTile;
+var TileHeader: TMandHeader10;
 begin
     with BigRenderData do
     begin
@@ -765,8 +767,15 @@ begin
 
     with Mand3DForm do
     begin
-      AssignHeader(@MHeader, @OrigHeader);
-      SetTilingInfosInHeader(@MHeader, BigRenderData, Types.Point(brActTile.X - 1, brActTile.Y - 1));
+      TileHeader := OrigHeader;
+      SetTilingInfosInHeader(@TileHeader, BigRenderData, Types.Point(brActTile.X - 1, brActTile.Y - 1));
+      if GetTileSize(@TileHeader).X = 0 then
+      begin
+        SaveThisTile := False;
+        OutMessage('Tiles must fit within 30000 pixels per axis including both borders. Increase the tile count.');
+        Exit;
+      end;
+      AssignHeader(@MHeader, @TileHeader);
   //    MHeader.bStereoMode := 0;
       if TilingForm.CheckBox1.Checked then
         MHeader.sDEstop := MHeader.sDEstop * MHeader.Width / OrigHeader.Width;
