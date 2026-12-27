@@ -203,7 +203,7 @@ begin
         for x := 1 to wid do begin
           if PW^ > 32767 then CurrPGMBuffer^ := 0
           else begin
-            iZ0 := PInteger(Longint(PW)-Longint(2))^ shr 8;
+            iZ0 := PInteger(PByte(PW) - 2)^ shr 8;
             ZZ := GetZPosFromSI(iZ0);
             GrayValue := GetGrayValueFromZZ( ZZ, ZScale, ZOffset );
             ClampedGrayValue := ClampGrayValue(GrayValue);
@@ -227,7 +227,7 @@ begin
             for xx := 1 to scale do
             begin
               if PW3^ < 32768 then begin
-                iZ0 := PInteger(Longint(PW3)-Longint(2))^ shr 8;
+                iZ0 := PInteger(PByte(PW3) - 2)^ shr 8;
                 ZZ := GetZPosFromSI(iZ0);
                 GrayValue := GetGrayValueFromZZ( ZZ, ZScale, ZOffset );
                 ClampedGrayValue := ClampGrayValue(GrayValue);

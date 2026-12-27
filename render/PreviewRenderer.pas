@@ -13,7 +13,7 @@ type
     iActiveThreads: Integer;
     siLight5: array of TsiLight5;
     HeaderLightVals: TLightVals;
-    aFSIstart: Integer;
+    aFSIstart: PtrInt;
     aFSIoffset: Integer;
     Converted: LongBool;
     bCalcStop: LongBool;
@@ -109,8 +109,8 @@ begin
     bmp.PixelFormat := pf32Bit;
     bmp.Width  := w;
     bmp.Height := h;
-    aFSIstart  := Integer(bmp.Scanline[0]);
-    aFSIoffset := Integer(bmp.Scanline[1]) - aFSIstart;
+    aFSIstart  := PtrInt(bmp.Scanline[0]);
+    aFSIoffset := PtrInt(bmp.Scanline[1]) - aFSIstart;
     IniCFsFromHAddon(FMB3DParamsFacade.Core.PHAddOn, PHeader^.PHCustomF);
     PHeader^.Width  := w;
     PHeader^.Height := h;

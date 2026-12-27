@@ -170,7 +170,7 @@ var
     GLVertex^.X := Vertex^.X;
     GLVertex^.Y := -Vertex^.Y;
     GLVertex^.Z := -Vertex^.Z;
-    GLVertex := Pointer(Longint(GLVertex)+SizeOf(TGLVertex));
+    Inc(GLVertex);
   end;
 
   procedure AddNormal(const Idx: Integer);
@@ -181,7 +181,7 @@ var
     GLNormal^.X := Vertex^.X;
     GLNormal^.Y := Vertex^.Y;
     GLNormal^.Z := -Vertex^.Z;
-    GLNormal := Pointer(Longint(GLNormal)+SizeOf(TGLVertex));
+    Inc(GLNormal);
   end;
 
   procedure AddFace(const Idx: Integer);
@@ -192,7 +192,7 @@ var
     GLFace^.V1 := Face^.Vertex1;
     GLFace^.V2 := Face^.Vertex2;
     GLFace^.V3 := Face^.Vertex3;
-    GLFace := Pointer(Longint(GLFace)+SizeOf(TGLFace));
+    Inc(GLFace);
   end;
 
   procedure AddEdgeFromList(const Idx: Integer);
@@ -204,7 +204,7 @@ var
     P := Pos('#', Key);
     GLEdge^.V1 := StrToInt(Copy(Key, 1, P - 1));
     GLEdge^.V2 := StrToInt(Copy(Key, P+1, Length(Key) - P));
-    GLEdge := Pointer(Longint(GLEdge)+SizeOf(TGLEdge));
+    Inc(GLEdge);
   end;
 
   procedure AddEdgesToList(const Idx: Integer);
@@ -377,7 +377,8 @@ begin
     DepthMin := 1.0;
     DepthMax := 0.0;
     for I := 0 to ValueCount - 1 do begin
-      CurrDepth := PGLfloat( Longint( DepthBuffer ) + Longint( I * SizeOf( GLfloat ) ) );
+      CurrDepth := PGLfloat(DepthBuffer);
+      Inc(CurrDepth, I);
       CurrDepth^ := ( 2.0 * zNear ) / ( zFar + zNear - CurrDepth^ * ( zFar - zNear ) );
       if CurrDepth^ < DepthMin  then
         DepthMin := CurrDepth^
@@ -388,7 +389,8 @@ begin
     FinalDepthMin := 1.0;
     FinalDepthMax := 0.0;
     for I := 0 to ValueCount - 1 do begin
-      CurrDepth := PGLfloat( Longint( DepthBuffer ) + Longint( I * SizeOf( GLfloat ) ) );
+      CurrDepth := PGLfloat(DepthBuffer);
+      Inc(CurrDepth, I);
       if CurrDepth^ > DepthMax then
         CurrDepth^ := 0
       else
@@ -428,12 +430,13 @@ begin
   try
     CurrPGMBuffer := PGMBuffer;
     for I := 0 to Height - 1 do begin
-      CurrDepthBuffer := PGLfloat( Longint(DepthBuffer) + ( Height - I - 1 ) * Width * SizeOf( GLfloat ) );
+      CurrDepthBuffer := DepthBuffer;
+      Inc(CurrDepthBuffer, PtrInt(Height - I - 1) * Width);
       for J := 0 to Width - 1 do begin
         DepthVal := Min( Max( 0.0, TransformValue( CurrDepthBuffer^ ) ), 1.0 );
         CurrPGMBuffer^ := Word( Round( DepthVal * 65535 ) );
         Inc( CurrDepthBuffer );
-        CurrPGMBuffer := PWord( Longint( CurrPGMBuffer ) + SizeOf( Word ) );
+        Inc(CurrPGMBuffer);
       end;
     end;
     with TPGM16Writer.Create do try
@@ -468,7 +471,8 @@ begin
 
     Delta := DepthMax - DepthMin;
     for I := 0 to Height - 1 do begin
-      CurrDepthBuffer := PGLfloat( Longint(DepthBuffer) + ( Height - I - 1 ) * Width * SizeOf( GLfloat ) );
+      CurrDepthBuffer := DepthBuffer;
+      Inc(CurrDepthBuffer, PtrInt(Height - I - 1) * Width);
       PB := BMP.ScanLine[ I ];
       for J := 0 to Width - 1 do begin
         DepthVal := Min( Max( 0.0, TransformValue( CurrDepthBuffer^ ) ), 1.0 );

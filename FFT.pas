@@ -23,6 +23,7 @@ var x, offs, x4: Integer;
     pc: PCardinal;
 begin
     p1 := p;
+    {$IFDEF CPUI386}
     if useSSE then
     begin
       offs := 16 - (Cardinal(p1) and $0000000F);
@@ -57,6 +58,7 @@ begin
       else offs := 0;
     end
     else
+    {$ENDIF}
     begin
       offs := anz shr 2;
       pc := PCardinal(p1);
@@ -149,9 +151,9 @@ var
   pdr1, pdr2, pdi1, pdi2: PDouble;
 begin
   pdr1 := @pfftreal[1];
-  pdr2 := pdouble(Cardinal(pdr1) + (FFTlength - 2) * 8);
+  pdr2 := pdouble(PtrInt(pdr1) + (FFTlength - 2) * 8);
   pdi1 := @pfftimag[1];
-  pdi2 := pdouble(Cardinal(pdi1) + (FFTlength - 2) * 8);
+  pdi2 := pdouble(PtrInt(pdi1) + (FFTlength - 2) * 8);
   for x := 1 to FFTlength div 2 do
   begin
     pdr2^ := pdr1^;
@@ -172,6 +174,7 @@ begin
   fl2 := FFTlength shr 1;
   fl3 := fl2;
   l := 1; 
+  {$IFDEF CPUI386}
   if SupportSSE2 then
   begin
     asm
@@ -243,6 +246,7 @@ begin
     end;
   end
   else
+  {$ENDIF}
     while l <= fl2 do
     begin
       ischritt := l shl 1;
@@ -366,7 +370,7 @@ begin
     for x := 0 to FFTMap.LMWidth - 1 do with FFTMap do
     begin
       ps1 := @LMa[x];
-      ps2 := PSingle(Integer(ps1) + wid * 2);
+      ps2 := PSingle(PtrInt(ps1) + wid * 2);
       pcBitrev := @pFFTbitrev[0];
       for y := 1 to h1 do
       begin
@@ -378,7 +382,7 @@ begin
       end;
       doFFT(-1.0);
       ps1 := @Map.LMa[x];
-      ps2 := PSingle(Cardinal(ps1) + wid * 2);
+      ps2 := PSingle(PtrInt(ps1) + wid * 2);
       for y := 0 to FFTMap.LMHeight - 1 do
       begin
         ps1^ := pFFTreal[xp];
@@ -389,7 +393,7 @@ begin
       end;
     end;
     ps1 := @p[z][0];
-    ps2 := psingle(Cardinal(ps1) + wid * 2);
+    ps2 := psingle(PtrInt(ps1) + wid * 2);
     for y := 0 to pred(height) do
     begin
       loeschfftr;

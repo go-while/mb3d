@@ -1,7 +1,10 @@
 unit ImageProcess;
 
 {$mode delphi}
-{$asmmode intel}
+{$if defined(CPUI386) or defined(CPU386)}
+  {$define MB3D_IMAGE_ASM}
+  {$asmmode intel}
+{$endif}
 
 interface
 
@@ -15,13 +18,19 @@ PLPresetRec = ^LPresetRec;
 
 //TGetLightMapPixel = function(const x, y: Single; LM: TPLightMap; bSqr: LongBool; WrapAround: Integer): TSVec;
 //TGetLightMapPixelSphere = function(const svec: TSVec; SM: TPSMatrix3; LM: TPLightMap; bSqr: LongBool): TSVec;
-TCol2SVec = procedure(c: T4Cardinal; sv, svout: TPSVec);
-TCol2SVecX87 = function(c: T4Cardinal): T4SVec;
+// Four addresses of BGR texels in a spline row.
+{$ifdef MB3D_IMAGE_ASM}
+T4PixelAddresses = T4Cardinal;
+{$else}
+T4PixelAddresses = array[0..3] of PtrInt;
+{$endif}
+TCol2SVec = procedure(c: T4PixelAddresses; sv, svout: TPSVec);
+TCol2SVecX87 = function(c: T4PixelAddresses): T4SVec;
 
 function MakeColPresetGlyph(PresetNr: Integer): TBitmap;
 function SetImageSize: LongBool;
 procedure UpdateScaledImage(StartYh, EndYh: Integer);
-procedure doAA(StartSLfullBMP, StartSLhalfBMP, OffsetFullBMP, OffsetHalfBMP,
+procedure doAA(StartSLfullBMP, StartSLhalfBMP: PtrInt; OffsetFullBMP, OffsetHalfBMP,
                Hwidth, Hheight, Scale, Sharpen: Integer);
 function CalcAmbShadowT(Header: TPMandHeader10; PsiLight: TPsiLight5; aSLoffset: Integer;
                         PCTS: TPCalcThreadStats; PATlevel: TPATlevel; cRect: TRect): Boolean;
@@ -32,11 +41,11 @@ function GetLightMapPixel(const x, y: Single; LM: TPLightMap; bSqr: LongBool; Wr
 function GetLightMapPixelSphere(const svec: TSVec; SM: TPSMatrix3; LM: TPLightMap; bSqr: LongBool): TSVec;
 function GetLightMapPixelNN(const x, y: Single; LM: TPLightMap; bSqr: LongBool; WrapAround: Integer): TSVec;
 function GetLightMapPixelSphereNN(const svec: TSVec; SM: TPSMatrix3; LM: TPLightMap; bSqr: LongBool): TSVec;
-function ColToSVecFlipRBc4(c: T4Cardinal): T4SVec;
-procedure ColToSVecSSE2(c: T4Cardinal; sv, svout: TPSVec);
+function ColToSVecFlipRBc4(c: T4PixelAddresses): T4SVec;
+procedure ColToSVecSSE2(c: T4PixelAddresses; sv, svout: TPSVec);
 procedure MakeLMPreviewImage(image: TImage; LM: TPLightMap);
-function ColToSVecFlipRBc416(c: T4Cardinal): T4SVec;
-procedure ColToSVecSSE2_16(c: T4Cardinal; sv, svout: TPSVec);
+function ColToSVecFlipRBc416(c: T4PixelAddresses): T4SVec;
+procedure ColToSVecSSE2_16(c: T4PixelAddresses; sv, svout: TPSVec);
 
 var
     ATrousWL: TATlevel;
@@ -51,7 +60,7 @@ implementation
 
 uses Mand, Math, Forms, Controls, Types, LightAdjust, CalcThread, SysUtils,
      DivUtils, FileHandling, Interpolation, CalcAmbShadowDE, Tiling, Calc,
-     HeaderTrafos;
+     HeaderTrafos, HeadlessRender;
 
 procedure CalcPixel(SL: PCardinal; Zpos: Integer; var P: TLpreset20;
                     colIndex, dAmbShad: Single; LXangle, LYangle: Integer; dY: Single);   //for preview images on buttons
@@ -151,7 +160,8 @@ end;
 procedure isMemberQuat(PIteration3D: TPIteration3D);
 var X1, X2, X3, X4, Rold: Double;
 begin
-  if SupportSSE2 then   
+  {$ifdef MB3D_IMAGE_ASM}
+  if SupportSSE2 then
   asm
     push esi
     push edi
@@ -214,7 +224,9 @@ begin
     pop  edi
     pop  esi
   end
-  else with PIteration3D^ do
+  else
+  {$endif}
+  with PIteration3D^ do
   begin
     X1 := C1;
     X2 := C2;
@@ -347,15 +359,15 @@ begin
           Inc(sl1, 4);
           for x := 1 to 17 do
           begin
-            sl1^ := (sl2^ + PByte(Integer(sl2) + 4)^ + sl3^ + PByte(Integer(sl3) + 4)^) shr 2;
+            sl1^ := (sl2^ + sl2[4] + sl3^ + sl3[4]) shr 2;
             Inc(sl1);
             Inc(sl2);
             Inc(sl3);
-            sl1^ := (sl2^ + PByte(Integer(sl2) + 4)^ + sl3^ + PByte(Integer(sl3) + 4)^) shr 2;
+            sl1^ := (sl2^ + sl2[4] + sl3^ + sl3[4]) shr 2;
             Inc(sl1);
             Inc(sl2);
             Inc(sl3);
-            sl1^ := (sl2^ + PByte(Integer(sl2) + 4)^ + sl3^ + PByte(Integer(sl3) + 4)^) shr 2;
+            sl1^ := (sl2^ + sl2[4] + sl3^ + sl3[4]) shr 2;
             Inc(sl1, 2);
             Inc(sl2, 6);
             Inc(sl3, 6);
@@ -367,7 +379,7 @@ begin
     end;
 end;
 
-procedure doAA(StartSLfullBMP, StartSLhalfBMP, OffsetFullBMP, OffsetHalfBMP,
+procedure doAA(StartSLfullBMP, StartSLhalfBMP: PtrInt; OffsetFullBMP, OffsetHalfBMP,
                Hwidth, Hheight, Scale, Sharpen: Integer);
 var x, y, c, x2, iThr, n: Integer;
     sVal, sWei, sSh: Single;
@@ -396,35 +408,35 @@ begin
     if Scale = 2 then for y := 0 to 16 do aLP[y] := cLP2[y] + sSh * cSP2[y]
     else for y := 0 to 24 do aLP[y] := cLP3[y] + sSh * cSP3[y];
     
-    SetLength(Buf, Hwidth * Hheight * 3 * Scale);
+    SetLength(Buf, PtrInt(Hwidth) * Hheight * 3 * Scale);
     for y := 0 to Hheight * Scale - 1 do  //first horizontal lowpass
     begin
-      PB1 := PByte(StartSLfullBMP + OffsetFullBMP * y);
-      PBh := @Buf[y * Hwidth * 3];
+      PB1 := PByte(StartSLfullBMP + PtrInt(OffsetFullBMP) * y);
+      PBh := @Buf[PtrInt(y) * Hwidth * 3];
       for x := 1 to Hwidth do
       begin
         for c := 0 to 2 do
         begin
-          iThr := Abs(PB1^ - PByte(Integer(PB1) + 4)^);  //todo: if scale=3 then take from 1 pixel to the right
+          iThr := Abs(PB1^ - PB1[4]);  //todo: if scale=3 then take from 1 pixel to the right
           if x < Hwidth then
           begin
-            x2 := Abs(PB1^ - PByte(Integer(PB1) + 8)^);
+            x2 := Abs(PB1^ - PB1[8]);
             if x2 > iThr then iThr := x2;
             if (Scale = 3) and (x < Hwidth - 1) then
             begin
-              x2 := Abs(PB1^ - PByte(Integer(PB1) + 12)^);
+              x2 := Abs(PB1^ - PB1[12]);
               if x2 > iThr then iThr := x2;
             end;
           end;
           if x > 1 then
           begin
-            x2 := Abs(PB1^ - PByte(Integer(PB1) - 4)^);
+            x2 := Abs(PB1^ - PB1[-4]);
             if x2 > iThr then iThr := x2;
-            x2 := Abs(PB1^ - PByte(Integer(PB1) - 8)^);
+            x2 := Abs(PB1^ - PB1[-8]);
             if x2 > iThr then iThr := x2;
             if (Scale = 3) and (x > 2) then
             begin
-              x2 := Abs(PB1^ - PByte(Integer(PB1) - 12)^);
+              x2 := Abs(PB1^ - PB1[-12]);
               if x2 > iThr then iThr := x2;
             end;
           end;
@@ -467,26 +479,26 @@ begin
       begin
         for c := 0 to 2 do
         begin
-          iThr := Abs(PB1^ - PByte(Integer(PB1) + 3 * Hwidth)^);
+          iThr := Abs(PB1^ - PB1[3 * Hwidth]);
           if y < Hheight then
           begin
-            x2 := Abs(PB1^ - PByte(Integer(PB1) + 6 * Hwidth)^);
+            x2 := Abs(PB1^ - PB1[6 * Hwidth]);
             if x2 > iThr then iThr := x2;
             if (Scale = 3) and (y < Hheight - 1) then
             begin
-              x2 := Abs(PB1^ - PByte(Integer(PB1) + 9 * Hwidth)^);
+              x2 := Abs(PB1^ - PB1[9 * Hwidth]);
               if x2 > iThr then iThr := x2;
             end;
           end;
           if y > 1 then
           begin
-            x2 := Abs(PB1^ - PByte(Integer(PB1) - 3 * Hwidth)^);
+            x2 := Abs(PB1^ - PB1[-3 * Hwidth]);
             if x2 > iThr then iThr := x2;
-            x2 := Abs(PB1^ - PByte(Integer(PB1) - 6 * Hwidth)^);
+            x2 := Abs(PB1^ - PB1[-6 * Hwidth]);
             if x2 > iThr then iThr := x2;
             if (Scale = 3) and (y > 2) then
             begin
-              x2 := Abs(PB1^ - PByte(Integer(PB1) - 9 * Hwidth)^);
+              x2 := Abs(PB1^ - PB1[-9 * Hwidth]);
               if x2 > iThr then iThr := x2;
             end;
           end;
@@ -545,29 +557,41 @@ begin
 end;
 
 procedure UpdateScaledImage(StartYh, EndYh: Integer);
-var a, x, y, y2, wid, w2, itmp: Integer;
+var a, x, y, y2, wid: Integer;
     PBh, PB1: PByte;
     PC1, PC2: PCardinal;
     b: Byte;
+    {$ifdef MB3D_IMAGE_ASM}
+    w2, itmp: Integer;
     Buf: array of Cardinal;
+    {$else}
+    sample: PByte;
+    dx, red, green, blue: Integer;
+    {$endif}
     bmi: BITMAPINFO;
 begin
     if (ImageScale < 1) or (ImageScale > 10) then Exit;
     b := Sqr(ImageScale);
     a := b div 2;
+    StartYh := Max(0, StartYh);
     if EndYh >= Mand3DForm.Image1.Picture.Bitmap.Height then
        EndYh := Mand3DForm.Image1.Picture.Bitmap.Height - 1;
+    if StartYh > EndYh then Exit;
   {  if Mand3DForm.bCalcTile then
       wid := TilingForm.brTileW div ImageScale
     else  }
     wid := Mand3DForm.Image1.Picture.Bitmap.Width;
-    if (wid < 1) or (wid * Mand3DForm.Image1.Picture.Bitmap.Height * b > Length(fullSizeImage)) then Exit;
+    if (wid < 1) or (Int64(wid) * ImageScale * 4 > mFSIoffset) or
+       (Int64(mFSIoffset) * (EndYh + 1) * ImageScale > Int64(Length(fullSizeImage)) * 4) then Exit;
+    {$ifdef MB3D_IMAGE_ASM}
     if ImageScale > 3 then SetLength(Buf, wid * ImageScale * 3);
+    {$endif}
 
     for y := StartYh to EndYh do
     begin
-      PB1 := PByte(mFSIstart + mFSIoffset * y * ImageScale);
-      PBh := PByte(I1BMPstartSL + I1BMPoffset * y);
+      PB1 := PByte(mFSIstart + PtrInt(mFSIoffset) * y * ImageScale);
+      PBh := PByte(I1BMPstartSL + PtrInt(I1BMPoffset) * y);
+      {$ifdef MB3D_IMAGE_ASM}
       if ImageScale = 2 then
       asm
         push eax
@@ -619,7 +643,9 @@ begin
         pop  ebx
         pop  eax
       end
-      else if ImageScale = 1 then
+      else
+      {$endif}
+      if ImageScale = 1 then
       begin
         PC1 := PCardinal(PB1);
         PC2 := PCardinal(PBh);
@@ -630,7 +656,9 @@ begin
           Inc(PC1);
         end;
       end
-      else if ImageScale = 3 then
+      else
+      {$ifdef MB3D_IMAGE_ASM}
+      if ImageScale = 3 then
       asm
         push eax
         push ebx
@@ -772,7 +800,7 @@ begin
           pop  ebx
           pop  eax
         end;
-        PBh := PByte(I1BMPstartSL + I1BMPoffset * y);
+        PBh := PByte(I1BMPstartSL + PtrInt(I1BMPoffset) * y);
         asm         //sum columns
           push eax
           push ebx
@@ -834,6 +862,32 @@ begin
           pop  eax
         end;
       end;
+      {$else}
+      // Round the sum once per box, exactly as the integer kernels do.
+      for x := 1 to wid do
+      begin
+        blue := a;
+        green := a;
+        red := a;
+        for y2 := 0 to ImageScale - 1 do
+        begin
+          sample := PByte(PtrInt(PB1) + PtrInt(mFSIoffset) * y2);
+          for dx := 1 to ImageScale do
+          begin
+            Inc(blue, sample[0]);
+            Inc(green, sample[1]);
+            Inc(red, sample[2]);
+            Inc(sample, 4);
+          end;
+        end;
+        PBh[0] := blue div b;
+        PBh[1] := green div b;
+        PBh[2] := red div b;
+        PBh[3] := $FF;
+        Inc(PBh, 4);
+        Inc(PB1, 4 * ImageScale);
+      end;
+      {$endif}
     end;
     Mand3DForm.Image1.Picture.Bitmap.Modified := True;
     // LCL: ScanLine writes go to RawImage.Data, NOT to the GDI HBITMAP.
@@ -851,10 +905,12 @@ begin
       wid, EndYh - StartYh + 1,            // width, height
       0, 0,                                 // src x, src y in DIB
       0, EndYh - StartYh + 1,              // start scan, num scans
-      Pointer(I1BMPstartSL + I1BMPoffset * StartYh),  // RawImage data (already has alpha+downscale)
+      Pointer(I1BMPstartSL + PtrInt(I1BMPoffset) * StartYh),  // RawImage data (already has alpha+downscale)
       bmi, DIB_RGB_COLORS);
     Mand3DForm.Image1.Invalidate;
+    {$ifdef MB3D_IMAGE_ASM}
     SetLength(Buf, 0);
+    {$endif}
 end;
 
 procedure MakeZbufBMP(var BMP: TBitmap);
@@ -883,7 +939,7 @@ begin
     for y := 0 to BMP.Height - 1 do
     begin
       PB := BMP.ScanLine[y];
-      PW := @Mand3DForm.siLight5[(y + ystart) * ww + xstart];
+      PW := @Mand3DForm.siLight5[PtrInt(y + ystart) * ww + xstart];
       Inc(PW, 4); //Zpos word
       if ImageScale = 1 then
       begin
@@ -919,42 +975,37 @@ end;
 
 
 function SetImageSize: LongBool;
-var w, h, OrigScale: Integer;
-    success: LongBool;
+var w, h, OrigScale, MaxScale: Integer;
     TileSize: TPoint;
 begin
     with Mand3DForm do
     begin
-      Result := False;
       OrigScale := ImageScale;
+      TileSize := GetTileSize(@MHeader);
+      w := TileSize.X;
+      h := TileSize.Y;
+      if (MHeader.TilingOptions = 0) and ((w <> MHeader.Width) or (h <> MHeader.Height)) then
+        raise ERangeError.Create('Image dimensions outside the supported range');
+      // A smaller display bitmap cannot reduce the full-resolution allocation.
+      if Int64(w) * h * SizeOf(Cardinal) > High(SizeInt) then
+        raise EOutOfMemory.Create('Color buffer exceeds the addressable size');
+      if Length(fullSizeImage) <> SizeInt(w) * h then
+        SetLength(fullSizeImage, SizeInt(w) * h);
+      mFSIstart := PtrInt(Pointer(fullSizeImage));
+      MaxScale := Min(10, Min(w, h));
+      ImageScale := Max(1, Min(MaxScale, ImageScale));
       Image1.Picture.Bitmap.PixelFormat := pf32bit;
       repeat
-        ImageScale := Max(1, Min(10, ImageScale));
-        if MHeader.TilingOptions <> 0 then
-        begin
-          TileSize := GetTileSize(@MHeader);
-          w := TileSize.X; //TilingForm.brTileW;
-          h := TileSize.Y; //TilingForm.brTileH;
-        end else begin
-          w := MHeader.Width;
-          h := MHeader.Height;
-        end;
-        success := True;
         try
-          Image1.Picture.Bitmap.Width  := w div ImageScale;
-          Image1.Picture.Bitmap.Height := h div ImageScale;
+          Image1.Picture.Bitmap.SetSize(w div ImageScale, h div ImageScale);
           getI1BMPSLs;
-          if Length(fullSizeImage) <> w * h then
-          begin
-            SetLength(fullSizeImage, w * h);
-            mFSIstart := Integer(@fullSizeImage[0]);
-          end;
-          Result := OrigScale = ImageScale;
+          Break;
         except
-          success := ImageScale < 10;
-          ImageScale := Min(10, ImageScale + 1);
+          if HeadlessMode or (ImageScale >= MaxScale) then raise;
+          Inc(ImageScale);
         end;
-      until success;
+      until False;
+      Result := OrigScale = ImageScale;
       SpeedButton35.Caption := '1:' + IntToStr(ImageScale);
       UpDown1.Position := 11 - ImageScale;
       mFSIoffset := w * 4;
@@ -1032,7 +1083,7 @@ begin
     ASCparameter.aZScaleFactor := (Sqr(256 / ZcMul + 1) - 1) / Zcorr;
     ASCparameter.aPsiLight     := PsiLight;
     ASCparameter.aZRThreshold  := Header.sAmbShadowThreshold;
-    ASCparameter.aATlevelCount := BuildATlevels(Integer(PsiLight), MWidth, MHeight, PATlevel, ASCparameter.aCorrMul, ASCparameter.aZsub);
+    ASCparameter.aATlevelCount := BuildATlevels(PtrInt(PsiLight), MWidth, MHeight, PATlevel, ASCparameter.aCorrMul, ASCparameter.aZsub);
     if ASCparameter.aATlevelCount < 1 then
     begin
       Mand3DForm.OutMessage('Could not build wavelet levels, no ambient shadow calced.');
@@ -1224,7 +1275,7 @@ begin
     DEstopFactor := GetDEstopFactor(Header); //Sin(Max0S(sFOV) / Header.Height);
     w1 := w + 1;
     SetLength(tmpBuf, w1 * 3);
-    PW1 := PWord(Integer(PLight) + 6);
+    PW1 := PWord(PtrInt(PLight) + 6);
     PW0 := PW1;
     ClearSVec(Xpos);
     for y := 1 to 2 do  //calc first 2.+3. row
@@ -1236,7 +1287,7 @@ begin
       begin
         if PLV.iPlanarOptic <> 2 then
           Xpos[0] := (x - 1 + CalcR.Left) * StepWidth;
-        if ((PCardinal(PW1)^ and $80000000) = 0) and (PWord(Integer(PW1) + 8)^ < 32768) then
+        if ((PCardinal(PW1)^ and $80000000) = 0) and (PWord(PtrInt(PW1) + 8)^ < 32768) then
         begin
           PLV.xPos := (x + CalcR.Left) / Header.Width;
           s0 := (Sqr((8388352 - (PInteger(PW1)^ shr 8)) * ZcMul + 1) - 1) * dCorr;
@@ -1283,7 +1334,7 @@ begin
           else svX := SubtractSVectors(@tmpBuf[x + w], tmpBuf[x + w1]);
 
         //  svX := SVectorCross(svY, svX);
-          SVecToNormals(SVectorCross(svY, svX), Pointer(Integer(PW0) - 6));
+          SVecToNormals(SVectorCross(svY, svX), Pointer(PtrInt(PW0) - 6));
        {   NormaliseSVectorToS(32767, svX);
           PSmallInt(Integer(PW0) - 6)^ := Round(svX[0]);  //NormalX
           PSmallInt(Integer(PW0) - 4)^ := Round(svX[1]);  //NormalY
@@ -1297,7 +1348,7 @@ begin
         tmpBuf[x + w1] := tmpBuf[x + 2 * w1];
         if y < h - 1 then
         begin
-          if ((PCardinal(PW1)^ and $80000000) = 0) and (PWord(Integer(PW1) + 8)^ < 32768) then
+          if ((PCardinal(PW1)^ and $80000000) = 0) and (PWord(PtrInt(PW1) + 8)^ < 32768) then
           begin
             if PLV.iPlanarOptic <> 2 then
               Xpos[0] := (x + CalcR.Left) * StepWidth;
@@ -1314,8 +1365,9 @@ begin
     end;
     SetLength(tmpBuf, 0);
 end;
+{$ifdef MB3D_IMAGE_ASM}
                                //eax        edx
-function ColToSVecFlipRBc4(c: T4Cardinal): T4SVec;
+function ColToSVecFlipRBc4(c: T4PixelAddresses): T4SVec;
 asm
     push ebx
     push esi
@@ -1404,7 +1456,7 @@ asm
     pop  ebx
 end;
                           //eax        edx   ecx
-procedure ColToSVecSSE2(c: T4Cardinal; sv, svout: TPSVec);
+procedure ColToSVecSSE2(c: T4PixelAddresses; sv, svout: TPSVec);
 asm                                   //CVTDQ2PS: sse2 - 4 ints to 4 singles
     MOVDQU xmm5, [edx]                //PSRLDQ: sse2 - xmm1, imm8 Shift xmm1 right by imm8 while shifting in 0s.
     add esp, -16
@@ -1455,7 +1507,7 @@ asm                                   //CVTDQ2PS: sse2 - 4 ints to 4 singles
     add esp, 16
 end;
 
-procedure ColToSVecSqrSSE2(c: T4Cardinal; sv, svout: TPSVec);  //svout := sumof([0..3] cardinal colors * sv[0..3])
+procedure ColToSVecSqrSSE2(c: T4PixelAddresses; sv, svout: TPSVec);  //svout := sumof([0..3] cardinal colors * sv[0..3])
 const scmul: Single = 1 / 65025;
 asm                         // eax       edx   ecx
     MOVDQU xmm5, [edx]
@@ -1510,7 +1562,7 @@ asm                         // eax       edx   ecx
     add esp, 16
 end;
 
-procedure ColToSVecSqrSSE2_16(c: T4Cardinal; sv, svout: TPSVec);  //svout := sumof([0..3] cardinal colors * sv[0..3])
+procedure ColToSVecSqrSSE2_16(c: T4PixelAddresses; sv, svout: TPSVec);  //svout := sumof([0..3] cardinal colors * sv[0..3])
 const csmul: Single = 1 {255.0} / (65535.0 * 65535.0);
 asm
     MOVDQU xmm5, [edx]
@@ -1577,7 +1629,7 @@ asm
     add esp, 16
 end;
 
-procedure ColToSVecSSE2_16(c: T4Cardinal; sv, svout: TPSVec);  //svout := sumof([0..3] cardinal colors * sv[0..3])
+procedure ColToSVecSSE2_16(c: T4PixelAddresses; sv, svout: TPSVec);  //svout := sumof([0..3] cardinal colors * sv[0..3])
 const csmul: Single = 1 {255.0} / 65535.0;
 asm
     MOVDQU xmm5, [edx]
@@ -1641,7 +1693,7 @@ asm
     add esp, 16
 end;
 
-function ColToSVecFlipRBc4sqr(c: T4Cardinal): T4SVec;
+function ColToSVecFlipRBc4sqr(c: T4PixelAddresses): T4SVec;
 asm
     push ebx
     push esi
@@ -1755,7 +1807,7 @@ asm
     pop  ebx
 end;
                                    // eax         edx
-function ColToSVecFlipRBc4sqr16(c: T4Cardinal): T4SVec;
+function ColToSVecFlipRBc4sqr16(c: T4PixelAddresses): T4SVec;
 const cdmul: Double = 255.0 / (65535.0 * 65535.0);
 asm
     push ebx
@@ -1870,7 +1922,7 @@ asm
     pop  ebx
 end;
 
-function ColToSVecFlipRBc416(c: T4Cardinal): T4SVec;
+function ColToSVecFlipRBc416(c: T4PixelAddresses): T4SVec;
 asm
     push ebx
     push esi
@@ -1972,6 +2024,85 @@ asm
     pop  ebx
 end;
 
+{$else}
+function ReadSplineRow(const c: T4PixelAddresses; wide, squared: Boolean;
+  scale: Double): T4SVec;
+var i, j: Integer;
+    value: Double;
+begin
+    for i := 0 to 3 do
+    begin
+      for j := 0 to 2 do
+      begin
+        if wide then value := TP3word(c[i])^[2 - j]
+                else value := PByte(c[i])[2 - j];
+        if squared then value := Sqr(value);
+        Result[i][j] := value * scale;
+      end;
+      Result[i][3] := 0;
+    end;
+end;
+
+function ColToSVecFlipRBc4(c: T4PixelAddresses): T4SVec;
+begin
+    Result := ReadSplineRow(c, False, False, 1);
+end;
+
+function ColToSVecFlipRBc4sqr(c: T4PixelAddresses): T4SVec;
+begin
+    Result := ReadSplineRow(c, False, True, s1d255);
+end;
+
+function ColToSVecFlipRBc416(c: T4PixelAddresses): T4SVec;
+begin
+    // GetLightMapPixel divides by 255 after interpolation. Normalize the
+    // full 16-bit range like the SSE2 and nearest-neighbour samplers.
+    Result := ReadSplineRow(c, True, False, 255.0 / 65535.0);
+end;
+
+function ColToSVecFlipRBc4sqr16(c: T4PixelAddresses): T4SVec;
+begin
+    Result := ReadSplineRow(c, True, True, 255.0 / (65535.0 * 65535.0));
+end;
+
+procedure WeightSplineRow(const c: T4PixelAddresses; sv, svout: TPSVec;
+  wide, squared: Boolean; scale: Single);
+var texels: T4SVec;
+    i, j: Integer;
+    weight: Single;
+begin
+    texels := ReadSplineRow(c, wide, squared, 1);
+    for i := 0 to 3 do
+    begin
+      weight := sv[i] * scale;
+      for j := 0 to 2 do texels[i][j] := texels[i][j] * weight;
+    end;
+    for j := 0 to 2 do
+      svout[j] := (texels[0][j] + texels[2][j]) + (texels[1][j] + texels[3][j]);
+    svout[3] := 0;
+end;
+
+procedure ColToSVecSSE2(c: T4PixelAddresses; sv, svout: TPSVec);
+begin
+    WeightSplineRow(c, sv, svout, False, False, s1d255);
+end;
+
+procedure ColToSVecSqrSSE2(c: T4PixelAddresses; sv, svout: TPSVec);
+begin
+    WeightSplineRow(c, sv, svout, False, True, 1 / 65025);
+end;
+
+procedure ColToSVecSSE2_16(c: T4PixelAddresses; sv, svout: TPSVec);
+begin
+    WeightSplineRow(c, sv, svout, True, False, 1 / 65535);
+end;
+
+procedure ColToSVecSqrSSE2_16(c: T4PixelAddresses; sv, svout: TPSVec);
+begin
+    WeightSplineRow(c, sv, svout, True, True, 1 / (65535.0 * 65535.0));
+end;
+{$endif}
+
 function FracA(d: Double): Double;
 begin
     if d < 0 then Result := 1 + Frac(d)
@@ -1980,14 +2111,16 @@ end;
 
 function GetLightMapPixelNN(const x, y: Single; LM: TPLightMap; bSqr: LongBool; WrapAround: Integer): TSVec;
 var xf, yf: Integer;
+    pixel: PtrInt;
 begin
     with LM^ do           //nearest neighbour, no interpolation, for ambient maps in MCrendering for example
     begin
       xf := Round(Clamp01S(x) * sLMXfactor);
       yf := Round(Clamp01S(y) * sLMYfactor);
+      pixel := xf + PtrInt(yf) * (LMWidth + 1);
       if iMapType = 1 then
-        Result := WordColToSVecFlipRBScale(TP3word(iLMstart + 6 * (xf + yf * (LMWidth + 1))), sIntensity, bSqr)
-      else Result := ScaleSVector(ColToSVecFlipRBNoScale(PCardinal(iLMstart + 4 * (xf + yf * (LMWidth + 1)))^, bSqr), s1d255 * sIntensity);
+        Result := WordColToSVecFlipRBScale(TP3word(iLMstart + 6 * pixel), sIntensity, bSqr)
+      else Result := ScaleSVector(ColToSVecFlipRBNoScale(PCardinal(iLMstart + 4 * pixel)^, bSqr), s1d255 * sIntensity);
     end;
 end;
 
@@ -2000,8 +2133,9 @@ begin
 end;
                         //0..1 range for x and y                            //0: no  1: hor+vert  2: horiz. only
 function GetLightMapPixel(const x, y: Single; LM: TPLightMap; bSqr: LongBool; WrapAround: Integer): TSVec;
-var xf, yf, ipos, nx1, nx2, nx3, il, im: Integer;
-    cv: T4Cardinal;
+var xf, yf, nx1, nx2, nx3, il, im: Integer;
+    firstPixel, ipos: PtrInt;
+    cv: T4PixelAddresses;
     xv, yv: TSVec;
     sv: T4SVec;
     svy: T3SVec;
@@ -2009,8 +2143,9 @@ var xf, yf, ipos, nx1, nx2, nx3, il, im: Integer;
     fCol2SVec: TCol2SVec;
     fCol2SVecPas: TCol2SVecX87;
 begin                             //bicubic spline interpolation
+    ClearSVec(Result);
     with LM^ do
-    if LMWidth > 4 then
+    if (LMWidth > 4) and (LMHeight > 0) then
     begin
       xs := Clamp01S(x) * sLMXfactor;  //no wraparound here, just for interpolation
       ys := Clamp01S(y) * sLMYfactor;
@@ -2033,17 +2168,16 @@ begin                             //bicubic spline interpolation
         if xf < LMWidth - 2 then nx2 := im * 2 else nx2 := nx3;
       end;
       il := (LMWidth + 1) * im;
+      firstPixel := iLMstart + PtrInt(xf) * im;
       if WrapAround = 1 then
       begin
         if yf > 0 then Dec(yf) else Inc(yf, LMHeight - 1);
-        xf   := iLMstart + xf * im;
-        ipos := xf + il * yf;
+        ipos := firstPixel + PtrInt(il) * yf;
       end
       else
       begin
         Dec(yf);
-        xf   := iLMstart + xf * im;
-        ipos := xf + il * Max(0, yf);
+        ipos := firstPixel + PtrInt(il) * Max(0, yf);
       end;
 
       cv[0] := ipos + nx1;   //pointers
@@ -2067,7 +2201,7 @@ begin                             //bicubic spline interpolation
         else if WrapAround = 1 then
         begin
           yf := 0;
-          ipos := xf;
+          ipos := firstPixel;
         end;
         cv[0] := ipos + nx1;
         cv[1] := ipos;
@@ -2082,7 +2216,7 @@ begin                             //bicubic spline interpolation
         else if WrapAround = 1 then
         begin
           yf := 0;
-          ipos := xf;
+          ipos := firstPixel;
         end;
         cv[0] := ipos + nx1;
         cv[1] := ipos;
@@ -2090,7 +2224,7 @@ begin                             //bicubic spline interpolation
         cv[3] := ipos + nx2;
         fCol2SVec(cv, @xv, @svy[2]);
         if yf < LMHeight - 1 then Inc(ipos, il) else
-        if WrapAround = 1 then ipos := xf;
+        if WrapAround = 1 then ipos := firstPixel;
         cv[0] := ipos + nx1;
         cv[1] := ipos;
         cv[2] := ipos + nx3;
@@ -2121,7 +2255,7 @@ begin                             //bicubic spline interpolation
         else if WrapAround = 1 then
         begin
           yf := 0;
-          ipos := xf;
+          ipos := firstPixel;
         end;
         cv[0] := ipos + nx1;
         cv[1] := ipos;
@@ -2139,7 +2273,7 @@ begin                             //bicubic spline interpolation
         else if WrapAround = 1 then
         begin
           yf := 0;
-          ipos := xf;
+          ipos := firstPixel;
         end;
         cv[0] := ipos + nx1;
         cv[1] := ipos;
@@ -2150,7 +2284,7 @@ begin                             //bicubic spline interpolation
         svy[2][1] := sv[0][1] * xv[0] + sv[1][1] * xv[1] + sv[2][1] * xv[2] + sv[3][1] * xv[3];
         svy[2][2] := sv[0][2] * xv[0] + sv[1][2] * xv[1] + sv[2][2] * xv[2] + sv[3][2] * xv[3];
         if yf < LMHeight - 1 then Inc(ipos, il) else
-        if WrapAround = 1 then ipos := xf;
+        if WrapAround = 1 then ipos := firstPixel;
         cv[0] := ipos + nx1;
         cv[1] := ipos;
         cv[2] := ipos + nx3;
@@ -2177,7 +2311,8 @@ end;
 
 procedure MakeLMPreviewImage(image: TImage; LM: TPLightMap);
 var pcb: PCardinal;
-    x, y, i, it, im: Integer;
+    x, y, im: Integer;
+    i, it: PtrInt;
     dy, dx: Double;
 begin
     if (LM.LMWidth = 0) or (LM.LMnumber = 0) then image.Visible := False else

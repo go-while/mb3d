@@ -31,6 +31,9 @@ procedure ResetFormulas(HAddon: PTHeaderCustomAddon);
 function isIntType(ftype: Integer): LongBool;
 function isAngleType(ftype: Integer): LongBool;
 procedure CheckHybridOptions(pHCA: PTHeaderCustomAddon);
+{$IFNDEF CPUI386}
+function PortableFormulaError(const Addon: THeaderCustomAddon; Before42: Boolean = False): String;
+{$ENDIF}
 
 
 var CFdescription: String;
@@ -122,6 +125,58 @@ begin
     pHCA.bHybOpt1 := end1 or (repeat1 shl 4);
     pHCA.bHybOpt2 := start2 or (end2 shl 4) or (repeat2 shl 8);
 end;
+
+{$IFNDEF CPUI386}
+// Check the decoded slots before the legacy name aliases or the GUI can
+// discard a missing formula. Interpolation calls both functions even when
+// a weight is zero. In other modes the counts control which slots run.
+function PortableFormulaError(const Addon: THeaderCustomAddon; Before42: Boolean): String;
+var
+  I, J, Mode, Last, Split: Integer;
+  FirstUsed, SecondUsed: Boolean;
+  Name: String;
+begin
+  Result := '';
+  Mode := Addon.bOptions1 and 3;
+  if (Mode = 3) or ((Mode = 2) and (Addon.bOptions3 >= 5)) then
+    Exit('Win64 does not support dIFS or mix mode.');
+  if Mode = 1 then Last := 1
+  else begin
+    Last := High(Addon.Formulas);
+    while (Last > 0) and (Addon.Formulas[Last].iItCount = 0) do Dec(Last);
+  end;
+  // Match CheckHybridOptions. Older DE combinations always start with F1.
+  Split := Max(1, Min(Last, Addon.bHybOpt2 and 7));
+  if Before42 then Split := 1;
+  FirstUsed := False;
+  SecondUsed := False;
+  for I := 0 to Last do
+    with Addon.Formulas[I] do
+    begin
+      if (Mode <> 1) and (iItCount = 0) and
+         not (Before42 and (Mode = 2) and (I = 0)) then Continue;
+      if (iFnr < 0) or (iFnr > 9) or (iFnr in [7, 8]) then
+      begin
+        Name := IntToStr(iFnr);
+        if (iFnr >= 20) and (CustomFname[0] <> 0) then
+        begin
+          Name := CustomFtoStr(CustomFname);
+          // Keep the diagnostic on one line even with a damaged name.
+          for J := 1 to Length(Name) do
+            if Name[J] < ' ' then Name[J] := '?';
+          Name := '"' + Name + '"';
+        end;
+        Exit(Format('Win64 does not support formula %s in slot %d. Open this scene in Win32.',
+          [Name, I + 1]));
+      end;
+      if (Mode <> 1) and (iItCount < 0) then
+        Exit(Format('Invalid iteration count in built-in formula slot %d.', [I + 1]));
+      if I < Split then FirstUsed := True else SecondUsed := True;
+    end;
+  if not (FirstUsed or SecondUsed) or ((Mode = 2) and not (FirstUsed and SecondUsed)) then
+    Result := 'Each hybrid must have at least one active formula.';
+end;
+{$ENDIF}
 
 procedure InsertDescription(Fname, Fdescr: String; ModTime: TDateTime);
 var i: Integer;
@@ -332,7 +387,7 @@ begin
       iVersion    := 3;
       if f in [4, 5, 6] then dRstop := 1024;
       SetLength(VarBuffer, 1024);
-      pConstPointer16 := Pointer((Integer(@VarBuffer[0]) + 271) and $FFFFFFF0);
+      pConstPointer16 := AlignPointer16(@VarBuffer[256]);
       FastMove(PAligned16^, pConstPointer16^, 216);
       if bCPmemReserved and (Pointer(pCodePointer) <> nil) then
         VirtualFree(pCodePointer, {0}4096, {MEM_RELEASE} MEM_DECOMMIT);
@@ -413,7 +468,7 @@ begin
       while i < Min(16, iCFOptionCount) do
       begin
         pd := @M[0, 0];
-        if (Integer(pConstPointer16) - Integer(p) + MemNeeded[byOptionTypes[i]]) < 257 then
+        if (PtrInt(pConstPointer16) - PtrInt(p) + MemNeeded[byOptionTypes[i]]) < 257 then
         case byOptionTypes[i] of
           0: begin
                Dec(p, 2);
@@ -476,7 +531,7 @@ begin
                PDouble(p)^ := -dOptionValues[i];
                Dec(p, 2);
                PDouble(p)^ := -2 * dOptionValues[i];
-               Dec(p);
+               Dec(p, SizeOf(Pointer) div SizeOf(Single));
                if i > 1 then TPhybridIteration(p)^ := fHIntFunctions[Max(2, Min(8, Round(dOptionValues[i - 2])))];
              end;
           9: begin
@@ -624,8 +679,8 @@ begin
       iVersion     := CF2.iVersion;
       LastModTime  := CF2.LastModTime;
       SetLength(VarBuffer, 1024);
-      pConstPointer16 := Pointer((Integer(@VarBuffer[0]) + 271) and $FFFFFFF0);
-      FastMove(Pointer(Integer(CF2.pConstPointer16) - 256)^, Pointer(Integer(pConstPointer16) - 256)^, 1008);
+      pConstPointer16 := AlignPointer16(@VarBuffer[256]);
+      FastMove((PByte(CF2.pConstPointer16) - 256)^, (PByte(pConstPointer16) - 256)^, 1008);
       if (not bCPmemReserved) and CF2.bCPmemReserved then
         pCodePointer := VirtualAlloc(nil, 4096, {MEM_RESERVE} MEM_COMMIT, PAGE_EXECUTE_READWRITE);
       if bCPmemReserved and (not CF2.bCPmemReserved) then
@@ -653,7 +708,11 @@ begin
 end;
 begin
     Result := False;
-    AssignFile(f, FileName);  
+    {$IFNDEF CPUI386}
+    DEfunction := 0;
+    Exit;
+    {$ENDIF}
+    AssignFile(f, FileName);
     try
       SIMDlevel := 0;
       iVersion  := 0;
@@ -719,6 +778,11 @@ const                                                    //DEoption > 0 if analy
 
 begin
     Result := False;
+    {$IFNDEF CPUI386}
+    // .m3f machine code relies on the i386 ABI, even without SIMD flags.
+    if bVerbose then Mand3DForm.OutMessage('External formulas require Win32.');
+    Exit;
+    {$ENDIF}
     AssignFile(f, FileName);
     if Assigned(ParseResult) then begin
       FreeParseResult := False;
@@ -733,7 +797,7 @@ begin
         ParseResult.Formulaname := Copy(Formulaname, 1, Length(Formulaname) - Length('.m3f'));
 
         SetLength(VarBuffer, 1024);
-        pConstPointer16 := Pointer((Integer(@VarBuffer[0]) + 271) and $FFFFFFF0);
+        pConstPointer16 := AlignPointer16(@VarBuffer[256]);
         pb              := PByte(pConstPointer16);
         SIMDlevel       := 0;
         iCFOptionCount  := 0;
@@ -1045,6 +1109,9 @@ function LoadCustomFormulaFromHeader(var CustomFname: array of Byte;
 var s: String;
 begin
     CFdescription := '';
+    {$IFNDEF CPUI386}
+    Exit(False);
+    {$ENDIF}
     s := CustomFtoStr(CustomFname) + '.m3f';
     Result := LoadCustomFormula(IncludeTrailingPathDelimiter(IniDirs[3]) + s,
                             lCustomFormula, CustomFname, dOptionVars, False, 0, nil, False);
@@ -1060,6 +1127,9 @@ var n, DEopt: Integer;
     PCFA: PTHeaderCustomAddon;
 begin
     PCFA := PTHeaderCustomAddon(Header.PCFAddon);
+    {$IFNDEF CPUI386}
+    if PortableFormulaError(PCFA^) <> '' then Exit(False);
+    {$ENDIF}
     Result := (PCFA.bOptions1 and 3) <> 1;
     if not Result then  //Ipolhybrid
     begin

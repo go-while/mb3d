@@ -47,7 +47,7 @@ type
     iBMPleft: Integer;
     Frames: array of array of Cardinal;
     siLight: array of TsiLight5;
-    aFSIstart: Integer;
+    aFSIstart: PtrInt;
     aFSIoffset: Integer;
     CalcThreadStats: TCalcThreadStats;
   //  LastHeader: TMandHeader10;
@@ -112,15 +112,16 @@ end;
 
 function TAniPreviewForm.FrameToPrevBMP(Fnr: Integer): LongBool;
 var y, w4: Integer;
-    b1, boff: Integer;
+    b1: PtrInt;
+    boff: Integer;
     pc1: PCardinal;
 begin
     if (Fnr <= High(Frames)) and (Length(Frames[Fnr]) = (iWidth * iHeight)) then
     begin
       if PrevBMP.PixelFormat <> pf32Bit then PrevBMP.PixelFormat := pf32Bit;
       w4   := iWidth * 4;
-      b1   := Integer(PrevBMP.ScanLine[0]);
-      boff := Integer(PrevBMP.ScanLine[1]) - b1;
+      b1   := PtrInt(PrevBMP.ScanLine[0]);
+      boff := PtrInt(PrevBMP.ScanLine[1]) - b1;
       pc1  := @Frames[Fnr][0];
       for y := 1 to iHeight do
       begin
@@ -349,7 +350,7 @@ begin
 
       AniCalc3D := KeyFrames[i1].HeaderParas.bCalc3D > 0;
 
-      aFSIstart  := Integer(@Frames[IFrendered][0]);
+      aFSIstart  := PtrInt(@Frames[IFrendered][0]);
       aFSIoffset := iWidth * 4;
 
       if not FastNinaccurate then

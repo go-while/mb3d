@@ -1,7 +1,10 @@
 unit AmbShadowCalcThreadN;
 
 {$mode delphi}
-{$asmmode intel}
+{$if defined(CPUI386) or defined(CPU386)}
+  {$define MB3D_AMBIENT_ASM}
+  {$asmmode intel}
+{$endif}
 
 interface
 
@@ -41,7 +44,7 @@ type
   protected
     procedure Execute; override;
   end;  }
-function BuildATlevels(PsiLight, MWidth, MHeight: Integer; PATlevel: TPATlevel; var CorrMul: Single; var Zsub: Integer): Integer;
+function BuildATlevels(PsiLight: PtrInt; MWidth, MHeight: Integer; PATlevel: TPATlevel; var CorrMul: Single; var Zsub: Integer): Integer;
 //function BuildATlevelsT0(PsiLight, MWidth, MHeight: Integer; PATlevel: TPATlevel; sZRT: Single): Integer;
 
 //var RoughStat: array[0..255] of Integer;
@@ -51,11 +54,32 @@ implementation
 uses Math, Mand, DivUtils, ImageProcess, SysUtils, Forms;
 
 
-function BuildATlevels(PsiLight, MWidth, MHeight: Integer; PATlevel: TPATlevel; var CorrMul: Single; var Zsub: Integer): Integer;
+{$ifndef MB3D_AMBIENT_ASM}
+// Match both rounded PAVGW operations. Clamp the neighbours even when the
+// wavelet step spans more than half of a short row or column.
+procedure SmoothWordLine(const Src: array of Word; var Dst: array of Word;
+                         Base, Last, Step, Stride: Integer);
+var i, a, b, pos: Integer;
+begin
+    pos := Base;
+    for i := 0 to Last do
+    begin
+      a := Base + Max(0, i - Step) * Stride;
+      b := Base + Min(Last, i + Step) * Stride;
+      Dst[pos] := (Src[pos] + 1 + ((Src[a] + Src[b] + 1) shr 1)) shr 1;
+      Inc(pos, Stride);
+    end;
+end;
+{$endif}
+
+function BuildATlevels(PsiLight: PtrInt; MWidth, MHeight: Integer; PATlevel: TPATlevel; var CorrMul: Single; var Zsub: Integer): Integer;
 var x, y, x2, zp, za: Integer;
     PATL, PATL2: PWord;
-    ATl, iStep, iStep2, MWidth2step: Integer;
+    ATl, iStep: Integer;
+{$ifdef MB3D_AMBIENT_ASM}
+    iStep2, MWidth2step: Integer;
     W4tmp, W4tmp2: array[0..3] of Word;
+{$endif}
     s1: Single;
 begin
   try
@@ -105,7 +129,7 @@ begin
     for x := 1 to MWidth * MHeight do
     begin
       if PATL^ < 32768 then
-        PATL2^ := Round(((PInteger(Integer(PATL) - 2)^ shr 8) - za) * s1)
+        PATL2^ := Round(((PInteger(PtrInt(PATL) - 2)^ shr 8) - za) * s1)
       else PATL2^ := 0;
       Inc(PATL, 9);
       Inc(PATL2);
@@ -118,7 +142,7 @@ begin
       begin
         za := 0;
         zp := PATL^;
-        PATL2 := PWord(Integer(PATL) - MWidth * 2 - 2);
+        PATL2 := PWord(PtrInt(PATL) - MWidth * 2 - 2);
         for x2 := 0 to 7 do
         begin
           if PATL2^ >= zp then
@@ -138,6 +162,7 @@ begin
     iStep  := 1;
     for ATl := 2 to Result do
     begin
+{$ifdef MB3D_AMBIENT_ASM}
       iStep2 := iStep * 2;
       MWidth2step := MWidth * iStep2;
       if SupportMMX then
@@ -310,12 +335,24 @@ begin
           Inc(PATL2, MWidth);
         end;
       end;
+{$else}
+      for y := 0 to MHeight - 1 do
+      begin
+        Application.ProcessMessages;
+        SmoothWordLine(PATlevel[ATl - 1], PATlevel[ATl + 1], y * MWidth, MWidth - 1, iStep, 1);
+      end;
+      Application.ProcessMessages;
+      for x := 0 to MWidth - 1 do
+        SmoothWordLine(PATlevel[ATl + 1], PATlevel[ATl], x, MHeight - 1, iStep, MWidth);
+{$endif}
       iStep := iStep * 2;
     end;
+{$ifdef MB3D_AMBIENT_ASM}
     if SupportMMX then
     asm
       emms
     end;
+{$endif}
   except
     Result := 0;
   end;
@@ -370,11 +407,13 @@ var x, y, x2, y2, ya, xa, xe, ye, xa2, xa2t, iRad: Integer;
     AngMaxArr4: array[0..35, 0..3] of Single;
 begin
   try
+{$ifdef MB3D_AMBIENT_ASM}
     x := 8064;
     if supportSSE then
     asm
       stmxcsr x        //set roundingmode sse
     end; // if i<>$1f80 then i:=0;   //=8064 }
+{$endif}
   //test
  // for x := 0 to 255 do RoughStat[x] := 0;
     if ASCpar.aZRThreshold < 0.01 then ASCpar.aZRThreshold := 0.01;
@@ -493,6 +532,7 @@ begin
                     iAngC := fastIntArcTan2(y2, x2);
                     if MultiC then
                     begin
+{$ifdef MB3D_AMBIENT_ASM}
                       if (id4L = 3) and supportSSE then
                       asm
                         push  eax
@@ -547,6 +587,7 @@ begin
                         pop   eax
                       end
                       else
+{$endif}
                       begin
                         R1d   := 1 / Sqrt(RadS);
                         iC    := Round(RM * R1d);
@@ -569,6 +610,7 @@ begin
                     end
                     else
                     begin
+{$ifdef MB3D_AMBIENT_ASM}
                       if (id4L = 3) and supportSSE then
                       asm
                         push  eax
@@ -610,6 +652,7 @@ begin
                         pop   eax
                       end
                       else
+{$endif}
                       begin
                         PATL2 := PATL;
                         R1d   := 1 / Sqrt(RadS);
@@ -989,6 +1032,7 @@ begin
     PostMessage(ASCpar.aPCTS.pMessageHwnd, WM_ThreadReady, 0, 1);
   end;
 end;  }
+{$ifdef MB3D_AMBIENT_ASM}
                  //not used:
 function BuildATlevelsT0(PsiLight, MWidth, MHeight: Integer; PATlevel: TPATlevel; sZRT: Single): Integer;
 var x, y, x2, xa, iwids: Integer;
@@ -1143,6 +1187,7 @@ begin
       emms
     end;
 end;
+{$endif}
 
 
 { TAmbShadowCalcT0}
@@ -1160,11 +1205,13 @@ var x, y, x2, y2, ya, xa, xe, ye, xa2, xa2t, iRad: Integer;
     AngMaxArr4: array[0..35, 0..3] of Single;
 begin
   try
+{$ifdef MB3D_AMBIENT_ASM}
     x := 8064;
     if supportSSE then
     asm
       stmxcsr x
     end; // if i<>$1f80 then i:=0;   //=8064 }
+{$endif}
   //test
 //  for x := 0 to 255 do RoughStat[x] := 0;
     if ASCpar.aZRThreshold < 0.01 then ASCpar.aZRThreshold := 0.01;
@@ -1286,6 +1333,7 @@ begin
                     iAngC := fastIntArcTan2(y2, x2);
                     if MultiC then
                     begin
+{$ifdef MB3D_AMBIENT_ASM}
                       if (id4L = 3) and supportSSE then
                       asm
                         push  eax
@@ -1347,6 +1395,7 @@ begin
                         pop   eax
                       end
                       else
+{$endif}
                       begin
                         R1d   := 1 / Sqrt(RadS);
                         iC    := Round(RM * R1d);
@@ -1373,6 +1422,7 @@ begin
                     end
                     else
                     begin
+{$ifdef MB3D_AMBIENT_ASM}
                       if (id4L = 3) and supportSSE then
                       asm
                         push  eax
@@ -1421,6 +1471,7 @@ begin
                         pop   eax
                       end
                       else 
+{$endif}
                       begin
                         PATL2 := PATL;
                         R1d   := 1 / Sqrt(RadS);

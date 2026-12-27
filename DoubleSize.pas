@@ -25,7 +25,7 @@ begin
       MCTp := GetMCTparasFromHeader(MHeader, True);
       if not MCTp.bMCTisValid then Exit;
       SetLength(siLight5tmp, w * h);
-      FastMove(siLight5[0], siLight5tmp[0], w * h * SizeOf(TsiLight5));
+      FastMove(siLight5[0], siLight5tmp[0], SizeInt(w) * h * SizeOf(TsiLight5));
       SetLength(siLight5, w * h * 4);
       for y := 0 to h - 1 do
         for x := 0 to w - 1 do

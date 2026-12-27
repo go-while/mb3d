@@ -49,7 +49,7 @@ type
     procedure Execute; override;
   end;
 function CalcSRT(Header: TPMandHeader10; PLightVals: TPLightVals; PCTS: TPCalcThreadStats;
-                 PsiLight5: TPsiLight5; FSIstart, FSIoffset: Integer; CalcR: TRect): Boolean;
+                 PsiLight5: TPsiLight5; FSIstart: PtrInt; FSIoffset: Integer; CalcR: TRect): Boolean;
 
 implementation
 
@@ -57,7 +57,7 @@ uses Mand, Math, DivUtils, formulas, Forms, ImageProcess, CustomFormulas,
      HeaderTrafos, LightAdjust, PaintThread, Calc, CalcAmbShadowDE, MB3DMaps;
 
 function CalcSRT(Header: TPMandHeader10; PLightVals: TPLightVals; PCTS: TPCalcThreadStats;
-                 PsiLight5: TPsiLight5; FSIstart, FSIoffset: Integer; CalcR: TRect): Boolean;
+                 PsiLight5: TPsiLight5; FSIstart: PtrInt; FSIoffset: Integer; CalcR: TRect): Boolean;
 var x, ThreadCount: Integer;
     MCTparas: TMCTparameter;
     SRCalcThread: array of TSRCalcThread;
@@ -725,7 +725,7 @@ begin
       while y <= CalcRect.Bottom do
       begin
         PCalcThreadStats.CTrecords[iThreadId].iActualYpos := y;
-        srPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset - 18);
+        srPsiLight := TPsiLight5(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset - 18);
         CAFY := (y / iMandHeight - s05) * FOVy;
         for x := CalcRect.Left to CalcRect.Right do
         begin
@@ -811,7 +811,7 @@ begin
               end;
               tAmb := AddSVectors(tAmb, ScaleSVector(SubtractSVectors(@sv, tAmb), LVals.sGamma));
             end;
-            PCardinal(FSIstart + FSIoffset * (y - CalcRect.Top) + (x - CalcRect.Left) * 4)^ :=
+            PCardinal(FSIstart + PtrInt(FSIoffset) * (y - CalcRect.Top) + (x - CalcRect.Left) * 4)^ :=
               (Round(tAmb[0] * s255) shl 16) or (Round(tAmb[1] * s255) shl 8) or Round(tAmb[2] * s255);
           end;
           if PCalcThreadStats.pLBcalcStop^ then Break;

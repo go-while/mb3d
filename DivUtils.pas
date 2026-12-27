@@ -15,6 +15,7 @@ type
 procedure SaveHeaderPointers(Header: TPMandHeader10; var p6: TP6);
 procedure InsertHeaderPointers(Header: TPMandHeader10; const p6: TP6);
 procedure CPU_Supported;
+function AlignPointer16(Base: Pointer): Pointer; inline;
 function StrToIntTrim(s: String): Integer;
 function StrToFloatK(S: String): Double;
 function NonZero(d: Double): Double;
@@ -24,7 +25,7 @@ function StrFirstWord(S: String): String;
 function StrFirstWordAfterEqual(S: String): String;
 function FloatToStrSingle(s: Single): String;
 function ShortFloatToStr(sf: ShortFloat): String;
-function PhysikMemAvail: Cardinal;
+function PhysikMemAvail: Int64;
 procedure Delay(Milliseconds: Integer);
 function getHiQmillis: Double;
 function UpCaseN(s: String; n: Integer): String;
@@ -50,7 +51,7 @@ procedure CalcXYposOfPosLight(pos3: TPVec3D; Header: TPMandHeader10; var X, Y: D
 function SameCustomFNames(PA1, PA2: PTHeaderCustomAddon; AltNr: Integer): Boolean;
 function StrToIntTry(s: String; default: Integer): Integer;
 function EditToInt(var E: TEdit; var i: Integer): Boolean;
-procedure FastMove(const Source; var Dest; count: Integer);
+procedure FastMove(const Source; var Dest; count: SizeInt);
 //function MakeViewVecFromHeader(const x, y: Double; Header: TPMandHeader10): TVec3D;
 procedure MinMaxClip15bit(var s: Single; var w: Word);
 function CardinalToRGB(c: Cardinal): TRGB;
@@ -158,12 +159,18 @@ begin
     Result := I or (I shl 8) or (I shl 16);
 end;
 
+{ All callers reserve at least 15 spare bytes inside the allocation. }
+function AlignPointer16(Base: Pointer): Pointer;
+begin
+  Result := Pointer((PtrUInt(Base) + 15) and not PtrUInt(15));
+end;
+
 procedure IniLVal(LVal: TPLightVals);
 var i: Integer;
 begin
     LVal.iColOnOT := 0;
     for i := 0 to 5 do LVal.iLightOption[i] := 1;
-    LVal.PLValigned := TPLValigned((Integer(@LVal.LColSbuf[0]) + 15) and $FFFFFFF0);
+    LVal.PLValigned := TPLValigned(AlignPointer16(@LVal.LColSbuf[0]));
     LVal.DiffColLightMap := nil;
     for i := 0 to 5 do LVal.LLightMaps[i] := nil;
 end;
@@ -477,10 +484,7 @@ begin
 end;
 
 function ColToSVecFlipRBc(c: Cardinal): TSVec;
-{begin
-    Result[0] := ((c shr 16) and $FF);
-    Result[1] := ((c shr 8) and $FF);
-    Result[2] := (c and $FF);    }
+{$ifdef CPUI386}
 asm
     add  esp, -4
     mov  ecx, eax
@@ -501,6 +505,14 @@ asm
     fstp dword [edx + 8]
     pop  edx  
 end;
+{$else}
+begin
+  Result[0] := (c shr 16) and $FF;
+  Result[1] := (c shr 8) and $FF;
+  Result[2] := c and $FF;
+  Result[3] := 0;
+end;
+{$endif}
 
 function ColToSVecFlipRB_word(w3: TP3word): TSVec;
 begin
@@ -530,11 +542,7 @@ end;
 end;    }
 
 function ColAToSVecFlipRBc(c: Cardinal): TSVec;
-{begin
-    Result[0] := (c shr 16) and $FF;
-    Result[1] := (c shr 8) and $FF;
-    Result[2] := c and $FF);
-    Result[3] := c shr 24;   }
+{$ifdef CPUI386}
 asm
     mov  ecx, eax
     shr  ecx, 24
@@ -559,6 +567,12 @@ asm
     fstp dword [edx + 8]
     pop  edx
 end;
+{$else}
+begin
+  Result := ColToSVecFlipRBc(c);
+  Result[3] := c shr 24;
+end;
+{$endif}
 
 function DiscFreeMB(disc: String; var FreeMB: Integer): LongBool;
 var FreeAvailable,  TotalSpace, TotalFree: TLargeInteger;
@@ -700,9 +714,7 @@ begin
 end;
 
 function SVecToColNoScale(sv: TSVec): Cardinal;
-{begin                       // eax      eax
-    sv := mMinMaxSVec(0, 255, sv);
-    Result := Round(sv[0]) or (Round(sv[1]) shl 8) or (Round(sv[2]) shl 16);  }
+{$ifdef CPUI386}
 asm
   add esp, -16
   push 0
@@ -718,11 +730,15 @@ asm
   mov eax, [esp]
   add esp, 16
 end;
+{$else}
+begin
+  sv := mMinMaxSVec(0, 255, sv);
+  Result := Round(sv[0]) or (Round(sv[1]) shl 8) or (Round(sv[2]) shl 16);
+end;
+{$endif}
 
 function SVecToColNoScaleFlipXZ(var sv: TSVec): Cardinal;
-{begin                            //eax           eax
-    sv := mMinMaxSVec(0, 255, sv);
-    Result := Round(sv[2]) or (Round(sv[1]) shl 8) or (Round(sv[0]) shl 16);}
+{$ifdef CPUI386}
 asm
   add esp, -16
   push 0
@@ -738,6 +754,11 @@ asm
   mov eax, [esp + 8]
   add esp, 16
 end;
+{$else}
+begin
+  Result := SVecToCol(sv);
+end;
+{$endif}
 
 function SVecToCol(sv: TSVec): Cardinal;
 begin
@@ -777,6 +798,7 @@ begin
 end;
 
 procedure MinMaxClip15bit(var s: Single; var w: Word);
+{$ifdef CPUI386}
 const s32767: Single = 32767;
 asm
    cmp   SupportSSE, 0
@@ -809,6 +831,13 @@ asm
    fistp word [edx]
 @e:
 end;
+{$else}
+begin
+  if s <= 0 then w := 0
+  else if s >= 32767 then w := 32767
+  else w := Round(s);
+end;
+{$endif}
 
 {function LnXP1(const X: Extended): Extended;
 asm
@@ -1087,7 +1116,7 @@ begin
     Result := ((C and $FF) shl 16) or (C and $FF00) or (C shr 16);
 end;
 
-function PhysikMemAvail: Cardinal;
+function PhysikMemAvail: Int64;
 var stat: MEMORYSTATUS;
 begin
     try
@@ -1337,6 +1366,7 @@ begin
     Result := StrToInt(Trim(s));
 end;
 
+{$ifdef CPUI386}
 function CPUID_Supported: Boolean;
 asm
   pushfd
@@ -1385,7 +1415,7 @@ begin
   end;
 end;
 
-procedure FastMove(const Source; var Dest; count: Integer);
+procedure FastMove(const Source; var Dest; count: SizeInt);
 asm
   cmp     eax, edx
   je      @@Exit
@@ -1502,6 +1532,18 @@ asm
   fistp   qword [edx]
 end;
 
+{$else}
+procedure CPU_Supported;
+begin
+  { These flags select i386-specific register and stack conventions. }
+  hasSIMDlevel := 0;
+end;
+
+procedure FastMove(const Source; var Dest; count: SizeInt);
+begin
+  System.Move(Source, Dest, count);
+end;
+{$endif}
 
 Initialization
 

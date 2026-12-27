@@ -310,7 +310,7 @@ end;
 procedure AssignLightVal(Ldest, Lsource: TPLightVals);
 begin
     Ldest^ := Lsource^;
-    Ldest.PLValigned := TPLValigned((Integer(@Ldest.LColSbuf[0]) + 15) and $FFFFFFF0);
+    Ldest.PLValigned := TPLValigned(AlignPointer16(@Ldest.LColSbuf[0]));
     Ldest.PLValigned^ := Lsource.PLValigned^;
 end;
 
@@ -520,10 +520,22 @@ var x1, x2, y1, z1, z2: Double;
     TileRect: TRect;
     Crop: Integer;
     PCFA: PTHeaderCustomAddon;
-begin                                //calcHybridFormulas -> usage of own calcformulas! ->formulaclass
+    {$IFNDEF CPUI386}
+    Reason: String;
+    {$ENDIF}
+begin
+    Result := Default(TMCTparameter);
     with Header do
     begin
       PCFA := PTHeaderCustomAddon(PCFAddon);
+      {$IFNDEF CPUI386}
+      Reason := PortableFormulaError(PCFA^);
+      if Reason <> '' then
+      begin
+        Mand3DForm.OutMessage(Reason);
+        Exit;
+      end;
+      {$ENDIF}
       CheckHybridOptions(PCFA);
       //GetHybridPars(HybridPars, PCFAddon);
       Result.StartFrom1  := 0;
@@ -733,7 +745,7 @@ begin                                //calcHybridFormulas -> usage of own calcfo
               begin
                 if bIsInterpolHybrid then Inc(n) else n := n + Abs(nHybrid[x]);
                 if bIsInterpolHybrid then Inc(i) else i := i + Abs(nHybrid[x]);
-                x2 := NotZero(PDouble(Integer(calcHybridCustoms[x].pConstPointer16) - 16)^);
+                x2 := NotZero(PDouble(PtrInt(calcHybridCustoms[x].pConstPointer16) - 16)^);
                 if x2 < 0 then x1 := x1 + 0.65 * z1
                           else x1 := x1 + (x2 * 1.2 + 1) / x2 * z1;
                 y1 := y1 + Abs(x2) * z1;
@@ -801,7 +813,7 @@ begin                                //calcHybridFormulas -> usage of own calcfo
               if PTCustomFormula(PHCustomF[x]).iDEoption in [1..3, 5..40] then
               if PCFA.Formulas[x].byOptionType[0] in [0, 14] then
               begin
-                x1 := PDouble(Integer(calcHybridCustoms[x].pConstPointer16) - 16)^;
+                x1 := PDouble(PtrInt(calcHybridCustoms[x].pConstPointer16) - 16)^;
                 if x1 > 1 then mctColVarDEstopMul := mctColVarDEstopMul + y1 * s05 / (ln(x1) + 0.03)
                 else if x1 < -1 then mctColVarDEstopMul := mctColVarDEstopMul + y1 * s05 / (ln(-x1) + 0.03)
                 else x2 := x2 - y1;
@@ -842,7 +854,7 @@ begin                                //calcHybridFormulas -> usage of own calcfo
               begin   //check type
                 if PCFA.Formulas[x].byOptionType[0] in [0, 14] then //and scale or power
                 begin
-                  x1 := PDouble(Integer(calcHybridCustoms[x].pConstPointer16) - 16)^;
+                  x1 := PDouble(PtrInt(calcHybridCustoms[x].pConstPointer16) - 16)^;
                   if x1 > 1 then
                   begin
                     if x1 < 1.2 then x1 := 1.1 + Sqr(x1 - 1) * 2.5;
@@ -1260,7 +1272,7 @@ begin
       if bCalcPixColSqr then sLightScale := 1.5 else sLightScale := 1;
       if bCalcPixColSqr then lvCalcPixelColor := CalcPixelColorSqr
                         else lvCalcPixelColor := CalcPixelColor2;
-      PLValigned  := TPLValigned((Integer(@LColSbuf[0]) + 15) and $FFFFFFF0);
+      PLValigned  := TPLValigned(AlignPointer16(@LColSbuf[0]));
       bColCycling := (HLight.TBoptions and $4000) <> 0;
       DiffColLightMap := @LightAdjustForm.DiffColMap;
       DCLMapRotSin := 0;
@@ -1573,7 +1585,7 @@ begin
     begin
       HLight := @Header.Light;
       CalcStepWidth(Header);
-      PLValignedNavi := TPLValignedNavi((Integer(@LColSbuf[0]) + 15) and $FFFFFFF0);
+      PLValignedNavi := TPLValignedNavi(AlignPointer16(@LColSbuf[0]));
       bColCycling := (HLight.TBoptions and $4000) <> 0;
       bFarFog  := (HLight.TBoptions and $40000) <> 0;
       bGamma2  := (HLight.TBoptions and $80000) <> 0;

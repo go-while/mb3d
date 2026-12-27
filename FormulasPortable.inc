@@ -1,0 +1,397 @@
+{ The original entry points use the i386 register ABI. Keep the public
+  callback types, including the separate var arguments, on other CPUs. }
+
+procedure CalcSmoothIterations(PIt3D: TPIteration3D; n: Integer);
+var
+  D, Previous: Double;
+begin
+  with ExtIteration(PIt3D)^ do
+  begin
+    SmoothItD := ItResultI;
+    if (Rout <= 1) or (Rout = Rold) then Exit;
+    D := Ln(0.5 * Ln(Rout));
+    if Rold < 1 then
+      SmoothItD := ItResultI + LNRStop - D * fHln[n]
+    else if Rold > 1 then
+    begin
+      Previous := Ln(0.5 * Ln(Rold));
+      if D <> Previous then
+        SmoothItD := ItResultI + (LNRStop - D) / (D - Previous + d1em100);
+    end;
+    // At Rold = 1 the interpolation term tends to zero.
+  end;
+end;
+
+function BoxFold(V, F: Double): Double; inline;
+begin
+  if F < 0 then Result := Abs(V + F) - (Abs(V - F) + V)
+  else if V > F then Result := 2 * F - V
+  else if V < -F then Result := -2 * F - V
+  else Result := V;
+end;
+
+// Return the signed factor so that only the analytic DE path changes w.
+function BoxStep(var x, y, z: Double; It: TPIteration3D): Double; inline;
+var
+  F, R2: Double;
+begin
+  with It^ do
+  begin
+    F := OptionD(PVar, 40);
+    x := BoxFold(x, F);
+    y := BoxFold(y, F);
+    z := BoxFold(z, F);
+    R2 := Sqr(z) + Sqr(y) + Sqr(x);
+    if R2 < OptionD(PVar, 32) then Result := OptionD(PVar, 24)
+    else if R2 < 1 then Result := OptionD(PVar, 16) / R2
+    else Result := OptionD(PVar, 16);
+    x := x * Result + J1;
+    y := y * Result + J2;
+    z := z * Result + J3;
+  end;
+end;
+
+procedure HybridCube(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  BoxStep(x, y, z, PIteration3D);
+end;
+
+procedure HybridCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  w := w * BoxStep(x, y, z, PIteration3D);
+end;
+
+procedure HybridItTricorn(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  OldX: Double;
+begin
+  with PIteration3D^ do
+  begin
+    OldX := x;
+    x := x*x - (y*y + z*z) + J1;
+    y := 2 * OldX * y + J2;
+    z := OldX * z * OptionD(PVar, 16) + J3 * OptionD(PVar, 24);
+  end;
+end;
+
+procedure HybridFloatPow(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  P, Radius, ST, CT, SP, CP: Double;
+begin
+  with PIteration3D^ do
+  begin
+    P := OptionD(PVar, 16);
+    SinCosD(P * ArcTan2(y, x), ST, CT);
+    SinCosD(P * ArcTan2(z, Sqrt(Sqr(x) + Sqr(y))), SP, CP);
+    Radius := Power(Rout, P * 0.5);
+    x := CT * CP * Radius + J1;
+    y := ST * CP * Radius + J2;
+    z := SP * Radius * OptionD(PVar, 24) + J3;
+  end;
+end;
+
+procedure SinePower2(var x, y, z: Double; It: TPIteration3D;
+  ZMultiplier, Scale: Double); inline;
+var
+  SX, SY, R, A: Double;
+begin
+  with It^ do
+  begin
+    SX := x*x;
+    SY := y*y;
+    R := SX + SY;
+    // At the pole the azimuth is undefined. As for powers 3..8, keep
+    // the horizontal contribution zero instead of propagating 0/0.
+    if R = 0 then A := 0 else A := (R - z*z) / R;
+    z := 2 * z * ZMultiplier * Sqrt(R) * Scale + J3;
+    y := 2 * x * y * A * Scale + J2;
+    x := (SX - SY) * A * Scale + J1;
+  end;
+end;
+
+procedure HybridItIntPow2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  SinePower2(x, y, z, PIteration3D, OptionD(PIteration3D^.PVar, 16), 1);
+end;
+
+procedure HybridItIntPow2scale(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  Scale, Inv: Double;
+begin
+  Scale := OptionD(PIteration3D^.PVar, 72);
+  Inv := 1 / Scale;
+  x := x * Inv;
+  y := y * Inv;
+  z := z * Inv;
+  SinePower2(x, y, z, PIteration3D, -1, Scale);
+end;
+
+// Integer powers use the original Cartesian polynomials. The small
+// denominator adjustment is the constant at PVar + 24 in the x87 code.
+procedure HybridItIntPow3(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  SX, SY, SZ, R, A: Double;
+begin
+  with PIteration3D^ do
+  begin
+    SX := x*x;
+    SY := y*y;
+    SZ := z*z;
+    R := SX + SY;
+    A := 1 - 3 * SZ / (R + d1em100);
+    x := A * (SX - 3*SY) * x + J1;
+    y := A * (3*SX - SY) * y + J2;
+    z := J3 - (SZ - 3*R) * z * OptionD(PVar, 16);
+  end;
+end;
+
+procedure HybridItIntPow4(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  SX, SY, SZ, R, A: Double;
+begin
+  with PIteration3D^ do
+  begin
+    SX := x*x;
+    SY := y*y;
+    SZ := z*z;
+    R := SX + SY;
+    A := 1 + SZ * (SZ - 6*R) / (R*R + d1em100);
+    y := A * x * (SX - SY) * 4 * y + J2;
+    x := A * (SX * (SX - 6*SY) + SY*SY) + J1;
+    z := Sqrt(R) * (R - SZ) * z * 4 * OptionD(PVar, 16) + J3;
+  end;
+end;
+
+procedure HybridIntP5(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  SX, SY, SZ, R, A: Double;
+begin
+  with PIteration3D^ do
+  begin
+    SX := x*x;
+    SY := y*y;
+    SZ := z*z;
+    R := SX + SY;
+    A := 1 + 5 * (SZ*SZ - 2*R*SZ) / (R*R + d1em100);
+    y := (5*Sqr(SX) - SY * (10*SX - SY)) * A * y + J2;
+    x := A * x * (SX * (SX - 10*SY) + 5*Sqr(SY)) + J1;
+    z := (SZ * (SZ - 10*R) + 5*Sqr(R)) * z * OptionD(PVar, 16) + J3;
+  end;
+end;
+
+procedure HybridIntP6(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  SX, SY, SZ, R, RR, A: Double;
+begin
+  with PIteration3D^ do
+  begin
+    SX := x*x;
+    SY := y*y;
+    SZ := z*z;
+    R := SX + SY;
+    RR := R*R;
+    A := 1 - SZ * (SZ * (SZ - 15*R) + 15*RR) / (RR*R + d1em100);
+    y := (SX * (3*SX - 10*SY) + 3*Sqr(SY)) * A * y * x * 2 + J2;
+    x := A * (SX*SX * (SX - 15*SY) + SY*SY * (15*SX - SY)) + J1;
+    z := (SZ * (3*SZ - 10*R) + 3*RR) * Sqrt(R) * z * OptionD(PVar, 16) * 2 + J3;
+  end;
+end;
+
+procedure HybridIntP7(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  SX, SY, SZ, R, RR, A: Double;
+begin
+  with PIteration3D^ do
+  begin
+    SX := x*x;
+    SY := y*y;
+    SZ := z*z;
+    R := SX + SY;
+    RR := R*R;
+    A := 1 - 7 * (SZ * (SZ * (SZ - 5*R) + 3*RR)) / (RR*R + d1em100);
+    y := (SX * (SX * (7*SX - 35*SY) + 21*Sqr(SY)) - SY*SY*SY) * A * y + J2;
+    x := A * x * (SX * (SX * (SX - 21*SY) + 35*Sqr(SY)) - 7*(SY*SY*SY)) + J1;
+    z := J3 - (SZ*SZ*SZ - 7*R * (SZ * (3*SZ - 5*R) + RR)) * z * OptionD(PVar, 16);
+  end;
+end;
+
+procedure HybridIntP8(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  SX, SY, SZ, XX, YY, ZZ, R, RR, A: Double;
+begin
+  with PIteration3D^ do
+  begin
+    SX := x*x;
+    SY := y*y;
+    SZ := z*z;
+    R := SX + SY;
+    RR := R*R;
+    XX := SX*SX;
+    YY := SY*SY;
+    ZZ := SZ*SZ;
+    z := J3 - (SZ - R) * (ZZ - 6*(R*SZ) + RR) * Sqrt(R) * z * 8 * OptionD(PVar, 16);
+    A := 1 + ((70*RR + ZZ) * ZZ - 28 * (SZ * (R * (ZZ + RR)))) / (RR*RR + d1em100);
+    y := (YY * (7*SX - SY) + XX * (SX - 7*SY)) * 8 * x * y * A + J2;
+    x := (XX*XX + YY * (70*XX + YY) - 28 * (SX * (SY * (YY + XX)))) * A + J1;
+  end;
+end;
+
+procedure HybridFolding(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  F: Double;
+  PowerStep: ThybridIteration;
+begin
+  F := OptionD(PIteration3D^.PVar, 24);
+  // Option type 8 stores four doubles and then a native callback pointer.
+  PowerStep := TPhybridIteration(PByte(PIteration3D^.PVar) - 48 - SizeOf(PowerStep))^;
+  if not Assigned(PowerStep) then
+    raise Exception.Create('Missing built-in power for Folding Int Pow');
+  x := BoxFold(x, F);
+  y := BoxFold(y, F);
+  z := BoxFold(z, F);
+  PowerStep(x, y, z, w, PIteration3D);
+end;
+
+// Options are in descending order, immediately before the common 0.5.
+type
+  PAexionOptions = ^TAexionOptions;
+  TAexionOptions = packed record
+    Mode, PowerByDistance: Integer;
+    CZMultiplier, CPower: Double;
+    ConditionalPhi, RotateC: Integer;
+    ZMultiplier, BulbPower: Double;
+  end;
+
+procedure AexionC(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+var
+  Opt: PAexionOptions;
+  DX, DY, DZ, P, Radius, Theta, Phi, ST, CT, SP, CP, T, SignAxis: Double;
+begin
+  with PIteration3D^ do
+  begin
+    Opt := PAexionOptions(PByte(PVar) - SizeOf(Double) - SizeOf(TAexionOptions));
+    P := Opt^.BulbPower;
+    Radius := Power(x*x + z*z + y*y, P * 0.5);
+    SinCosD(P * ArcTan2(Sqrt(x*x + z*z), y), ST, CT);
+    SinCosD(P * ArcTan2(z, x), SP, CP);
+    x := CT * CP * Radius + J1;
+    y := CT * SP * Radius + J2;
+    z := ST * Radius * Opt^.ZMultiplier + J3;
+    if Opt^.RotateC = 0 then Exit;
+
+    P := Opt^.CPower;
+    DX := x - J1;
+    DY := y - J2;
+    DZ := z - J3;
+    if Opt^.PowerByDistance <> 0 then P := P * Sqrt(DX*DX + DY*DY + DZ*DZ);
+    Radius := Sqrt(J1*J1 + J2*J2 + J3*J3);
+    if (Opt^.Mode and 16) = 0 then
+    begin
+      DX := J1;
+      DY := J2;
+      DZ := J3;
+    end;
+    if (Opt^.Mode and 8) <> 0 then
+    begin
+      T := DY;
+      DY := DZ;
+      DZ := T;
+    end;
+    T := Sqrt(DX*DX + DZ*DZ);
+    if (Opt^.Mode and 1) = 0 then Theta := ArcTan2(T, DY)
+    else Theta := ArcTan2(DY, T);
+    SignAxis := x;
+    if (Opt^.Mode and 2) = 0 then Phi := ArcTan2(DZ, DX)
+    else
+    begin
+      Phi := ArcTan2(DX, DZ);
+      if (Opt^.Mode and 8) = 0 then SignAxis := z else SignAxis := y;
+    end;
+    if (Opt^.Mode and 4) <> 0 then
+    begin
+      T := Phi;
+      Phi := Theta;
+      Theta := T;
+      if (Opt^.Mode and 8) = 0 then SignAxis := y else SignAxis := z;
+    end;
+    if (Opt^.ConditionalPhi <> 0) and (SignAxis >= 0) then Phi := -Phi;
+    SinCosD(P * Theta, ST, CT);
+    SinCosD(P * Phi, SP, CP);
+    J1 := CT * CP * Radius;
+    J2 := CT * SP * Radius;
+    J3 := ST * Radius * Opt^.CZMultiplier;
+  end;
+end;
+
+// Legacy CPU selection can still take the address of an SSE2 entry point.
+procedure doHybridSSE2(PIteration3D: TPIteration3D);
+begin
+  doHybridPas(PIteration3D);
+end;
+
+function doHybridDESSE2(PIteration3D: TPIteration3D): Double;
+begin
+  Result := doHybridPasDE(PIteration3D);
+end;
+
+procedure doHybrid4DSSE2(PIteration3D: TPIteration3D);
+begin
+  doHybrid4DPas(PIteration3D);
+end;
+
+procedure doInterpolHybridSSE2(PIteration3D: TPIteration3D);
+begin
+  doInterpolHybridPas(PIteration3D);
+end;
+
+function doInterpolHybridDESSE2(PIteration3D: TPIteration3D): Double;
+begin
+  Result := doInterpolHybridPasDE(PIteration3D);
+end;
+
+procedure HybridCubeSSE2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  HybridCube(x, y, z, w, PIteration3D);
+end;
+
+procedure HybridCubeSSE2DE(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  HybridCubeDE(x, y, z, w, PIteration3D);
+end;
+
+procedure HybridQuatSSE2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  HybridQuat(x, y, z, w, PIteration3D);
+end;
+
+procedure HybridItIntPow2SSE2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  HybridItIntPow2(x, y, z, w, PIteration3D);
+end;
+
+// These routines rely on the special i386 ESI/EDI ABI or experimental
+// assembly. Refuse a stale selection even if it bypassed scene validation.
+function doHybridIFS3D(PIteration3D: TPIteration3D): Double;
+begin
+  raise Exception.Create('dIFS requires the i386 formula engine');
+end;
+
+function doHybridIFS3DnoVecIni(PIteration3D: TPIteration3D): Double;
+begin
+  raise Exception.Create('dIFS requires the i386 formula engine');
+end;
+
+procedure HybridCustomIFS;
+begin
+  raise Exception.Create('Custom dIFS requires the i386 formula engine');
+end;
+
+procedure HybridCustomIFStest;
+begin
+  raise Exception.Create('Test dIFS requires the i386 formula engine');
+end;
+
+procedure TestHybrid(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  raise Exception.Create('Test hybrid requires the i386 formula engine');
+end;

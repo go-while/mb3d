@@ -810,8 +810,8 @@ begin
      // Label18.Caption := 'Correction: ' + FloatToStr(NDEmultiplier);
     end;
     for I := 0 to nThreadCount - 1 do begin
-      MCTparas[I].FSIstart      := Integer(Image1.Picture.Bitmap.ScanLine[0]);
-      MCTparas[I].FSIoffset     := Integer(Image1.Picture.Bitmap.ScanLine[1]) - MCTparas[I].FSIstart;
+      MCTparas[I].FSIstart      := PtrInt(Image1.Picture.Bitmap.ScanLine[0]);
+      MCTparas[I].FSIoffset     := PtrInt(Image1.Picture.Bitmap.ScanLine[1]) - MCTparas[I].FSIstart;
       MCTparas[I].NaviStep      := Nstep;
       MCTparas[I].SLwidMNpix    := MCTparas[I].FSIoffset div 4 - Nstep;
       SetLength(CalcThread, nThreadCount);
@@ -831,7 +831,7 @@ begin
         CalcThread[x].MCTparas        := MCTparas[x];
         CalcThread[x].NaviLightVals   := NaviLightVals;
         CalcThread[x].NaviLightVals.PLValignedNavi :=
-          TPLValignedNavi((Integer(@CalcThread[x].NaviLightVals.LColSbuf[0]) + 15) and $FFFFFFF0);
+          TPLValignedNavi(AlignPointer16(@CalcThread[x].NaviLightVals.LColSbuf[0]));
         FastMove(NaviLightVals.PLValignedNavi^, CalcThread[x].NaviLightVals.PLValignedNavi^, SizeOf(TLValignedNavi));
         CalcThread[x].Priority        := cTPrio[Mand3DForm.ComboBox2.ItemIndex];
       except

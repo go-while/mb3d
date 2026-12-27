@@ -22,7 +22,7 @@ type
 
 implementation
 
-uses Mand, Math, DivUtils, formulas, LightAdjust, Math3D, Calc;
+uses Mand, Math, DivUtils, formulas, LightAdjust, Math3D, Calc, IterationState;
 
 { T2DcalcThread }
 
@@ -41,15 +41,18 @@ begin
         while y <= CalcRect.Bottom do
         begin
           PCalcThreadStats.CTrecords[iThreadID].iActualYpos := y;
-          mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+          mPsiLight := LightRow(pSiLight, y - CalcRect.Top, SLoffset);
           mCopyAddVecWeight(@CC, @Ystart, @Vgrads[1], y);
           for x := CalcRect.Left to CalcRect.Right do
           begin
             Iteration3Dext.CalcSIT := True;
-            PInteger(@mPsiLight.NormalX)^ := 0;
-            PInteger(@mPsiLight.RoughZposFine)^ := $4E200000;
-            PInteger(@mPsiLight.Shadow)^ := $13880010;
+            mPsiLight.NormalX := 0;
+            mPsiLight.NormalY := 0;
             mPsiLight.NormalZ := -32768;
+            mPsiLight.RoughZposFine := 0;
+            mPsiLight.Zpos := 20000;
+            mPsiLight.Shadow := 16;
+            mPsiLight.AmbShadow := 5000;
             mCopyAddVecWeight(@Iteration3Dext.C1, @CC, @Vgrads[0], x);
             if DEoption > 19 then mMandFunctionDE(@Iteration3Dext.C1)
                              else mMandFunction(@Iteration3Dext.C1);
@@ -92,4 +95,3 @@ begin
 end;
 
 end.
- 

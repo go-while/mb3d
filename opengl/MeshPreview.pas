@@ -289,14 +289,14 @@ var
     GLVertex^.X := Vertex^.X;
     GLVertex^.Y := -Vertex^.Y;
     GLVertex^.Z := -Vertex^.Z;
-    GLVertex := Pointer(Longint(GLVertex)+SizeOf(TGLVertex));
+    Inc(GLVertex);
 
     if GLVertexColors <> nil then begin
       VertexColor := ColorList.GetVertex(Idx);
       GLVertexColor^.X := TPSMI3VectorList.SMIToFloat( VertexColor^.X );
       GLVertexColor^.Y := TPSMI3VectorList.SMIToFloat( VertexColor^.Y );
       GLVertexColor^.Z := TPSMI3VectorList.SMIToFloat( VertexColor^.Z );
-      GLVertexColor := Pointer(Longint(GLVertexColor)+SizeOf(TGLVertex));
+      Inc(GLVertexColor);
     end;
   end;
 
@@ -396,7 +396,7 @@ var
     GLVertex^.X := Vertex^.X;
     GLVertex^.Y := -Vertex^.Y;
     GLVertex^.Z := -Vertex^.Z;
-    GLVertex := Pointer(Longint(GLVertex)+SizeOf(TGLVertex));
+    Inc(GLVertex);
 
 
     if WithColors then begin
@@ -404,7 +404,7 @@ var
       GLVertexColor^.X := ColorValueToFloat( Color.ColorR ); // Color.ColorIdx;
       GLVertexColor^.Y := ColorValueToFloat( Color.ColorG ); // 1.0 - Color.ColorIdx;
       GLVertexColor^.Z := ColorValueToFloat( Color.ColorB ); // 0.0;
-      GLVertexColor := Pointer(Longint(GLVertexColor)+SizeOf(TGLVertex));
+      Inc(GLVertexColor);
     end;
 
   end;
@@ -417,7 +417,7 @@ var
     GLNormal^.X := Vertex^.X;
     GLNormal^.Y := Vertex^.Y;
     GLNormal^.Z := -Vertex^.Z;
-    GLNormal := Pointer(Longint(GLNormal)+SizeOf(TGLVertex));
+    Inc(GLNormal);
   end;
 
   procedure AddFace(const Idx: Integer);
@@ -428,7 +428,7 @@ var
     GLFace^.V1 := Face^.Vertex1;
     GLFace^.V2 := Face^.Vertex2;
     GLFace^.V3 := Face^.Vertex3;
-    GLFace := Pointer(Longint(GLFace)+SizeOf(TGLFace));
+    Inc(GLFace);
   end;
 
   procedure AddEdgeFromList(const Idx: Integer);
@@ -440,7 +440,7 @@ var
     P := Pos('#', Key);
     GLEdge^.V1 := StrToInt(Copy(Key, 1, P - 1));
     GLEdge^.V2 := StrToInt(Copy(Key, P+1, Length(Key) - P));
-    GLEdge := Pointer(Longint(GLEdge)+SizeOf(TGLEdge));
+    Inc(GLEdge);
   end;
 
   procedure AddEdgesToList(const Idx: Integer);
@@ -663,11 +663,11 @@ var
   begin
     P := Dst;
     P^ := Src.X;
-    P := Pointer(Integer(P)+SizeOf(GLfloat));
+    Inc(P);
     P^ := Src.Y;
-    P := Pointer(Integer(P)+SizeOf(GLfloat));
+    Inc(P);
     P^ := Src.Z;
-    P := Pointer(Integer(P)+SizeOf(GLfloat));
+    Inc(P);
     P^ := 1.0;
   end;
 

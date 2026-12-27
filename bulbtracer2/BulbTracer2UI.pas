@@ -327,7 +327,7 @@ begin
       y := CalcRect.Top + iThreadId - 1;
       while y <= CalcRect.Bottom do
       begin
-        cLi := PCardinal(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        cLi := PCardinal(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset);
         mCopyAddVecWeight(@CC, @Ystart, @Vgrads[1], y);
         for x := 0 to CalcRect.Right do begin
           Iteration3Dext.CalcSIT := False;
@@ -877,12 +877,13 @@ end;
 
 procedure TBulbTracer2Frm.PaintNextPreviewSlice(nr: Integer);
 var x, y, y2, i, j, i2, i3, i4, im, ik: Integer;
-    PSLstart, PLoffset, bmpSL, bmpOffset, bmpOffP: Integer;
+    PSLstart, bmpSL: PtrInt;
+    PLoffset, bmpOffset, bmpOffP: Integer;
     PC, PSL: PCardinal;
 begin
     //PreviewProgressBar.StepIt;
     PreviewProgressBar.Position := Round(10.0 * (CalcVoxelPreviewSize - nr + 1) / CalcVoxelPreviewSize);
-    PSLstart := Integer(@VsiLight[0]);
+    PSLstart := PtrInt(@VsiLight[0]);
     PLoffset := PVwid * SizeOf(Cardinal);
     i := Round((165 - (nr / PVdep) * 128) * 1.5);
     i2 := Round(165 - (nr / PVdep) * 128);
@@ -908,12 +909,12 @@ begin
     end;
     with Image1.Picture.Bitmap do
     begin
-      bmpSL := Integer(ScanLine[0]);
-      bmpOffset := Integer(ScanLine[1]) - bmpSL;
+      bmpSL := PtrInt(ScanLine[0]);
+      bmpOffset := PtrInt(ScanLine[1]) - bmpSL;
       bmpOffP := (((PreviewSize - PVhei) * im) shr 1) * bmpOffset + (((PreviewSize - PVwid) * im) shr 1) shl 2;
       for y := 0 to PVhei - 1 do
       begin
-        PSL := PCardinal(PSLstart + y * PLoffset);
+        PSL := PCardinal(PSLstart + PtrInt(y) * PLoffset);
         y2 := y * im + 65 - nr div ik;
         PC := PCardinal(bmpSL + bmpOffset * y2 + bmpOffP + ((nr * im) and $FFC));   //first is background
         if PreviewSize = 16 then
@@ -923,7 +924,7 @@ begin
             if PSL^ > 0 then begin
               Solid4(PC, i, i4);
               for J := 0 to 10 do
-                Solid16(PCardinal(Integer(PC) + bmpOffset * J), i2, i3);
+                Solid16(PCardinal(PtrInt(PC) + bmpOffset * J), i2, i3);
             end;
             Inc(PSL);
             Inc(PC, 16);
@@ -936,7 +937,7 @@ begin
             if PSL^ > 0 then begin
               Solid4(PC, i, i4);
               for J := 0 to 5 do
-                Solid8(PCardinal(Integer(PC) + bmpOffset * J), i2, i3);
+                Solid8(PCardinal(PtrInt(PC) + bmpOffset * J), i2, i3);
             end;
             Inc(PSL);
             Inc(PC, 8);
@@ -948,9 +949,9 @@ begin
           begin
             if PSL^ > 0 then begin
               Solid4(PC, i, i4);
-              Solid4(PCardinal(Integer(PC) + bmpOffset), i2, i3);
-              Solid4(PCardinal(Integer(PC) + bmpOffset * 2), i2, i3);
-              Solid4(PCardinal(Integer(PC) + bmpOffset * 3), i2, i3);
+              Solid4(PCardinal(PtrInt(PC) + bmpOffset), i2, i3);
+              Solid4(PCardinal(PtrInt(PC) + bmpOffset * 2), i2, i3);
+              Solid4(PCardinal(PtrInt(PC) + bmpOffset * 3), i2, i3);
             end;
             Inc(PSL);
             Inc(PC, 4);
@@ -963,10 +964,10 @@ begin
             if PSL^ > 0 then
             begin
               PC^ := i;
-              PCardinal(Integer(PC) + bmpOffset)^ := i2;
+              PCardinal(PtrInt(PC) + bmpOffset)^ := i2;
               Inc(PC);
               PC^ := i;
-              PCardinal(Integer(PC) + bmpOffset)^ := i3;
+              PCardinal(PtrInt(PC) + bmpOffset)^ := i3;
               Inc(PC);
             end
             else Inc(PC, 2);

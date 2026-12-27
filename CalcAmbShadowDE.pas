@@ -1,7 +1,10 @@
 unit CalcAmbShadowDE;
 
 {$mode delphi}
-{$asmmode intel}
+{$if defined(CPUI386) or defined(CPU386)}
+  {$define MB3D_AMBIENT_ASM}
+  {$asmmode intel}
+{$endif}
 
 interface
 
@@ -282,6 +285,12 @@ end;  }
 
 function TCalcAmbShadowDEThreadGeneral.GetRand: Double;
 const dm: Double = 1 / $7FFFFF;
+{$ifndef MB3D_AMBIENT_ASM}
+begin
+    // IMUL wraps at 32 bits. The generator samples bits 8..30.
+    seed := Integer(Cardinal(QWord(Cardinal(seed)) * $343FD + $269EC3));
+    Result := ((Cardinal(seed) shr 8) and $7FFFFF) * dm;
+{$else}
 {begin
     seed := 214013 * seed + 2531011;
     Result := ((seed shr 16) and $7FFF) * 0.000030517578125; }
@@ -296,6 +305,7 @@ asm
   fild dword [esp]
   fmul dm
   add  esp, 4
+{$endif}
 end;
 
 procedure TCalcAmbShadowDEThreadGeneral.Execute;
@@ -322,15 +332,7 @@ begin
       IniIt3D(@MCTparas, @Iteration3Dext);
       DEstop := msDEstop;
       Iteration3Dext.CalcSIT := False;
-{$IFDEF DEBUG}
-{$Q-}
-{$R-}
-{$ENDIF}
-      seed := Round(Random * (iThreadId + 1) * $324594A1 + $24563487);
-{$IFDEF DEBUG}
-{$Q+}
-{$R+}
-{$ENDIF}
+      seed := Integer(Cardinal(Round(Random * (iThreadId + 1) * $324594A1 + $24563487)));
       bInsideTmp := bInsideRendering;
       iDEAddSteps := 5;
       RotV := NormaliseMatrixToS(StepWidth, @VGrads);
@@ -380,7 +382,7 @@ begin
       begin
         PCalcThreadStats.CTrecords[iThreadID].iActualYpos := y;
         x := CalcRect.Left;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := TPsiLight5(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         while x <= CalcRect.Right do
         begin
@@ -845,6 +847,11 @@ end;  }
 
 function TCalcAmbShadowDEThreadGeneral2.GetRand: Double;
 const dm: Double = 1 / $7FFFFF;
+{$ifndef MB3D_AMBIENT_ASM}
+begin
+    seed := Integer(Cardinal(QWord(Cardinal(seed)) * $343FD + $269EC3));
+    Result := ((Cardinal(seed) shr 8) and $7FFFFF) * dm;
+{$else}
 asm
   add  esp, -4
   imul edx, [eax + seed], $343FD
@@ -856,6 +863,7 @@ asm
   fild dword [esp]
   fmul dm
   add  esp, 4
+{$endif}
 end;
 
 procedure TCalcAmbShadowDEThreadGeneral2.Execute;
@@ -881,7 +889,7 @@ begin
       DEstop := msDEstop;
       Iteration3Dext.CalcSIT := False;
    //   seed := Round(Random * $324594A1 + $24563487);
-      seed := Round(Random * (iThreadId + 1) * $324594A1 + $24563487);
+      seed := Integer(Cardinal(Round(Random * (iThreadId + 1) * $324594A1 + $24563487)));
       iDEAddSteps := 5;
 
       RayCount := (1 shl Quality) * 8;  //Build ray vectors  8, 16, 32, 64
@@ -920,7 +928,7 @@ begin
       begin
         PCalcThreadStats.CTrecords[iThreadID].iActualYpos := y;
         x := CalcRect.Left;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := TPsiLight5(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         mCopyAddVecWeight(@CC, @Ystart, @Vgrads[1], y);
         while x <= CalcRect.Right do

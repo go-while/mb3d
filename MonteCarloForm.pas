@@ -257,7 +257,7 @@ begin
         S := '';
       end;
     if S <> '' then
-      SendMessage(GetParent(SaveDialog6.Handle), CDM_SETCONTROLTEXT, $480, Longint(PChar(ExtractFileName(S))));
+      SendMessage(GetParent(SaveDialog6.Handle), CDM_SETCONTROLTEXT, $480, LPARAM(PChar(ExtractFileName(S))));
 end;
 
 function TMCForm.SizeOK: LongBool;
@@ -871,7 +871,8 @@ begin
 end;
 
 procedure TMCForm.Button6Click(Sender: TObject);   // noise filter
-var x, y, wid, l, SLstart, SLoffset, sop: Integer;
+var x, y, wid, SLoffset, sop: Integer;
+    l, SLstart: PtrInt;
     s1, s2: Single;
     sv, sv2: TSVec;
     pmc, pmc2, pmc3, pmc4, pmc5: TPMCrecord;
@@ -880,15 +881,15 @@ begin
   //  l := l - 2 * wid - 2;
     sop := SizeOf(TMCrecord);
     pmc := @siLightMC[wid + 1];
-    pmc2 := TPMCrecord(Integer(pmc) - sop);
-    pmc3 := TPMCrecord(Integer(pmc) + sop);
-    pmc4 := TPMCrecord(Integer(pmc) - sop * wid);
-    pmc5 := TPMCrecord(Integer(pmc) + sop * wid);
-    SLstart := Integer(Image1.Picture.Bitmap.ScanLine[0]);
-    SLoffset := Integer(Image1.Picture.Bitmap.ScanLine[1]) - SLstart;
+    pmc2 := TPMCrecord(PtrInt(pmc) - sop);
+    pmc3 := TPMCrecord(PtrInt(pmc) + sop);
+    pmc4 := TPMCrecord(PtrInt(pmc) - sop * wid);
+    pmc5 := TPMCrecord(PtrInt(pmc) + sop * wid);
+    SLstart := PtrInt(Image1.Picture.Bitmap.ScanLine[0]);
+    SLoffset := PtrInt(Image1.Picture.Bitmap.ScanLine[1]) - SLstart;
     for y := 1 to MCparas.Height - 2 do
     begin
-      l := SLstart + y * SLoffset + 4;
+      l := SLstart + PtrInt(y) * SLoffset + 4;
       for x := 1 to wid - 2 do
       begin
         sv := ColToSVecFlipRBNoScale(PCardinal(l)^, False);
@@ -985,6 +986,9 @@ var Stream: TFileStream;
     Addon: THeaderCustomAddon;
     Pixels: array of TMCrecord;
     Count: Int64;
+    {$IFNDEF CPUI386}
+    Reason: String;
+    {$ENDIF}
 begin
     MCCalcStop := True;
     Inc(MCRepaintCounter);
@@ -1003,6 +1007,10 @@ begin
         try
           if not ReadMandScene(Stream, mfMonteCarlo, Disk, Addon) then
             raise EReadError.Create('Incomplete or unsupported Monte Carlo file');
+          {$IFNDEF CPUI386}
+          Reason := PortableFormulaError(Addon, Disk.MandId < 42);
+          if Reason <> '' then raise EReadError.Create(Reason);
+          {$ENDIF}
           Count := Int64(Disk.Width) * Disk.Height;
           if Count > High(SizeInt) div SizeOf(TMCrecord) then
             raise EReadError.Create('Monte Carlo buffer is too large');

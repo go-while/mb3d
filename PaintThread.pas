@@ -1,7 +1,10 @@
 unit PaintThread;
 
 {$mode delphi}
-{$asmmode intel}
+{$if defined(CPUI386) or defined(CPU386)}
+  {$define MB3D_PAINT_ASM}
+  {$asmmode intel}
+{$endif}
 
 interface
 
@@ -128,6 +131,14 @@ begin
 end;  }
 
    // DotOf2VecNormalize(normals, LiVec, ViewVec);   //specular calc
+{$ifndef MB3D_PAINT_ASM}
+// Delphi mode accepts assignment promotion but not Single-to-Double casts.
+function AsDouble(Value: Single): Double; inline;
+begin
+    Result := Value;
+end;
+{$endif}
+
 function DotOf2VecNormalize(norm, light, view: TPSVec): Single;
 {var d0, d1, d2: Double;  // eax,  edx,  ecx,         st
 begin
@@ -137,12 +148,15 @@ begin
     Result := (V1[0] * d0 + V1[1] * d1 + V1[2] * d2) / Sqrt(Sqr(d0) + Sqr(d1) + Sqr(d2) + 0.01); // }
  //  reflectedray := SubtractVectors(@ViewVec, ScaleVector(normals, 2 * DotOfVectors(@normals, @ViewVec)));
  //  DotOfVectors(reflectedray, LiVec)
-{var d2: Single;
+{$ifndef MB3D_PAINT_ASM}
+var d2: Double;
 begin
-//   Result := DotOfSVectors(V2^, SubtractSVectors(V3, ScaleSVector(V1^, 2 * DotOfSVectors(V1^, V3^))));
-   d2 := 2 * (norm[0]* view[0] + norm[1]* view[1] + norm[2]* view[2]);
-   Result := light[0] * (view[0] - norm[0] * d2) + light[1] * (view[1] - norm[1] * d2) + light[2] * (view[2] - norm[2] * d2);
-end;  }
+    d2 := 2 * (AsDouble(norm[0]) * view[0] + AsDouble(norm[1]) * view[1] + AsDouble(norm[2]) * view[2]);
+    Result := light[2] * (view[2] - norm[2] * d2)
+            + light[1] * (view[1] - norm[1] * d2)
+            + light[0] * (view[0] - norm[0] * d2);
+end;
+{$else}
 asm
   fld  dword [eax]
   fld  dword [eax + 4]
@@ -170,6 +184,7 @@ asm
   fmul dword [edx]
   faddp
 end;
+{$endif}
  {
 asm
   fld  dword [edx]
@@ -201,13 +216,20 @@ end;   }
                          //  eax    edx                   ecx
 procedure calcAmbshadow(var dAmbS, sAmplitude: Single; PsiLight: TPsiLight5);
 const s1d16383: Single = 1/16383;
-{begin
-    if sAmplitude > 1 then
+{$ifndef MB3D_PAINT_ASM}
+var shadow: Double;
+begin
+    // Match the x87 signed word load and the saturation at full shadow.
+    if SmallInt(PsiLight.AmbShadow) >= 16383 then shadow := 1
+    else shadow := SmallInt(PsiLight.AmbShadow) * AsDouble(s1d16383);
+    if sAmplitude >= 1 then
     begin
-      dAmbS := 1 - Integer(PsiLight.AmbShadow) * s1d16383;     // <0
-      dAmbS := dAmbS + (sAmplitude - 1) * (Sqr(dAmbS) - dAmbS);    //lin ipol between dAmbS and Sqr(dAmbS)
+      shadow := 1 - shadow;
+      dAmbS := shadow + (AsDouble(sAmplitude) - 1) * (Sqr(shadow) - shadow);
     end
-    else dAmbS := 1 - sAmplitude * Integer(PsiLight.AmbShadow) * s1d16383; //}
+    else dAmbS := 1 - sAmplitude * shadow;
+end;
+{$else}
 asm
   fld1
   cmp  word [ecx + 12], 16383
@@ -240,12 +262,17 @@ asm
   fsubp
   fstp dword [edx]
 end;
+{$endif}
 
 function SqrSV255(const sv: TSVec): TSVec;
-{begin                 //eax          edx
-    Result[0] := Sqr(sv[0]) * s1d255;
-    Result[1] := Sqr(sv[1]) * s1d255;
-    Result[2] := Sqr(sv[2]) * s1d255;  }
+{$ifndef MB3D_PAINT_ASM}
+begin
+    Result[0] := Sqr(AsDouble(sv[0])) * s1d255;
+    Result[1] := Sqr(AsDouble(sv[1])) * s1d255;
+    Result[2] := Sqr(AsDouble(sv[2])) * s1d255;
+    Result[3] := 0;
+end;
+{$else}
 asm
   fld  dword [eax]
   fmul st, st
@@ -261,6 +288,7 @@ asm
   fstp [edx + 4]
   fstp [edx]
 end;
+{$endif}
 
                               // dtmp3 idif[0]
 procedure CalcPosLightShape(var flux, transp: Single; LightNr: Integer; PLVals: TPLightVals);
@@ -454,9 +482,11 @@ begin
 end;
 
 function ConvertVLight(Win: Integer): Integer;
-{begin
+{$ifndef MB3D_PAINT_ASM}
+begin
     Result := (Win and $7F) shl ((Win shr 7) and $7);
-end;     }
+end;
+{$else}
 asm
     push ecx
     and  eax, $3FF
@@ -467,6 +497,7 @@ asm
     pop  ecx
     mov  edx, eax
 end;
+{$endif}
 
 procedure CalcPixelColor2(SL: PCardinal; PsiLight: TPsiLight5; PLVals: Pointer{TPLightVals}; PLV: TPPaintLightVals);
 var bSubAmbSh, noHS, softHS: LongBool;
@@ -1560,10 +1591,14 @@ begin
 end;
                         //    eax    edx                 ecx              ebp+8
 function AddSVecWeight(const SPos, SPosPlus: TSVec; const Step: Integer): TSVec; //math3d:  procedure AddSVecWeight(V1, V2: TPSVec; W: Double);
-{begin
-    Result[0] := Spos[0] + SPosPlus[0] * Step;
-    Result[1] := Spos[1] + SPosPlus[1] * Step;
-    Result[2] := Spos[2] + SPosPlus[2] * Step;  }
+{$ifndef MB3D_PAINT_ASM}
+begin
+    Result[0] := SPos[0] + AsDouble(SPosPlus[0]) * Step;
+    Result[1] := SPos[1] + AsDouble(SPosPlus[1]) * Step;
+    Result[2] := SPos[2] + AsDouble(SPosPlus[2]) * Step;
+    Result[3] := 0;
+end;
+{$else}
 asm
     push ecx
     push ebx
@@ -1585,6 +1620,7 @@ asm
     pop  ebx
     pop  ecx
 end;
+{$endif}
 
 {procedure FillPLVconstants(PLV: TPPaintLightVals);
 begin
@@ -1615,7 +1651,8 @@ begin
   begin
     if not SizeOK(False) then Exit;
     GetPaintTileSizes(@MHeader, wid, hei, Xplus, Yplus);
-    EndRow := Min(EndRow, hei - 1);
+    // Block samples are at (x+3,y+3), including in the partial last row.
+    EndRow := Min(EndRow, hei - 4);
     PaintParameter.ppPaintHeight := hei;
     if MHeader.bPlanarOptic = 2 then sFOV := Pi else
       sFOV := MHeader.dFOVy * Pid180;
@@ -1644,9 +1681,9 @@ begin
       while y <= EndRow do
       begin
         SPosY := AddSVecWeight(SPosYstart, SPosYadd, Yplus + y + 3);
-        PSL := @siLight5[(y + 3) * wid + 3];
+        PSL := @siLight5[PtrInt(y + 3) * wid + 3];
         PLV.yPos := (y + Yplus + 3) / MHeader.Height;
-        PC := PCardinal(mFSIstart + mFSIoffset * (y + 3) + 12);
+        PC := PCardinal(mFSIstart + PtrInt(mFSIoffset) * (y + 3) + 12);
         PreCalcDepthCol(Dfunc, @PLV, HeaderLightVals.PLValigned);
         x := 3;
         while x < wid do
@@ -1659,7 +1696,7 @@ begin
           HeaderLightVals.lvCalcPixelcolor(PC, PSL, @HeaderLightVals, @PLV);
           for y2 := y to Min(y + 7, hei - 1) do     //copy PC from [0,0] to 8x8 block:
           begin
-            PC2 := PCardinal(mFSIstart + mFSIoffset * y2 + x * 4 - 12);
+            PC2 := PCardinal(mFSIstart + PtrInt(mFSIoffset) * y2 + x * 4 - 12);
             for x2 := x - 3 to Min(x + 4, wid - 1) do
             begin
               PC2^ := PC^;
@@ -1681,7 +1718,8 @@ procedure PaintRowsNoThread(StartRow, EndRow: Integer);
 var x, y, wid, Dfunc: Integer;
     PC: PCardinal;
     PSL: TPsiLight5;
-    PSLstart, PLoffset, Yplus, Xplus: Integer;
+    PSLstart: PtrInt;
+    PLoffset, Yplus, Xplus: Integer;
     PLV: TPaintLightVals;
     aspect, sFOV, wid1d: Single;
     d: Double;
@@ -1714,7 +1752,7 @@ begin
       PaintParameter.ppXOff   := CalcXoff(@MHeader);
       CalcPPZvals(MHeader, PaintParameter.Zcorr, PaintParameter.ZcMul, PaintParameter.ZZstmitDif);
       PaintParameter.StepWidth := MHeader.dStepWidth;
-      PSLstart := Integer(@siLight5[0]);
+      PSLstart := PtrInt(@siLight5[0]);
       PLoffset := wid * SizeOf(TsiLight5);
       PaintParameter.ppPlanarOptic := MHeader.bPlanarOptic and 3;
       d := MinMaxCD(s001, sFOV * s05, 1.5);
@@ -1726,10 +1764,10 @@ begin
       for y := StartRow to EndRow do
       begin
         SPosY := AddSVecWeight(SPosYstart, SPosYadd, Yplus + y);
-        PSL := TPsiLight5(PSLstart + y * PLoffset);
+        PSL := TPsiLight5(PSLstart + PtrInt(y) * PLoffset);
         PLV.yPos := (y + Yplus) / MHeader.Height;
         PreCalcDepthCol(Dfunc, @PLV, HeaderLightVals.PLValigned);
-        PC := PCardinal(mFSIstart + mFSIoffset * y);
+        PC := PCardinal(mFSIstart + PtrInt(mFSIoffset) * y);
         for x := 1 to wid do
         begin
           if PLV.iPlanarOptic = 2 then SPosX := SPosYstart else
@@ -1857,8 +1895,10 @@ begin
       pMessageHwnd := MCForm.Handle;
       pLocalCounter := MCRepaintCounter;
       pPsiLight := @MCForm.siLightMC[0];
-      pSLstart := Integer(MCForm.Image1.Picture.Bitmap.ScanLine[0]);
-      pSLoffset := Integer(MCForm.Image1.Picture.Bitmap.ScanLine[1]) - pSLstart;
+      pSLstart := PtrInt(MCForm.Image1.Picture.Bitmap.ScanLine[0]);
+      if MCForm.Image1.Picture.Bitmap.Height > 1 then
+        pSLoffset := PtrInt(MCForm.Image1.Picture.Bitmap.ScanLine[1]) - pSLstart
+      else pSLoffset := 0;
       pWidth := MCparas.Width;
       pHeight := MCparas.Height;
       pPLoffset := pWidth * SizeOf(TMCrecord);
@@ -1920,8 +1960,8 @@ begin
         SPosY := AddSVecWeight(SPosYstart, SPosYadd, ppYplus + y);
         PLV.yPos := (y + ppYplus) / ppHeight;
         PreCalcDepthCol(Dfunc, @PLV, PLVals.PLValigned);
-        PSL      := PCardinal(mFSIstart + mFSIoffset * y);
-        PsiLight := TPsiLight5(Integer(pPsiLight) + ppPLoffset * y);
+        PSL      := PCardinal(mFSIstart + PtrInt(mFSIoffset) * y);
+        PsiLight := TPsiLight5(PtrInt(pPsiLight) + PtrInt(ppPLoffset) * y);
         for x := 1 to ppPaintWidth do
         begin
           if ppPlanarOptic = 2 then SPosX := SPosYstart else
@@ -1944,7 +1984,8 @@ begin
 end;
 
 procedure TPaintRectThread.Execute;
-var x, y, Dfunc, StartPL: Integer;
+var x, y, Dfunc: Integer;
+    StartPL: PtrInt;
     PsiLight: TPsiLight5;
     PSL: PCardinal;
     PLV: TPaintLightVals;
@@ -1958,7 +1999,7 @@ begin
       GetStartSPosAndAddVecs(PLV, PaintParameter, SPosYstart, SPosYadd, SPosXadd);
       dWid := 1 / ppWidth;
       if ppPlanarOptic = 2 then aspect := 2 else aspect := ppWidth / ppHeight;
-      StartPL := Integer(pPsiLight) + PaintRect.Left * SizeOf(TsiLight5);
+      StartPL := PtrInt(pPsiLight) + PaintRect.Left * SizeOf(TsiLight5);
       y := PaintRect.Top;
       while (y <= PaintRect.Bottom) and (RepaintCounter = ppLocalCounter) do
       begin
@@ -1966,8 +2007,8 @@ begin
         PLV.yPos := (y + ppYplus) / ppHeight;
         PreCalcDepthCol(Dfunc, @PLV, PLVals.PLValigned);
         x := PaintRect.Left;
-        PSL := PCardinal(mFSIstart + mFSIoffset * y + x shl 2);
-        PsiLight := TPsiLight5(StartPL + ppPLoffset * y);
+        PSL := PCardinal(mFSIstart + PtrInt(mFSIoffset) * y + x shl 2);
+        PsiLight := TPsiLight5(StartPL + PtrInt(ppPLoffset) * y);
         while x <= PaintRect.Right do
         begin
           if ppPlanarOptic = 2 then SPosX := SPosYstart else
@@ -2078,8 +2119,8 @@ begin
         SPosY := AddSVecWeight(SPosYstart, SPosYadd, ppYplus + y);
         PLV.yPos := (y + ppYplus) / ppHeight;
         PreCalcDepthCol(Dfunc, @PLV, PLVals.PLValigned);
-        PSL      := PCardinal(mFSIstart + mFSIoffset * y);
-        PsiLight := TPsiLight5(Integer(pPsiLight) + y * ppPLoffset);
+        PSL      := PCardinal(mFSIstart + PtrInt(mFSIoffset) * y);
+        PsiLight := TPsiLight5(PtrInt(pPsiLight) + PtrInt(y) * ppPLoffset);
         for x := 1 to ppPaintWidth do
         begin
           if ppPlanarOptic = 2 then SPosX := SPosYstart else
@@ -2102,6 +2143,7 @@ begin
     end;
 end;
 
+{$ifdef MB3D_PAINT_ASM}
 procedure ScaleSVecHDR(sv1: TPSVec);
 const s09: Single = 0.9;
 {begin           //eax
@@ -2296,6 +2338,16 @@ asm
     movups [eax], xmm0
 end;
 
+{$else}
+procedure ScaleSingleHDRsqr(var s: Single);
+const s09: Single = 0.9;
+var ss: Double;
+begin
+    ss := Sqr(AsDouble(s));
+    s := Sqrt(ss / Sqrt(Sqr(ss * s09) + 1));
+end;
+{$endif}
+
 procedure SVecRGB2Lab(sv1: TPSVec);
 var sv: TSVec;
 const sftc: Single = 216/(29*29*29);
@@ -2306,7 +2358,9 @@ begin
     sv[1] := 0.212671 * sv1[0] + 0.71516  * sv1[1] + 0.072169 * sv1[2];
     sv[2] := (0.019334 * sv1[0] + 0.119193 * sv1[1] + 0.950227 * sv1[2]) * 0.918417;
     sv[3] := 0;
+    {$ifdef MB3D_PAINT_ASM}
     if SupportSSE then LabCubicRootSSE(@sv) else
+    {$endif}
     begin
       if sv[0] > sftc then sv[0] := Power(sv[0], s1d3) else sv[0] := smul * sv[0] + s4d29;  // xyz->lab
       if sv[1] > sftc then sv[1] := Power(sv[1], s1d3) else sv[1] := smul * sv[1] + s4d29;
@@ -2320,6 +2374,7 @@ end;
 {       r := Max(w, sftc2);
        r := r*r*r;
        w := r + smul2 * (Min(w, sftc2) - sftc2);   }
+{$ifdef MB3D_PAINT_ASM}
 procedure LabPow3SSE(sv: TPSVec);
 const sftc: array[0..3] of Single = (6/29, 6/29, 6/29, 6/29);
     smul: array[0..3] of Single = (108/841, 108/841, 108/841, 108/841);
@@ -2339,6 +2394,7 @@ asm
     movups [eax], xmm0
 end;
 
+{$endif}
 procedure SVecLab2RGB(sv1: TPSVec);
 var sv: TSVec;
 const s1d116: Single = 1/1.16;
@@ -2350,7 +2406,9 @@ begin
     sv[0] := sv[1] + sv1[1];   //* 0.2
     sv[2] := sv[1] - sv1[2];   //* 0.5
     sv[3] := 0;
+    {$ifdef MB3D_PAINT_ASM}
     if SupportSSE then LabPow3SSE(@sv) else
+    {$endif}
     begin
       if sv[0] > sftc then sv[0] := sv[0] * sv[0] * sv[0] else sv[0] := (sv[0] - s4d29) * smul;
       if sv[1] > sftc then sv[1] := sv[1] * sv[1] * sv[1] else sv[1] := (sv[1] - s4d29) * smul;
@@ -2387,8 +2445,8 @@ begin
       for y := 0 to pHeight - 1 do
       begin
         if MCRepaintCounter <> pLocalCounter then Break;
-        PsiLight := TPMCrecord(Integer(pPsiLight) + y * pPLoffset);
-        PSL := PCardinal(Integer(pSLstart) + y * PSLoffset);
+        PsiLight := TPMCrecord(PtrInt(pPsiLight) + PtrInt(y) * pPLoffset);
+        PSL := PCardinal(pSLstart + PtrInt(y) * pSLoffset);
         x := 0;
         while x < pWidth do
         begin
@@ -2418,7 +2476,9 @@ begin
             sv1[2] := sv1[2] * scol;
             SVecLab2RGB(@sv1);
             mClampSqrtSVecV(@sv1);
+            {$ifdef MB3D_PAINT_ASM}
             if SupportSSE then SVec2ColSSE(@sv1, PSL) else
+            {$endif}
             begin
               sv1 := mMinMaxSVec(0, 1, sv1);
               PSL^ := (Round(sv1[0] * s255) shl 16) or (Round(sv1[1] * s255) shl 8) or Round(sv1[2] * s255);
@@ -2455,9 +2515,9 @@ begin
       for y := 0 to pHeight - 1 do begin
         if MCRepaintCounter <> pLocalCounter then
           Break;
-        PsiLight := TPMCrecord(Integer(pPsiLight) + y * pPLoffset);
-        PsiLightExt := TPMCrecordExt(Integer(MCrecordExt) + y * pPLoffsetExt);
-        PSL := PCardinal(Integer(pSLstart) + y * PSLoffset);
+        PsiLight := TPMCrecord(PtrInt(pPsiLight) + PtrInt(y) * pPLoffset);
+        PsiLightExt := TPMCrecordExt(PtrInt(MCrecordExt) + PtrInt(y) * pPLoffsetExt);
+        PSL := PCardinal(pSLstart + PtrInt(y) * pSLoffset);
         x := 0;
         while x < pWidth do begin
           if PsiLight.RayCount <> 0 then begin

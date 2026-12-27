@@ -103,7 +103,15 @@ var
 type
   TStartupExceptionHandler = class
     class procedure HandleException(Sender: TObject; E: Exception);
+    class procedure HandleRenderException(Sender: TObject; E: Exception);
   end;
+
+// A failed render or save must never block a batch on a modal error dialog.
+class procedure TStartupExceptionHandler.HandleRenderException(Sender: TObject; E: Exception);
+begin
+  HeadlessLog('Error: ' + E.ClassName + ': ' + E.Message);
+  Halt(1);
+end;
 
 class procedure TStartupExceptionHandler.HandleException(Sender: TObject; E: Exception);
 begin
@@ -255,11 +263,15 @@ begin
     WriteLn(LogFile, 'All forms created. Starting Application.Run...'); Flush(LogFile);
     CloseFile(LogFile);
     StartupLogFilePtr := nil;
-    Application.OnException := nil;
+    if HeadlessMode then
+      Application.OnException := TStartupExceptionHandler.HandleRenderException
+    else
+      Application.OnException := nil;
     Application.Run;
   except
     on E: Exception do
     begin
+      if HeadlessMode then TStartupExceptionHandler.HandleRenderException(nil, E);
       Application.ShowException(E);
       Halt(1);
     end;

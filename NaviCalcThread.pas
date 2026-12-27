@@ -316,7 +316,7 @@ begin
         CAFY := (y - s05 * iMandHeight) * FOVy / iMandHeight;
         bIsLargeStep := (NaviStep < 8) and (y and ((NaviStep shl 1) - 1) = 0);
         if bIsLargeStep then x := NaviStep else x := 0;
-        SL := PCardinal(FSIstart + FSIoffset * y + x * 4);
+        SL := PCardinal(FSIstart + PtrInt(FSIoffset) * y + x * 4);
  //       mCopyAddVecWeight(@CC, @Ystart, @Vgrads[1], y);
 
         while x < iMandWidth do // = iMandWidth - NaviStep do

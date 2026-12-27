@@ -97,7 +97,7 @@ implementation
 
 uses Mand, ImageProcess, Clipbrd, DivUtils, Math, CustomFormulas, HeaderTrafos,
      Animation, FormulaGUI, Navigator, AniPreviewWindow, Interpolation, Tiling,
-     Math3D, Forms, MB3DMaps, Undo, ZBuf16BitGen, Types, MandFileIO, MandTextIO;
+     Math3D, Forms, MB3DMaps, Undo, ZBuf16BitGen, Types, MandFileIO, MandTextIO, HeadlessRender;
 
 function CurrentDiskHeader(const Header: TMandHeader10;
   const Authors: AuthorStrings): TDiskMandHeader10;
@@ -946,6 +946,17 @@ begin
     Clipboard.SetTextBuf(PChar(String(MakeTextparas(para, Titel))));
 end;
 
+{$IFNDEF CPUI386}
+function AcceptFormulas(const Header: TMandHeader10; Verbose: Boolean): Boolean;
+var Reason: String;
+begin
+    Reason := PortableFormulaError(PTHeaderCustomAddon(Header.PCFAddon)^, Header.MandId < 42);
+    Result := Reason = '';
+    if not Result and Verbose then
+      if HeadlessMode then HeadlessLog(Reason) else Mand3DForm.OutMessage(Reason);
+end;
+{$ENDIF}
+
 // The references in TMandHeader8 begin four bytes later than in
 // TMandHeader10 on Win64. Attach them by field before upgrading.
 function UpgradeLegacy(var Old: TMandHeader8; var Header: TMandHeader10): Boolean;
@@ -977,6 +988,9 @@ begin
     else if not TryDecodeMandHeader(Data.Disk, Header) then Exit;
     if (Header.Width < 1) or (Header.Width >= 32768) or
        (Header.Height < 1) or (Header.Height >= 32768) then Exit;
+    {$IFNDEF CPUI386}
+    if not AcceptFormulas(Header, True) then Exit;
+    {$ENDIF}
     Mand3DForm.Authors := DecodeMandAuthors(Data.Disk);
     AssignHeader(@para, @Header);
     if para.MandId < 20 then UpdateFormulaOptionTo20(PTHeaderCustomAddon(para.PCFAddon));
@@ -1037,14 +1051,28 @@ begin
     end;
 end;
 
+// LCL discards the pixel data when changing the depth of a populated
+// bitmap. Allocate the destination in the requested format before copying.
+procedure CopyForBMP(Dest, Source: TBitmap; Format: TPixelFormat);
+var Bounds: TRect;
+begin
+    if Source.PixelFormat = Format then
+      Dest.Assign(Source)
+    else
+    begin
+      Dest.PixelFormat := Format;
+      Dest.SetSize(Source.Width, Source.Height);
+      Bounds := Types.Rect(0, 0, Source.Width, Source.Height);
+      Dest.Canvas.CopyRect(Bounds, Source.Canvas, Bounds);
+    end;
+end;
+
 procedure SaveBMP(FileName: String; bmp: TBitmap; pf: TPixelFormat);
 var tmpBMP: TBitmap;
 begin
     tmpBMP := TBitmap.Create;
     try
-      tmpBMP.Assign(bmp);
-      tmpBMP.PixelFormat := pf;
-   //   if pf = pf8Bit then Make8bitGreyscalePalette(tmpBMP);
+      CopyForBMP(tmpBMP, bmp, pf);
       tmpBMP.SaveToFile(ChangeFileExtSave(FileName, '.bmp'));
    //   if pf <> pf8Bit then SetSaveDialogNames(FileName);
     finally
@@ -1057,8 +1085,7 @@ var tmpBMP: TBitmap;
 begin
     tmpBMP := TBitmap.Create;
     try
-      tmpBMP.Assign(bmp);
-      tmpBMP.PixelFormat := pf;
+      CopyForBMP(tmpBMP, bmp, pf);
       tmpBMP.SaveToStream(FS);
     finally
       tmpBMP.Free;
@@ -1937,8 +1964,13 @@ begin
     if (Stream.Read(MId, 4) <> 4) or (MId < 0) then Exit;
     if MId > actMandId then
     begin
-      if Verbose then Mand3DForm.OutMessage('Unsupported parameter ID ' + IntToStr(MId) +
-        '. Only six formula slots are supported.');
+      if Verbose then
+      begin
+        Mand3DForm.OutMessage('Unsupported parameter ID ' + IntToStr(MId) +
+          '. Only six formula slots are supported.');
+        if HeadlessMode then HeadlessLog('Unsupported parameter ID ' + IntToStr(MId) +
+          '. Only six formula slots are supported.');
+      end;
       Exit;
     end;
     Header := Para10;
@@ -1952,6 +1984,9 @@ begin
       if not ReadMandScene(Stream, Kind, Disk, Addon, True) or
          not TryDecodeMandHeader(Disk, Header) then Exit;
     end;
+    {$IFNDEF CPUI386}
+    if not AcceptFormulas(Header, Verbose) then Exit;
+    {$ENDIF}
     if MId < 35 then Header.TilingOptions := 0;
     if FullImage then
     begin

@@ -90,6 +90,7 @@ begin
     end;
 end;
 
+{$ifdef CPUI386}
 function VolLightMapPosSSE(vd: TPVec3D): LongBool;
 asm
     push esi
@@ -202,6 +203,17 @@ asm
     pop  ebx
     pop  esi
 end;
+{$else}
+function VolLightMapPosSSE(vd: TPVec3D): LongBool;
+begin
+  Result := VolLightMapPosPas(vd);
+end;
+
+function GetVolLightMapVecSSE(vd: TPSVec): Single;
+begin
+  Result := GetVolLightMapVecPas(vd);
+end;
+{$endif}
 
 function GetVolLightMapVecPas(vd: TPSVec): Single;
 var x, y, cs: Integer;
@@ -496,7 +508,7 @@ begin
         LMWidth := 16;
         LMHeight := 8;
         SetLength(LMa, (LMWidth + 1) * (LMHeight + 1));
-        iLMstart := Integer(@LMa[0]);
+        iLMstart := PtrInt(@LMa[0]);
         sLMXfactor := LMWidth;
         sLMYfactor := LMHeight;
       end;
@@ -567,10 +579,10 @@ begin
             ClearSvec(sv);
             for x2 := n to bi do
               sv := AddSVectors(sv, ColToSVecNoScale(tmpca[(x + x2) and 15]));
-            PCardinal(Integer(pcb) + 4 * x)^ := SVecToColNoScale(ScaleSVector(sv, 1 / (bi - n + 1)));
+            PCardinal(PtrInt(pcb) + 4 * x)^ := SVecToColNoScale(ScaleSVector(sv, 1 / (bi - n + 1)));
           end;
         end;
-        PCardinal(Integer(pcb) + LMWidth * 4)^ := pcb^;
+        PCardinal(PtrInt(pcb) + LMWidth * 4)^ := pcb^;
       end;
     end;
     SetLength(tmpca, 0);
@@ -780,20 +792,20 @@ begin
     w4 := fff - f;
     if im = 6 then
     begin
-      TP3Word(pc)^[0] := ClipRw((TP3Word(pc1)^[0] * w1 + TP3Word(Integer(pc1) + 6)^[0] * w2 +
-           TP3Word(Integer(pc1) + 12)^[0] * w3 + TP3Word(Integer(pc1) + 18)^[0] * w4) * s6);
-      TP3Word(pc)^[1] := ClipRw((TP3Word(pc1)^[1] * w1 + TP3Word(Integer(pc1) + 6)^[1] * w2 +
-           TP3Word(Integer(pc1) + 12)^[1] * w3 + TP3Word(Integer(pc1) + 18)^[1] * w4) * s6);
-      TP3Word(pc)^[2] := ClipRw((TP3Word(pc1)^[2] * w1 + TP3Word(Integer(pc1) + 6)^[2] * w2 +
-           TP3Word(Integer(pc1) + 12)^[2] * w3 + TP3Word(Integer(pc1) + 18)^[2] * w4) * s6);
+      TP3Word(pc)^[0] := ClipRw((TP3Word(pc1)^[0] * w1 + TP3Word(PtrInt(pc1) + 6)^[0] * w2 +
+           TP3Word(PtrInt(pc1) + 12)^[0] * w3 + TP3Word(PtrInt(pc1) + 18)^[0] * w4) * s6);
+      TP3Word(pc)^[1] := ClipRw((TP3Word(pc1)^[1] * w1 + TP3Word(PtrInt(pc1) + 6)^[1] * w2 +
+           TP3Word(PtrInt(pc1) + 12)^[1] * w3 + TP3Word(PtrInt(pc1) + 18)^[1] * w4) * s6);
+      TP3Word(pc)^[2] := ClipRw((TP3Word(pc1)^[2] * w1 + TP3Word(PtrInt(pc1) + 6)^[2] * w2 +
+           TP3Word(PtrInt(pc1) + 12)^[2] * w3 + TP3Word(PtrInt(pc1) + 18)^[2] * w4) * s6);
     end
     else
-    pc^ := ClipR(((pc1^ and $FF) * w1 + (PCardinal(Integer(pc1) + 4)^ and $FF) * w2 +
-                  (PCardinal(Integer(pc1) + 8)^ and $FF) * w3 + (PCardinal(Integer(pc1) + 12)^ and $FF) * w4) * s6) or
-           (ClipR(((pc1^ and $FF00) * w1 + (PCardinal(Integer(pc1) + 4)^ and $FF00) * w2 +
-                  (PCardinal(Integer(pc1) + 8)^ and $FF00) * w3 + (PCardinal(Integer(pc1) + 12)^ and $FF00) * w4) * s256) shl 8) or
-           (ClipR(((pc1^ and $FF0000) * w1 + (PCardinal(Integer(pc1) + 4)^ and $FF0000) * w2 +
-                  (PCardinal(Integer(pc1) + 8)^ and $FF0000) * w3 + (PCardinal(Integer(pc1) + 12)^ and $FF0000) * w4) * s65536) shl 16);
+    pc^ := ClipR(((pc1^ and $FF) * w1 + (PCardinal(PtrInt(pc1) + 4)^ and $FF) * w2 +
+                  (PCardinal(PtrInt(pc1) + 8)^ and $FF) * w3 + (PCardinal(PtrInt(pc1) + 12)^ and $FF) * w4) * s6) or
+           (ClipR(((pc1^ and $FF00) * w1 + (PCardinal(PtrInt(pc1) + 4)^ and $FF00) * w2 +
+                  (PCardinal(PtrInt(pc1) + 8)^ and $FF00) * w3 + (PCardinal(PtrInt(pc1) + 12)^ and $FF00) * w4) * s256) shl 8) or
+           (ClipR(((pc1^ and $FF0000) * w1 + (PCardinal(PtrInt(pc1) + 4)^ and $FF0000) * w2 +
+                  (PCardinal(PtrInt(pc1) + 8)^ and $FF0000) * w3 + (PCardinal(PtrInt(pc1) + 12)^ and $FF0000) * w4) * s65536) shl 16);
 end;
 begin
     if Smooth and (LM.iMapType = 0) then  //todo: 16bit
@@ -853,7 +865,6 @@ begin
       if LM.iMapType = 0 then im := 4 else im := 6;
       il := (LMWidth + 1) * im;
       SetLength(ba, il + im);
-      c1 := Cardinal(@ba[0]);
       sp := (LMWidth - 1) * 0.5;
       sw := LMWidth - 1.99;
       for y := 0 to LMHeight - 1 do
@@ -865,14 +876,13 @@ begin
         for x := 0 to LMWidth - 1 do
         begin
           s2 := MinCS((x - sp) * s + sp, sw);  //pixelpos
-          ipolF(PCardinal(c1 + Trunc(s2) * im), Frac(s2), pc3);
+          ipolF(PCardinal(@ba[Trunc(s2) * im]), Frac(s2), pc3);
           Inc(PByte(pc3), im);
           if x = 0 then FastMove(pc3^, d, im);
         end;
         FastMove(d, pc3^, im);
       end;
-      c1 := iLMstart + il * LMHeight;
-      for x := 0 to LMWidth do FastMove(PByte(iLMstart + x * im)^, PByte(c1 + x * im)^, im);
+      FastMove(PByte(iLMstart)^, PByte(iLMstart + il * LMHeight)^, il);
       SetLength(ba, 0);
     end;
 end;
@@ -969,7 +979,7 @@ begin
           SetLength(LM.LMa, ((LM.LMWidth + 1) * (LM.LMHeight + 1) * 6 + 6) div 4); //+xx in case of 8 Bytes access (mmx) to 3 words at the end
           LM.iMapType := 1;
           LM.sIntensity := 1;
-          LM.iLMstart := Integer(@LM.LMa[0]);
+          LM.iLMstart := PtrInt(@LM.LMa[0]);
           LM.sLMXfactor := LM.LMWidth;
           LM.sLMYfactor := LM.LMHeight;
           pw := TP3Word(LM.iLMstart);
@@ -1013,7 +1023,7 @@ begin
           SetLength(LM.LMa, (LM.LMWidth + 1) * (LM.LMHeight + 1));
           LM.iMapType := 0;
           LM.sIntensity := 1;
-          LM.iLMstart := Integer(@LM.LMa[0]);
+          LM.iLMstart := PtrInt(@LM.LMa[0]);
           LM.sLMXfactor := LM.LMWidth;
           LM.sLMYfactor := LM.LMHeight;
           pca := PCardinal(LM.iLMstart);
@@ -1071,7 +1081,7 @@ begin
     SetLength(LM.LMa, (LM.LMWidth + 1) * (LM.LMHeight + 1));
     LM.iMapType := 0;
     LM.sIntensity := 1;
-    LM.iLMstart := Integer(@LM.LMa[0]);
+    LM.iLMstart := PtrInt(@LM.LMa[0]);
     LM.sLMXfactor := LM.LMWidth;
     LM.sLMYfactor := LM.LMHeight;
     pca := PCardinal(LM.iLMstart);

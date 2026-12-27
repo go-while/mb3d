@@ -47,7 +47,8 @@ const
   DoubleParsToInterpolate: array[0..12] of Integer = (20, 28, 36, 44, 52, 108, 191, 199, 207, 215, 346, 354, 362);  //...cuts
   DoubleAnglesToInterpolate: array[0..2] of Integer = (60, 68, 76);  //4d rotation in formula
   SingleParsToInterpolate: array[0..18] of Integer = (116, 120, 164, 168, 172, 177, 182, 226, 230, 234, 238, 242,
-    319, 332, 338, 370, 374, 378, 410); //mZstepDiv: Single; #182  maxHSlen #226 #410  ->2nd focuspoint
+    319, 332, 338, 370, 374, 378,
+    PtrUInt(@TPMandHeader10(nil)^.sDOFZsharp2)); // follows seven native pointers
   DoubleToInterpolateLog: array[0..1] of Integer = (84, 92); //Zoom, Rstop
 //  ShortFloatToInterpolate: array[0..0] of Integer = (224); //MCSoftShadowRadius
 {  ColorToInterpolate: array[0..37] of Integer = (484, 488, 492, 496, 500, 504,     //#432 is Light start pos
@@ -581,7 +582,8 @@ begin
 end;
 
 procedure Interpolate3framesBezier(Hi1, Hi2, Hi3, Hi4: TPMandHeader10; Li1, Li2, Li3, Li4: TPLightVals; t: Double);
-var i, j, IHS, HS1, HS2, HS3, ii, i1, i2, i3: Integer;
+var i, j, ii, i1, i2, i3: Integer;
+    IHS, HS1, HS2, HS3: PtrInt;
     H1, H2, H3, MH: TPMandHeader10;
     L1, L2, L3: TPLightVals;
     ps0, ps1, ps2, ps3: TPSingleArray;
@@ -661,10 +663,10 @@ begin
     if (H2.bCalcDOFtype and 1) = 0 then H2.sDOFaperture := 0;
     if (H3.bCalcDOFtype and 1) = 0 then H3.sDOFaperture := 0;
 
-    IHS := Integer(@InterpolHeader.MandId);
-    HS1 := Integer(@H1.MandId);
-    HS2 := Integer(@H2.MandId);
-    HS3 := Integer(@H3.MandId);
+    IHS := PtrInt(@InterpolHeader.MandId);
+    HS1 := PtrInt(@H1.MandId);
+    HS2 := PtrInt(@H2.MandId);
+    HS3 := PtrInt(@H3.MandId);
     for i := 0 to High(IntParsToInterpolate) do
       PInteger(IHS + IntParsToInterpolate[i])^ :=
         Round(PInteger(HS1 + IntParsToInterpolate[i])^ * W1 +
@@ -989,7 +991,8 @@ begin
 end;
 
 procedure Interpolate2frames(H1, H2: TPMandHeader10; L1, L2: TPLightVals; t: Double);
-var i, j, IHS, HS1, HS2, i1, i2, ii: Integer;
+var i, j, i1, i2, ii: Integer;
+    IHS, HS1, HS2: PtrInt;
     ps0, ps1, ps2: TPSingleArray;
     D1, D2, w1, w2, A, Amin, tm: Double;
     Q1, Q2: TQuaternion;
@@ -1005,9 +1008,9 @@ begin
 
     InterpolHeader.bDFogIt := Round(H1.bDFogIt * W1 + H2.bDFogIt * W2);
 
-    IHS := Integer(@InterpolHeader.MandId);
-    HS1 := Integer(H1);
-    HS2 := Integer(H2);
+    IHS := PtrInt(@InterpolHeader.MandId);
+    HS1 := PtrInt(H1);
+    HS2 := PtrInt(H2);
     for i := 0 to High(IntParsToInterpolate) do
       PInteger(IHS + IntParsToInterpolate[i])^ :=
         Round(PInteger(HS1 + IntParsToInterpolate[i])^ * W1 +

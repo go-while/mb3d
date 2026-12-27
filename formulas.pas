@@ -1,7 +1,10 @@
 unit formulas;
 
 {$mode delphi}
+{$if defined(CPUI386) or defined(CPU386)}
+{$define MB3D_I386_FORMULAS}
 {$asmmode intel}
+{$endif}
 
 interface
 
@@ -167,6 +170,19 @@ implementation
 
 uses Math, DivUtils, LightAdjust, Math3D, SysUtils;
 
+// The public callbacks receive a pointer to C1 inside TIteration3Dext.
+function ExtIteration(It: TPIteration3D): TPIteration3Dext; inline;
+begin
+    Result := TPIteration3Dext(PByte(It) - PtrUInt(@TPIteration3Dext(nil)^.C1));
+end;
+
+// FillCustomVBufWithVars packs the option values backwards from PVar.
+function OptionD(Data: Pointer; Distance: PtrUInt): Double; inline;
+begin
+    Result := PDouble(PByte(Data) - Distance)^;
+end;
+
+{$ifdef MB3D_I386_FORMULAS}
 procedure HybridCustomIFStest;
 asm
 
@@ -2603,12 +2619,13 @@ z := z * R + J3;  }
 
 end;
 
+{$endif}
 procedure doInterpolHybridPas(PIteration3D: TPIteration3D); //interpolate between 2 formulas. nHybrid[n] is single-weight
 var X1, Y1: TVec4D;                                         //new ext version
     XX, YY: Double;  
     S1, S2: Single;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin
       if DoJulia then mCopyVec(@J1, @JU1) else mCopyVec(@J1, @C1);
       mCopyVec(@x, @C1);
@@ -2648,7 +2665,8 @@ begin
     end;
 end;
 
-procedure doInterpolHybridSSE2(PIteration3D: TPIteration3D);   // new ext version 
+{$ifdef MB3D_I386_FORMULAS}
+procedure doInterpolHybridSSE2(PIteration3D: TPIteration3D);   // new ext version
 asm
   push  eax
   push  ebx                  
@@ -2812,12 +2830,13 @@ asm
   pop   eax
 end;
 
+{$endif}
 function doInterpolHybridPasDE(PIteration3D: TPIteration3D): Double;
 var X1, Y1: TVec4D;                                     
     XX, YY: Double;  
     S1, S2: Single;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin
       if DoJulia then mCopyVec(@J1, @JU1) else mCopyVec(@J1, @C1);
       mCopyVec(@x, @C1);
@@ -2856,7 +2875,7 @@ begin
 
       case DEoption and 7 of
         4: Result := Abs(z) * Ln(Abs(z)) / w; //Julia?
-        7: Result := Sqrt(Rout / RStop) * Power(PDouble(Integer(PVar) - 16)^, -ItResultI);    //Pvar does only work for single formula
+        7: Result := Sqrt(Rout / RStop) * Power(OptionD(PVar, 16), -ItResultI);    //Pvar does only work for single formula
       else Result := Sqrt(Rout) / Abs(w);   //AmBox + IFS
       end;     // distance = 0.5 * r * log(r) / r_dz;  for analytical powers!
 
@@ -2864,6 +2883,7 @@ begin
     end;
 end;
 
+{$ifdef MB3D_I386_FORMULAS}
 function doInterpolHybridDESSE2(PIteration3D: TPIteration3D): Double;   // new ext version
 asm
   push  eax
@@ -3088,12 +3108,13 @@ asm
   pop   eax
 end;
 
+{$endif}
 procedure doInterpolHybridPas4D(PIteration3D: TPIteration3D);
 var X1, Y1: TVec4D;                                     
     XX, YY: Double;  
     S1, S2: Single;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin
       Rotate4Dex(@C1, @x, @SMatrix4);
       if DoJulia then
@@ -3147,7 +3168,7 @@ var X1, Y1: TVec4D;
     XX, YY, DT, DD: Double;
     S1, S2: Single;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin
       Rotate4Dex(@C1, @x, @SMatrix4);
       if DoJulia then
@@ -3203,14 +3224,15 @@ begin
         (ItResultI >= maxIt) or (Rout > RStop);
       case DEoption and 7 of                      //and 38 = 32...
         4: Result := Abs(z) * Ln(Abs(z)) / Deriv1;
-        7: Result := Sqrt(Rout / RStop) * Power(PDouble(Integer(PVar) - 16)^, -ItResultI);    //Pvar does only work for single formula
+        7: Result := Sqrt(Rout / RStop) * Power(OptionD(PVar, 16), -ItResultI);    //Pvar does only work for single formula
       else Result := Sqrt(Rout) / Abs(Deriv1);   //AmBox4D + IFS4D         //  / Intpower?
       end;
       if CalcSIT then CalcSmoothIterations(PIteration3D, 0);
     end;
 end;
 
-function doHybridIFS3D(PIteration3D: TPIteration3D): Double;  
+{$ifdef MB3D_I386_FORMULAS}
+function doHybridIFS3D(PIteration3D: TPIteration3D): Double;
 asm
     push  eax
     push  ebx
@@ -3439,10 +3461,11 @@ asm
     fstp dword [eax + TIteration3D.SmoothItD - $34]     //+$34
 end;
 
+{$endif}
 procedure doHybridPas(PIteration3D: TPIteration3D);   //new ext version
 var n: Integer;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin
       if DoJulia then mCopyVec(@J1, @JU1) else mCopyVec(@J1, @C1);
       mCopyVec(@x, @C1);
@@ -3483,7 +3506,7 @@ end;
 function doHybrid4DDEPas(PIteration3D: TPIteration3D): Double;
 var n: Integer;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin
       Rotate4Dex(@C1, @x, @SMatrix4);
       if DoJulia then
@@ -3529,7 +3552,7 @@ begin
         (ItResultI >= maxIt) or (Rout > RStop);
       case DEoption and 7 of
         4: Result := Abs(z) * Ln(Abs(z)) / Deriv1;
-        7: Result := Sqrt(Rout / RStop) * Power(PDouble(Integer(PVar) - 16)^, -ItResultI);    //Pvar does only work for single formula
+        7: Result := Sqrt(Rout / RStop) * Power(OptionD(PVar, 16), -ItResultI);    //Pvar does only work for single formula
       else Result := Sqrt(Rout) / Abs(Deriv1);   //AmBox4D + IFS4D
       end;
       if CalcSIT then CalcSmoothIterations(PIteration3D, n);
@@ -3540,7 +3563,7 @@ end;
 procedure doHybrid4DPas(PIteration3D: TPIteration3D);    
 var n: Integer;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin      //eax, edx, ecx
       Rotate4Dex(@C1, @x, @SMatrix4);
       if DoJulia then
@@ -3584,6 +3607,7 @@ begin
     end;
 end;
 
+{$ifdef MB3D_I386_FORMULAS}
 procedure doHybrid4DSSE2(PIteration3D: TPIteration3D);  //new ext version
 asm
   push  eax
@@ -3694,10 +3718,11 @@ asm
   pop   eax
 end;
 
+{$endif}
 function doHybridPasDE(PIteration3D: TPIteration3D): Double; //new ext version
 var n: Integer;
 begin
-    with TPIteration3Dext(Integer(PIteration3D) - 56)^ do
+    with ExtIteration(PIteration3D)^ do
     begin
       if DoJulia then mCopyVec(@J1, @JU1) else mCopyVec(@J1, @C1);
       mCopyVec(@x, @C1);
@@ -3738,7 +3763,7 @@ begin
       else
       case DEoption and 7 of
         4: Result := Abs(y) * Ln(Abs(y)) / w; //Julia?
-        7: Result := Sqrt(Rout / RStop) * Power(PDouble(Integer(PVar) - 16)^, -ItResultI);  //Bulb, not really working
+        7: Result := Sqrt(Rout / RStop) * Power(OptionD(PVar, 16), -ItResultI);  //Bulb, not really working
       else Result := Sqrt(Rout) / Abs(w);   //AmBox + IFS
       end;
 
@@ -3746,6 +3771,7 @@ begin
     end;
 end;
 
+{$ifdef MB3D_I386_FORMULAS}
 procedure doHybridSSE2(PIteration3D: TPIteration3D);  //new ext version
 asm
   push  eax
@@ -4085,6 +4111,7 @@ begin
     end;
 end;}
                                              
+{$endif}
 procedure HybridQuat(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 var xt, yt, zt: Double;
 begin
@@ -4095,11 +4122,11 @@ begin
       zt := z;
       x  := x * x - y * y - z * z - w * w + J1;
       y  := 2 * (y * xt + z * w) + J2;
-      z  := 2 * (z * xt + PDouble(Integer(PVar) - 16)^ * yt * w) + J3;
-      w  := 2 * (w * xt + yt * zt) + PDouble(Integer(PVar) - 24)^
-                                   + PDouble(Integer(PIteration3D) - 56)^;
+      z  := 2 * (z * xt + OptionD(PVar, 16) * yt * w) + J3;
+      w  := 2 * (w * xt + yt * zt) + OptionD(PVar, 24) + ExtIteration(PIteration3D)^.J4;
     end;
 end;
+{$ifdef MB3D_I386_FORMULAS}
             //x:eax,y:edx,z:ecx,w:esp->ebp+12, PIt:ebp+8
 procedure HybridQuatSSE2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 asm
@@ -5118,24 +5145,27 @@ asm
   pop   esi
 end;
 
+{$endif}
 procedure HybridSuperCube2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 var R1, R2, m, m2: Double;
     xyzIn, xyzOut: TVec3D;
 begin
 //    testhybridOptionVals: array[0..5] of Double = (2, 0.5, 1, 1, 2, 1.9);
-    if PIteration3D.Rout < PDouble(Integer(PIteration3D.PVar) - 80)^ then     //smooth Bulbox
+    if PIteration3D.Rout < OptionD(PIteration3D.PVar, 80) then     //smooth Bulbox
     with PIteration3D^ do
     begin
-      if Rout < PDouble(Integer(PVar) - 88)^ then
+      if Rout < OptionD(PVar, 88) then
         HybridItIntPow2scale(x, y, z, w, PIteration3D)   //ThybridIteration(pCodePointer) := fHIntFunctions[Round(dSIpow)];
       else
       begin
-        R1 := PDouble(Integer(PVar) - 88)^;
-        m := (Rout - R1) / (PDouble(Integer(PVar) - 80)^ - R1);
-        FastMove(x, xyzIn, 24);
+        R1 := OptionD(PVar, 88);
+        m := (Rout - R1) / (OptionD(PVar, 80) - R1);
+        xyzIn := MakeVec(x, y, z);
         HybridItIntPow2scale(x, y, z, w, PIteration3D);
-        FastMove(x, xyzOut, 24);
-        FastMove(xyzIn, x, 24);
+        xyzOut := MakeVec(x, y, z);
+        x := xyzIn[0];
+        y := xyzIn[1];
+        z := xyzIn[2];
         fHybridCube(x, y, z, w, PIteration3D);
         R1 := Sqrt(Sqr(x) + Sqr(y) + Sqr(z));
         m2 := 1 - m;
@@ -5157,6 +5187,7 @@ begin
       fHybridCube(x, y, z, w, PIteration3D);  }
 end;
 
+{$ifdef MB3D_I386_FORMULAS}
 procedure HybridFolding(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 asm
     push esi
@@ -5204,11 +5235,13 @@ asm
     pop  esi
 end;
 
+{$endif}
 procedure EmptyFormula(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 begin //not used formulas, itCount might be set to bigger 0 and executed!
 
 end;
 
+{$ifdef MB3D_I386_FORMULAS}
 //########### from here: custom formulas generation, not at runtime -> use IFStest instead!
 
 procedure HybridCustomIFS;   //for IFS, different calling convention!  esi+edi is @it3dext.x+128 and @Pvar
@@ -5615,5 +5648,8 @@ asm
     pop  esi
 end;
 
+{$else}
+{$include FormulasPortable.inc}
+{$endif}
 end.
 

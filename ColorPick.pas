@@ -159,7 +159,8 @@ begin
 end;
 
 procedure TColorForm.RepaintImage(LP: TPLightingParas9; Iupdate: LongBool);
-var x, y, yh, iSL, iSL2, iSoff, xFrom, xTo, actN, n, il, n2: Integer;
+var x, y, yh, iSoff, xFrom, xTo, actN, n, il, n2: Integer;
+    iSL, iSL2: PtrInt;
     C: Cardinal;
     w1, sm: Single;
     S: TShape;
@@ -169,8 +170,8 @@ begin
     begin
       bNoColIpol := (Lights[3].FreeByte and 1) <> 0;
       if bOutside then n := 10 else n := 4;
-      iSL   := Integer(Image1.Picture.Bitmap.Scanline[0]);
-      iSoff := Integer(Image1.Picture.Bitmap.Scanline[1]) - iSL;
+      iSL   := PtrInt(Image1.Picture.Bitmap.Scanline[0]);
+      iSoff := PtrInt(Image1.Picture.Bitmap.Scanline[1]) - iSL;
       actN  := 1;
       xFrom := 0;
       bDrawCIdone := False;

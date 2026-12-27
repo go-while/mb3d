@@ -65,7 +65,7 @@ begin
 
     {    for y := 0 to Height - 1 do
         begin
-          ColSL2 := PCardinal(Integer(DoFrec.colSL) + DoFrec.SLoffset * y);
+          ColSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(DoFrec.SLoffset) * y);
           ColSL := @ColBuf[y * Width];
           if DoFrec.Verbose then Mand3DForm.ProgressBar1.Position := y;
           Application.ProcessMessages;
@@ -178,7 +178,7 @@ begin
         pS3 := @ColBuf[0];
         for y := 0 to Height - 1 do
         begin
-          colSL2 := PCardinal(Integer(DoFrec.colSL) + DoFrec.SLoffset * y);
+          colSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(DoFrec.SLoffset) * y);
           if DoFrec.Verbose then Mand3DForm.ProgressBar1.Position := y;
           Application.ProcessMessages;
           if MCalcStop then Exit;
@@ -194,9 +194,9 @@ begin
             if r + y >= Height then ye := Height - y - 1 else ye := r;
             lp  := Width - xe + xa - 1;
             yy  := (ya * Width + xa) * 4;
-            pS4 := PSingle(Integer(pS2) + yy);
-            pS5 := PSingle(Integer(pS3) + yy * 3);
-            pS6 := PSingle(Integer(pS1) + yy);
+            pS4 := PSingle(PtrInt(pS2) + yy);
+            pS5 := PSingle(PtrInt(pS3) + yy * 3);
+            pS6 := PSingle(PtrInt(pS1) + yy);
             for yy := ya to ye do
             begin
               for xx := xa to xe do
@@ -228,7 +228,7 @@ begin
         pS3 := @ColBuf[0];
         for y := 0 to Height -1 do
         begin
-          colSL2 := PCardinal(Integer(DoFrec.colSL) + DoFrec.SLoffset * y);
+          colSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(DoFrec.SLoffset) * y);
           for x := 1 to Width do
           begin
             if pS2^ < 1e-10 then SM := 1e10 else SM := 1 / pS2^;
@@ -362,7 +362,7 @@ begin
         SetLength(List, Width * Height);           //8bytes TSortItem
         SetLength(TranspBuf, Width * Height);      //1byte->4bytes Single
         SetLength(ColBuf, Width * Height * 3 + 1);   //12bytes           ->additional 24bytes per pixel!
-        FillChar(TranspBuf[0], Width * Height * 4, 0);
+        FillChar(TranspBuf[0], SizeInt(Width) * Height * 4, 0);
 
         SL2 := DoFrec.SL;
         xx := 32768;
@@ -412,7 +412,7 @@ begin
           y := pSI^.wY;
           ii := x + y * Width;
 
-          colSL2 := PCardinal(Integer(DoFrec.colSL) + y * DoFrec.SLoffset + x * 4);
+          colSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(y) * DoFrec.SLoffset + x * 4);
           sRGB := ColToSVecNoScale(colSL2^);
 
           w := (Sqr((8388352 - pSI^.iZ) * ZcMul + 1) - 1) * Zcorr;
@@ -485,7 +485,7 @@ begin
         pS3 := @ColBuf[0];
         for y := 0 to Height -1 do
         begin
-          colSL2 := PCardinal(Integer(DoFrec.colSL) + DoFrec.SLoffset * y);
+          colSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(DoFrec.SLoffset) * y);
           for x := 1 to Width do
           begin
             if pST^ < 1e-10 then Rsub := 1e10 else Rsub := 1 / pST^;

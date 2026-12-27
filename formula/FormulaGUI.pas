@@ -1041,6 +1041,13 @@ begin
     success := False;
     if s <> '' then
     begin
+      {$IFNDEF CPUI386}
+      if not isInternFormula(s, i) or (i in [7, 8]) then
+      begin
+        Mand3DForm.OutMessage('This formula requires Win32.');
+        Exit;
+      end;
+      {$ENDIF}
       if isInternFormula(s, i) then
       begin
         GetHAddOnFromInternFormula(@Mand3DForm.MHeader, i, TabControl1.TabIndex);
@@ -1369,6 +1376,12 @@ end;
 procedure TFormulaGUIForm.FormCreate(Sender: TObject);
 begin
     FGUIFormCreated := True;
+    {$IFNDEF CPUI386}
+    SpeedButton11.Enabled := False;
+    SpeedButton11.Hint := 'External formulas require Win32';
+    JITFormulaBtn.Enabled := False;
+    JITFormulaBtn.Hint := 'JIT formulas require Win32';
+    {$ENDIF}
     DECombineCmb.Hint :=  'Combination Methods:' + #13#10 +
   'Min: Both fractals are visible, minimum combine the DE''s' + #13#10 +
   'Max: Only overlapping parts, maximum combine the DE''s' + #13#10 +

@@ -289,7 +289,8 @@ end;
 {TMCCalcThread}
 
 function TMCCalcThread.CalcN(x, y: Integer; pmc: TPMCrecord): Integer;
-var i, wid, n, n2, avgRC: Integer;
+var i: PtrInt;
+    wid, n, n2, avgRC: Integer;
     maxYdiff, maxYdiff2, dT2, dT, dT3, maxNoise, dm: Double;
 function GetMulti(Raycount: PWord): Double;
 begin
@@ -307,7 +308,7 @@ begin
     dT2 := MCRGBtoDouble(@pmc.Ysum);
     if y > 1 then
     begin
-      i := Integer(@pmc.Ysum) - wid * SizeOf(TMCrecord);
+      i := PtrInt(@pmc.Ysum) - wid * SizeOf(TMCrecord);
       dT := MCRGBtoDouble(TPRGB(i)); //Ysum
       maxYdiff := Sqr(dT - dT2);
       maxNoise := (MCRGBtoDouble(TPRGB(i + 3)) - Sqr(dT)) {* GetMulti(PWord(i + 6))};
@@ -326,7 +327,7 @@ begin
       end;
       if x < wid then
       begin
-        i := Integer(@pmc.Ysum) + SizeOf(TMCrecord) - wid * SizeOf(TMCrecord);
+        i := PtrInt(@pmc.Ysum) + SizeOf(TMCrecord) - wid * SizeOf(TMCrecord);
         dT3 := MCRGBtoDouble(TPRGB(i)); //Ysum
         maxYdiff := maxYdiff + Sqr(dT2 - dT3);
         maxYdiff2 := maxYdiff2 + Sqr(dT - dT3);
@@ -338,7 +339,7 @@ begin
     end;
     if x > 1 then
     begin
-      i := Integer(@pmc.Ysum) - SizeOf(TMCrecord);
+      i := PtrInt(@pmc.Ysum) - SizeOf(TMCrecord);
       dT := MCRGBtoDouble(TPRGB(i)); //Ysum
       maxYdiff := maxYdiff + Sqr(dT - dT2);
       maxNoise := MaxCD(maxNoise, (MCRGBtoDouble(TPRGB(i + 3)) - Sqr(dT)) {* GetMulti(PWord(i + 6))});
@@ -347,7 +348,7 @@ begin
     end;
     if x < wid then
     begin
-      i := Integer(@pmc.Ysum) + SizeOf(TMCrecord);
+      i := PtrInt(@pmc.Ysum) + SizeOf(TMCrecord);
       dT3 := MCRGBtoDouble(TPRGB(i)); //Ysum
       maxYdiff := maxYdiff + Sqr(dT3 - dT2);
       if x > 1 then
@@ -361,7 +362,7 @@ begin
     end;
     if y < MCTparas.iMandHeight then
     begin
-      i := Integer(@pmc.Ysum) + wid * SizeOf(TMCrecord);
+      i := PtrInt(@pmc.Ysum) + wid * SizeOf(TMCrecord);
       dT := MCRGBtoDouble(TPRGB(i)); //Ysum
       maxYdiff := maxYdiff + Sqr(dT - dT2);
       maxNoise := MaxCD(maxNoise, (MCRGBtoDouble(TPRGB(i + 3)) - Sqr(dT)) {* GetMulti(PWord(i + 6))});
@@ -380,7 +381,7 @@ begin
       end;
       if x < wid then
       begin
-        i := Integer(@pmc.Ysum) + SizeOf(TMCrecord) + wid * SizeOf(TMCrecord);
+        i := PtrInt(@pmc.Ysum) + SizeOf(TMCrecord) + wid * SizeOf(TMCrecord);
         dT3 := MCRGBtoDouble(TPRGB(i)); //Ysum
         maxYdiff := maxYdiff + Sqr(dT2 - dT3);
         maxYdiff2 := maxYdiff2 + Sqr(dT - dT3);
@@ -433,6 +434,7 @@ end;
 
 procedure TMCCalcThread.CalcHSMC;
 var itmp2, itmp: Integer;
+    savedLight: TPsiLight5;
     RLastDE, RLastStepWidth, RStepFactorDiff, sTmp, ZZ2mul, ZZ: Single;
     dTmp, dT1, MaxLHS, ZZ2, dMaxL: Double;
     IC, HSVec, NVec: TVec3D;
@@ -570,11 +572,11 @@ begin
                 sTmp := 32767 - (sTmp + dColPlus + mctColVarDEstopMul * ln(msDEstop * StepWidth)) * mctsM
               else sTmp := 32767 - sTmp * mctsM;
               MinMaxClip15bit(sTmp, hsiLight.SIgradient);
-              itmp := Integer(mPsiLight);
+              savedLight := mPsiLight;
               mPsiLight := @hsiLight;
               if ColorOnIt <> 0 then RMdoColorOnIt(@MCTparas);
               RMdoColor(@MCTparas);
-              mPsiLight := TPsiLight5(itmp);
+              mPsiLight := savedLight;
            //   sRoughness := 0;
               CalcZposAndRough(@hsiLight, @MCTparas, ZZ2);        //fp invalid op   ZZ2 = 139498078   dtmp>>>>maxhls
               ObjColor := CalcColor(@hsiLight, mZZ * StepWidth + sZZstmitDif);   //dif+spec holds colors  zPos for ColZmultiplier, must be ZZ
@@ -660,6 +662,11 @@ begin
 end;
 
 function TMCCalcThread.GetRand: Double;
+{$IFNDEF CPUI386}
+begin
+    seed := LongInt(Cardinal(QWord(Cardinal(seed)) * $343FD + $269EC3));
+    Result := (seed and $7FFFFFFF) * dSeedMul;
+{$ELSE}
 asm                                      //begin result := random; end;
 {$IFDEF DEBUG} {$Q-} {$R-} {$ENDIF}
     imul edx, [eax + seed], $343FD
@@ -671,25 +678,28 @@ asm                                      //begin result := random; end;
     fmul dSeedMul
     pop  edx
 {$IFDEF DEBUG} {$Q+} {$R+} {$ENDIF}
+{$ENDIF}
 end;
 
 function TMCCalcThread.GenSphereSVecOm: TSVec;    //fullsphere
-{var u, v, s, c, r: Single;              //edx
+{$IFNDEF CPUI386}
+var u, v, s, c, r: Single;
 begin
     if not bDoDoF then    //eax + bDoDOF       for poslights
     begin
       u := HaltonDiscX;
       v := HaltonDiscY;
     end else begin
-      u := GetRand;
       v := GetRand;
+      u := GetRand;
     end;
     r := 2 * Sqrt(v * (1 - v));
     SinCosS(PiM2 * u, s, c);
     Result[0] := r * c;
     Result[1] := r * s;
     Result[2] := 1 - 2 * v;
-    Result[3] := 0;   // }
+    Result[3] := 0;
+{$ELSE}
 asm
     cmp  dword [eax + TMCCalcThread.bDoDOF], 0
     jnz  @@1
@@ -718,7 +728,8 @@ asm
     fsubrp
     fstp dword [edx + 8]
     xor  eax, eax
-    mov  [edx + 12], eax    //}
+    mov  [edx + 12], eax
+{$ENDIF}
 end;
 
 {function TMCCalcThread.GenSphereSVecOm: TSVec;    //hemisphere!
@@ -1294,7 +1305,7 @@ begin
     {    if bRit1 and not bAmbRelObj then
           dTmp := MCTparas.PCalcThreadStats.CTrecords[MCTparas.iThreadId].iActualYpos / MCTparas.iMandHeight
         end;   }
-        Result := ScaleSVector(LinInterpolate2SVecs(TPSVec(Integer(ps) + 16)^, ps^, dTmp), d1d256);
+        Result := ScaleSVector(LinInterpolate2SVecs(TPSVec(PtrInt(ps) + 16)^, ps^, dTmp), d1d256);
       end;
       if UseAmbLight then for itmp2 := 0 to 5 do   //lightmaps added here
       if LVals.iLightOption[itmp2] = 2 then  //LightMap
@@ -1491,7 +1502,7 @@ procedure TMCCalcThread.CalcRay(ZZ: Double; VgradsFOVit: TVec3D; tAbsorb: TSVec;
 var itmp: Integer;
     DElimited, OpenAir, bFirstStep, bCalcT: LongBool;
     RSFmul, BGdec: Single;
-    crPsiLight: TPsiLight5;
+    crPsiLight, savedLight: TPsiLight5;
     siLight: TsiLight5;
     d1, d2, d3, d4: Single;
     RLastStepWidth, dTmp, dStep, ZZplus, ZZ2, RLastDE, MaxL: Double;
@@ -1671,11 +1682,11 @@ begin
         MinMaxClip15bit(RSFmul, crPsiLight.SIgradient);
 //LabelObject:
         mCopyVec(@CC, @Iteration3Dext.C1);
-        itmp := Integer(mPsiLight);
+        savedLight := mPsiLight;
         mPsiLight := crPsiLight;
         if ColorOnIt <> 0 then RMdoColorOnIt(@MCTparas);
         RMdoColor(@MCTparas);
-        mPsiLight := TPsiLight5(itmp);
+        mPsiLight := savedLight;
         CalcZposAndRough(crPsiLight, @MCTparas, ZZ2);
 
                // TODO
@@ -1945,6 +1956,7 @@ end;
 
 procedure TMCCalcThread.Execute;
 var itmp, x, y, itcount, TotalItCount, MaxNewCounts: Integer;
+    sample: PHaltonRec;
     bInsideTmp: LongBool;
     xx, yy: Single;
     dTmp, ZZ, sqrLightSum, LightSum: Double;
@@ -1968,9 +1980,9 @@ begin
       while y < iMandHeight do
       begin
         PCalcThreadStats.CTrecords[iThreadId].iActualYpos := y;
-        PMCrecord := TPMCrecord(Integer(pSiLight) + y * SLoffset);
+        PMCrecord := TPMCrecord(PtrInt(pSiLight) + PtrInt(y) * SLoffset);
         if withZBuffer then begin
-          CurrPMCrecordExt := TPMCrecordExt(Integer(MCrecordExt) + y * SLoffsetExt);
+          CurrPMCrecordExt := TPMCrecordExt(PtrInt(MCrecordExt) + PtrInt(y) * SLoffsetExt);
         end
         else
           CurrPMCrecordExt := nil;
@@ -1997,9 +2009,9 @@ ll0:   //   TotalItCount := 100; //dof rand test
           repeat
             iActRayNr := PMCrecord.RayCount + itcount;
             GetHalton2Dshifts(HaltonShiftX, HaltonShiftY, x, y);
-            itmp := Integer(@HaltonSequence[iActRayNr]);
-            HaltonX := FracSingle(PHaltonRec(itmp).HRx * d1d65535 + HaltonShiftX);
-            HaltonY := FracSingle(PHaltonRec(itmp).HRy * d1d65535 + HaltonShiftY);
+            sample := @HaltonSequence[iActRayNr];
+            HaltonX := FracSingle(sample.HRx * d1d65535 + HaltonShiftX);
+            HaltonY := FracSingle(sample.HRy * d1d65535 + HaltonShiftY);
             mPsiLight := @SiLight;
             bInsideRendering := bInsideTmp;
             bCalcInside := bInsideTmp;
@@ -2023,8 +2035,8 @@ ll0:   //   TotalItCount := 100; //dof rand test
             end;
             if bDoDOF then DoDOF else
             begin  //for hardshadows, no disc distribution
-              HaltonDiscX := FracSingle(PHaltonRec(itmp).HDx * d1d65535 + HaltonShiftX);
-              HaltonDiscY := FracSingle(PHaltonRec(itmp).HDy * d1d65535 + HaltonShiftY);
+              HaltonDiscX := FracSingle(sample.HDx * d1d65535 + HaltonShiftX);
+              HaltonDiscY := FracSingle(sample.HDy * d1d65535 + HaltonShiftY);
             end;
             ClearSVec(TotalLight);
 

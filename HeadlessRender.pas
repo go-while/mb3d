@@ -129,7 +129,7 @@ begin
     begin
       Inc(I);
       HeadlessWidth := StrToIntDef(ParamStr(I), 0);
-      if HeadlessWidth <= 0 then
+      if (HeadlessWidth <= 0) or (HeadlessWidth > 30000) then
       begin
         WriteLn(StdErr, 'Error: invalid width "' + ParamStr(I) + '"');
         Halt(1);
@@ -139,7 +139,7 @@ begin
     begin
       Inc(I);
       HeadlessHeight := StrToIntDef(ParamStr(I), 0);
-      if HeadlessHeight <= 0 then
+      if (HeadlessHeight <= 0) or (HeadlessHeight > 30000) then
       begin
         WriteLn(StdErr, 'Error: invalid height "' + ParamStr(I) + '"');
         Halt(1);
@@ -158,14 +158,14 @@ begin
     else if Arg = '--help' then
     begin
       WriteLn('Mandelbulb 3D - Headless Rendering');
-      WriteLn('Usage: Mandelbulb3D.exe --render input.m3p --output result.png [options]');
+      WriteLn('Usage: ' + ExtractFileName(ParamStr(0)) + ' --render input.m3p --output result.png [options]');
       WriteLn('');
       WriteLn('Options:');
       WriteLn('  --render FILE    Input .m3p parameter file (required)');
       WriteLn('  --output FILE    Output image path (required)');
       WriteLn('  --format FMT     Output format: png (default), jpg, bmp');
-      WriteLn('  --width N        Override image width');
-      WriteLn('  --height N       Override image height');
+      WriteLn('  --width N        Override image width (1..30000)');
+      WriteLn('  --height N       Override image height (1..30000)');
       WriteLn('  --threads N      Number of render threads');
       WriteLn('  --help           Show this help');
       Halt(0);

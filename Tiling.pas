@@ -130,9 +130,13 @@ var
 implementation
 
 uses FileHandling, Mand, HeaderTrafos, DivUtils, Math, LightAdjust, ImageProcess,
-  BRInfoWindow, Types;
+  BRInfoWindow, Types, MandHeaderIO, MandFileIO, CustomFormulas;
 
 {$R *.lfm}
+
+{$if SizeOf(TBigRenderData) <> 256}
+  {$fatal Unexpected tiling project record size}
+{$endif}
 
 function MakeFilePointIndizes(P: TPoint; decimals: Integer; const BigRenderData: TBigRenderData): String;
 var s: String;
@@ -443,7 +447,9 @@ begin
 end;
 
 procedure GetAOfromM3I(FileName, OutFile: String);
-var f, f2: file;
+var Source, Dest: TFileStream;
+    Disk: TDiskMandHeader10;
+    Layout: TMandLayout;
     x, y: Integer;
     outBuf: array of TAObuf;
     POutBuf: TPAObuf;
@@ -451,50 +457,54 @@ var f, f2: file;
     PS5: TPsiLight5;
     tmpHeader: TMandHeader10;
 begin
-    AssignFile(f, FileName);
-    Reset(f, 1);
+    if not FileExists(FileName) then Exit;
+    Source := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
     try
-      BlockRead(f, tmpHeader, SizeOf(TMandHeader10));
-      if tmpHeader.MandId < 20 then
+      // Only the light plane is used here. No formulas are imported.
+      tmpHeader := Default(TMandHeader10);
+      if (Source.Read(Disk, SizeOf(Disk)) <> SizeOf(Disk)) or
+         not MandLayout(Disk, mfImage, Layout) or (Source.Size < Layout.AddonOffset) or
+         not TryDecodeMandHeader(Disk, tmpHeader) then
       begin
-        ShowMessage('The M3I file is to old, please render it again!');
+        ShowMessage('Incomplete or unsupported M3I file. Please render it again.');
         Exit;
       end;
       if not DirectoryExists(ExtractFileDir(OutFile)) then CreateDir(ExtractFileDir(OutFile));
-      AssignFile(f2, OutFile);
-      Rewrite(f2, 1);
-      BlockWrite(f2, tmpHeader, 12); //MandId, Width, Height
-      y := tmpHeader.bCalcAmbShadowAutomatic;   // bCalcAmbShadowAutomatic: Byte;
-      BlockWrite(f2, y, 4);
-      BlockWrite(f2, tmpHeader.sAmbShadowThreshold, 4);
-      BRInfoForm.Show;
+      Dest := TFileStream.Create(OutFile, fmCreate);
       try
-        SetLength(siL5, tmpHeader.Width);
-        SetLength(outBuf, tmpHeader.Width);
-        for y := 1 to tmpHeader.Height do
+        Dest.WriteBuffer(Disk.MandId, 4);
+        Dest.WriteBuffer(Layout.Width, 4);
+        Dest.WriteBuffer(Layout.Height, 4);
+        y := tmpHeader.bCalcAmbShadowAutomatic;
+        Dest.WriteBuffer(y, 4);
+        Dest.WriteBuffer(tmpHeader.sAmbShadowThreshold, 4);
+        BRInfoForm.Show;
+        SetLength(siL5, Layout.Width);
+        SetLength(outBuf, Layout.Width);
+        for y := 1 to Layout.Height do
         begin
-          BlockRead(f, siL5[0], tmpHeader.Width * SizeOf(TsiLight5));
+          Source.ReadBuffer(siL5[0], Layout.Width * SizeOf(TsiLight5));
           PS5 := @siL5[0];
           POutBuf := @outBuf[0];
-          for x := 1 to tmpHeader.Width do
+          for x := 1 to Layout.Width do
           begin
-            PInteger(POutBuf)^ := PInteger(Integer(PS5) + 7)^;
+            PInteger(POutBuf)^ := PInteger(PByte(PS5) + 7)^;
             POutBuf.AO := PS5.AmbShadow;
             Inc(PS5);
             Inc(POutBuf);
           end;
-          BlockWrite(f2, outBuf[0], tmpHeader.Width * SizeOf(TAObuf));
-          BRInfoForm.ProgressBar1.Position := (y * BRInfoForm.ProgressBar1.Max) div tmpHeader.Height;
+          Dest.WriteBuffer(outBuf[0], Layout.Width * SizeOf(TAObuf));
+          BRInfoForm.ProgressBar1.Position := (y * BRInfoForm.ProgressBar1.Max) div Layout.Height;
           BRInfoForm.Repaint;
         end;
       finally
-        CloseFile(f2);
+        Dest.Free;
         SetLength(siL5, 0);
         SetLength(outBuf, 0);
         BRInfoForm.Hide;
       end;
     finally
-      CloseFile(f);
+      Source.Free;
     end;
 end;
 
@@ -578,22 +588,43 @@ begin
 end;
 
 function TTilingForm.LoadBig(FileName: String): LongBool;
-var f: File;
+var Stream: TFileStream;
+    Data: TBigRenderData;
+    Disk: TDiskMandHeader10;
+    Addon: THeaderCustomAddon;
+    {$IFNDEF CPUI386}
+    Reason: String;
+    {$ENDIF}
 begin
     Result := False;
     if FileExists(FileName) then
     begin
-      AssignFile(f, FileName);
+      Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
       try
-        Reset(f, 1);
-        BlockRead(f, BigRenderData, SizeOf(BigRenderData));
-        BlockRead(f, OrigHeader, SizeOf(OrigHeader));
-        BlockRead(f, OrigHAddOn, SizeOf(OrigHAddOn));
-        SetNames(FileName);
+        // BIG always stores the full add-on, even with an older bHCAversion.
+        if Stream.Size <> SizeOf(Data) + MandParameterSize then Exit;
+        Stream.ReadBuffer(Data, SizeOf(Data));
+        Stream.ReadBuffer(Disk, SizeOf(Disk));
+        Stream.ReadBuffer(Addon, SizeOf(Addon));
       finally
-        CloseFile(f);
-        SetHeader;
+        Stream.Free;
       end;
+      if (Disk.Width < 1) or (Disk.Height < 1) or (Data.brDownScale < 1) or
+         (Data.brTileCountH < 1) or (Data.brTileCountH > 99) or
+         (Data.brTileCountV < 1) or (Data.brTileCountV > 99) then Exit;
+      {$IFNDEF CPUI386}
+      Reason := PortableFormulaError(Addon, Disk.MandId < 42);
+      if Reason <> '' then
+      begin
+        Mand3DForm.OutMessage(Reason);
+        Exit;
+      end;
+      {$ENDIF}
+      if not TryDecodeMandHeader(Disk, OrigHeader) then Exit;
+      OrigHAddOn := Addon;
+      SetHeader;
+      BigRenderData := Data;
+      SetNames(FileName);
       UpdateFormulaOptionAbove20(OrigHeader);
       UpdateLightParasAbove3(OrigHeader.Light);
       bUserChange := False;
@@ -638,17 +669,17 @@ begin
 end;
 
 procedure TTilingForm.SaveProject(FileName: String);
-var f: File;
+var Stream: TFileStream;
+    Disk: TDiskMandHeader10;
 begin
-    AssignFile(f, ChangeFileExt(FileName, '.big'));
+    // BIG has no author metadata. Older files stored live pointers here.
+    Disk := CurrentDiskHeader(OrigHeader, Default(AuthorStrings));
+    Stream := TFileStream.Create(ChangeFileExt(FileName, '.big'), fmCreate);
     try
-      OrigHeader.MandId := actMandId;
-      Rewrite(f, 1);
-      BlockWrite(f, BigRenderData, SizeOf(BigRenderData));
-      BlockWrite(f, OrigHeader, SizeOf(OrigHeader));
-      BlockWrite(f, OrigHAddOn, SizeOf(OrigHAddOn));
+      Stream.WriteBuffer(BigRenderData, SizeOf(BigRenderData));
+      WriteMandParams(Stream, Disk, OrigHAddOn);
     finally
-      CloseFile(f);
+      Stream.Free;
     end;
 end;
 

@@ -178,7 +178,7 @@ type
     LMHeight:     Integer;    //..same
     sLMXfactor:   Single;     //to get the pixel coordinates from arcsin's etc
     sLMYfactor:   Single;
-    iLMstart:     Integer;    //start address of lightmap (@LMa[LMWidth + 1])
+    iLMstart:     PtrInt;    //start address of lightmap (@LMa[LMWidth + 1])
     sIntensity:   Single;     //light intensity
     iMapType:     Integer;    //change to MapType: 0: 32bit, 1: 48bit word precision
     LMavrgCol:    TSVec;      //average color for roughness color calc
@@ -541,7 +541,8 @@ type
 
   TPaintParameter = packed record
     ppWidth, ppHeight, ppYstart, ppYinc: Integer;
-    ppSLstart, ppSLoffset: Integer;
+    ppSLstart:      PtrInt;
+    ppSLoffset:     Integer;
     ppLocalCounter: Integer;
     ppThreadID:     Integer;
     PLVals:         TPLightVals;    //#32
@@ -563,7 +564,8 @@ type
   end;
   TMCPaintParameter = packed record
     pWidth, pHeight: Integer;
-    pSLstart, pSLoffset: Integer;
+    pSLstart:      PtrInt;
+    pSLoffset:     Integer;
     pPsiLight:     TPsiLight5;
     pSContrast:    Single;
     pSGamma:       Single;
@@ -658,7 +660,7 @@ type
     mctColVarDEstopMul: Single;
     mctColorMul:      Single;
     iThreadCount:     Integer;
-    FSIstart:         Integer;    //points to start of intern image cardinal array
+    FSIstart:         PtrInt;    //points to start of intern image cardinal array
     FSIoffset:        Integer;
     bMCTisValid:      LongBool;
     pCalcNormals:     Pointer;//TCalculateNormalsFunc;

@@ -1,14 +1,20 @@
 unit Calc;
 
 {$mode delphi}
+{$if not defined(CPUI386) and not defined(CPU386)}
+  {$define MB3D_PORTABLE_MATH}
+{$endif}
+{$ifndef MB3D_PORTABLE_MATH}
 {$asmmode intel}
+{$endif}
 
 interface
 
 uses Classes, Windows, TypeDefinitions, Math3D, FormulaClass;
 
 function CalcMandT(Header: TPMandHeader10; PLightVals: TPLightVals; PCTS: TPCalcThreadStats;
-                   PsiLight5: TPsiLight5; hSLoffset, FSIstart, FSIoffset: Integer; hRect: TRect): Boolean;
+                   PsiLight5: TPsiLight5; hSLoffset: Integer; FSIstart: PtrInt;
+                   FSIoffset: Integer; hRect: TRect): Boolean;
 function CalcDEfull(It3Dex: TPIteration3Dext; mctp: Pointer{PMCTparameter}): Double;
 function CalcDEanalytic(It3Dex: TPIteration3Dext; mctp: Pointer{PMCTparameter}): Double;
 //function CalcDE4point(It3Dex: TPIteration3Dext; mctp: Pointer): Double;
@@ -47,7 +53,7 @@ implementation
 
 uses Mand, LightAdjust, CalcThread, CalcThread2D, HeaderTrafos, Math, MB3DMaps,
      Navigator, SysUtils, Types, DivUtils, Forms, ImageProcess, FileHandling,
-     MapSequences;
+     MapSequences, IterationState;
 
 //{$CODEALIGN 8}
 
@@ -62,6 +68,7 @@ begin
 end;   }
 
 function RMcalcVLight(StepCount: Single): Integer;
+{$ifndef MB3D_PORTABLE_MATH}
 asm
     push ecx
     fld  dword [ebp + 8]
@@ -79,7 +86,8 @@ asm
     or   eax, ecx
 @2: pop  ecx
 end;
-{var i, i2: Integer;   //ebp+8
+{$else}
+var i, i2: Integer;
 begin
     if StepCount > 16383 then i := 16383 else i := Round(StepCount);
     i2 := 0;
@@ -89,7 +97,8 @@ begin
       Inc(i2);
     end;
     Result := i or (i2 shl 7);
-end;  }
+end;
+{$endif}
 
 procedure IniCalcMaps(Header: TPMandHeader10); //todo: scan Formulas for 'MAP' + integer and get value from varpointer
 var i, i2, j, n, c, Mcount: Integer;
@@ -160,7 +169,8 @@ begin
 end;
 
 function CalcMandT(Header: TPMandHeader10; PLightVals: TPLightVals; PCTS: TPCalcThreadStats;
-                   PsiLight5: TPsiLight5; hSLoffset, FSIstart, FSIoffset: Integer; hRect: TRect): Boolean;
+                   PsiLight5: TPsiLight5; hSLoffset: Integer; FSIstart: PtrInt;
+                   FSIoffset: Integer; hRect: TRect): Boolean;
 var x, ThreadCount: Integer;
     MCTparas: TMCTparameter;
     MandCalcThread: array of TMandCalcThread;
@@ -205,7 +215,6 @@ begin
       PCTS.CTrecords[x].i64Its      := 0;
       PCTS.CTrecords[x].iItAvrCount := 0;
       PCTS.CTrecords[x].MaxIts      := 0;
-      MCTparas.iThreadId := x;
       if MCTparas.calc3D then
       begin
         try
@@ -227,6 +236,7 @@ begin
             bGetMCTPverbose := OldVerbose;
           end;
           {$endif PARAMS_PER_THREAD}
+          MCTparas.iThreadId := x;
           MandCalcThread[x - 1].MCTparas        := MCTparas;
           MandCalcThread[x - 1].Priority        := cTPrio[Mand3DForm.ComboBox2.ItemIndex];
           PCTS.CTrecords[x].isActive := 1;
@@ -256,6 +266,7 @@ begin
             bGetMCTPverbose := OldVerbose;
           end;
           {$endif PARAMS_PER_THREAD}
+          MCTparas.iThreadId := x;
           MandCalcThread2D[x - 1].MCTparas        := MCTparas;
           MandCalcThread2D[x - 1].Priority        := cTPrio[Mand3DForm.ComboBox2.ItemIndex];
           PCTS.CTrecords[x].isActive := 1;
@@ -380,7 +391,8 @@ begin         //   restore first hybrid vals
     begin
       pIt3Dext.MaxIt  := iMaxIt;
       pIt3Dext.DEoption := DEoption;
-      PInteger(@pIt3Dext.iRepeatFrom)^ := PInteger(@RepeatFrom1)^;
+      pIt3Dext.iRepeatFrom := RepeatFrom1;
+      pIt3Dext.iStartFrom := StartFrom1;
       pIt3Dext.EndTo  := wEndTo;
       bCalcInside     := bInsideRendering;
       IsCustomDE      := IsCustomDE1;
@@ -394,7 +406,8 @@ procedure PrepareF1DEcomb(DEcombRec: TPBufDEcomb; mctp: PMCTparameter);
 begin             //load second hybrid part
     with mctp^ do
     begin
-      PInteger(@pIt3Dext.iRepeatFrom)^ := PInteger(@RepeatFrom2)^;
+      pIt3Dext.iRepeatFrom := RepeatFrom2;
+      pIt3Dext.iStartFrom := StartFrom2;
       pIt3Dext.EndTo := iEnd2;
       DEcombRec.bufMCTMandFunction := mMandFunction;
       DEcombRec.bufMCTMandFunctionDE := mMandFunctionDE;
@@ -446,7 +459,8 @@ asm
 end; }
 
 function CalcDEnoADE(It3Dex: TPIteration3Dext; mctp: Pointer): Double;
-var bufMCTCalcSIT, bufMaxIt: Integer;
+var bufMCTCalcSIT: ByteBool;
+    bufMaxIt: Integer;
  //   bufIt3DSmoothItD: Single;
     bufD, bufRout, Rst, wt, dt: Double;
 begin
@@ -468,7 +482,7 @@ begin
           mMandFunction(@It3Dex.C1);
           Rst := Sqr(DEcombRec.bufIt3DOtrap - It3Dex.Rout);  }
      //     bufIt3DSmoothItD := It3Dex.SmoothItD;
-          bufMCTCalcSIT  := PInteger(@It3Dex.CalcSIT)^;   //bytebool
+          bufMCTCalcSIT  := It3Dex.CalcSIT;
           bufMaxIt       := It3Dex.MaxIt;
           bufRout        := It3Dex.Rout;
           bufD           := It3Dex.C1;
@@ -509,7 +523,7 @@ begin
           It3Dex.ItResultI := It3Dex.MaxIt;
           It3Dex.MaxIt := bufMaxIt;
         //  It3Dex.SmoothItD := bufIt3DSmoothItD;
-          PInteger(@It3Dex.CalcSIT)^ := bufMCTCalcSIT;
+          It3Dex.CalcSIT := bufMCTCalcSIT;
           It3Dex.RStop := dRStop;
     //      mCopyVec(@It3Dex.C1, @DEcombRec.bufVec3D);
         end;
@@ -527,6 +541,7 @@ end;
 
 function CalcDEfull(It3Dex: TPIteration3Dext; mctp: Pointer{PMCTparameter}): Double;
 var DEcombRec: TBufDEcomb;
+    SavedCalcSIT: ByteBool;
     DS025, RD1, Rst, wt, dt: Double;
 label go1;
 begin
@@ -552,7 +567,7 @@ begin
       begin
         if It3Dex.Rout < d1em200 then Result := 0 else
         begin
-          DEcombRec.bufMCTCalcSIT := PLongBool(@It3Dex.CalcSIT)^;   //bytebool
+          SavedCalcSIT := It3Dex.CalcSIT;
           DEcombRec.bufIt3DItResultI := It3Dex.MaxIt;
           DEcombRec.bufIt3DOtrap := It3Dex.Rout;
           DEcombRec.bufVec3D[0] := It3Dex.C1;
@@ -578,7 +593,7 @@ begin
           It3Dex.Rout := DEcombRec.bufIt3DOtrap;
           It3Dex.ItResultI := It3Dex.MaxIt;
           It3Dex.MaxIt := DEcombRec.bufIt3DItResultI;
-          PLongBool(@It3Dex.CalcSIT)^ := DEcombRec.bufMCTCalcSIT;
+          It3Dex.CalcSIT := SavedCalcSIT;
           It3Dex.RStop := dRStop;
        //   It3Dex.SmoothItD := DEcombRec.bufIt3DSmoothItD;
 {          Prepare3Dgrad(@DEcombRec, It3Dex);
@@ -698,10 +713,16 @@ go1:          It3Dex.ItResultI := DEcombRec.bufIt3DItResultI;
 end;
                                                             //dsG negative?
 procedure RMCalcRoughness(N: TPVec3D; var sRough: Single; dt2, dsG: PDouble);
-{begin                  //  eax          edx               ecx  [ebp+8]
-  //     dT2 := Noffset * 0.5 / (dM * StepSNorm);
-    sRough := Clamp01D(Sqrt(d1em100 + dSG^ * 7 * Sqr(dt2^) /    //was: fp overflow  vals about 1e-100 ?
-                         (d1em100 + Sqr(N[0]) + Sqr(N[1]) + Sqr(N[2]))) - 0.05);  //}
+{$ifdef MB3D_PORTABLE_MATH}
+var Ratio: Double;
+begin
+    // Match the SSE2 path, including the small offsets for degenerate normals.
+    Ratio := (Sqr(dt2^) * dsG^ * 7 + d1em40) /
+             (Sqr(N^[2]) + Sqr(N^[0]) + Sqr(N^[1]) + d1em40);
+    if Ratio > 0 then sRough := Clamp01D(Sqrt(Ratio) - d005)
+                 else sRough := 0;
+end;
+{$else}
 asm
     cmp  SupportSSE2, 0
     jz   @@1
@@ -775,6 +796,7 @@ asm
     fstp dword [edx]
 @end:
 end;
+{$endif}
 
 procedure RMCalculateNormals(pMCTparas: PMCTparameter; var NN: Single);
 var itmp, iy, ix, SmoothN: Integer;
@@ -894,7 +916,7 @@ begin
       end;
       mCopyVec(@pIt3Dext.C1, @CT1);
       MakeWNormalsFromDVec(TPLNormals(mPsiLight), @N);
-      if PInteger(@mPsiLight.NormalX)^ = 0 then
+      if (mPsiLight.NormalX = 0) and (mPsiLight.NormalY = 0) then
         if mPsiLight.NormalZ > 0 then mPsiLight.NormalZ := 32767
                                  else mPsiLight.NormalZ := -32767;
 
@@ -1027,7 +1049,7 @@ begin
       mCopyVec(@pIt3Dext.C1, @CT1);
       if bInsideRendering then ScaleVectorV(@N, -1);
       MakeWNormalsFromDVec(TPLNormals(mPsiLight), @N);
-      if PInteger(@mPsiLight.NormalX)^ = 0 then
+      if (mPsiLight.NormalX = 0) and (mPsiLight.NormalY = 0) then
         if mPsiLight.NormalZ > 0 then mPsiLight.NormalZ := 32767
                                  else mPsiLight.NormalZ := -32767;
 {      if PInteger(@mPsiLight.NormalX)^ = 0 then
@@ -1102,14 +1124,17 @@ begin
 end;
 
 procedure RMCalculateStartPos(pMCTparas: PMCTparameter; ix, iy: Integer);
-                                //eax                   edx  ecx
-{begin
+{$ifdef MB3D_PORTABLE_MATH}
+begin
     with pMCTparas^ do
+    if MCTCameraOptic = 2 then mCopyVec(@pIt3Dext.C1, @Ystart) else
     begin
-      pIt3Dext.C1 := Ystart[0] + Vgrads[0,0] * ix + Vgrads[1,0] * iy;
-      pIt3Dext.C2 := Ystart[1] + Vgrads[0,1] * ix + Vgrads[1,1] * iy;
-      pIt3Dext.C3 := Ystart[2] + Vgrads[0,2] * ix + Vgrads[1,2] * iy;
-    end; }
+      pIt3Dext.C1 := Vgrads[0,0] * ix + Vgrads[1,0] * iy + Ystart[0];
+      pIt3Dext.C2 := Vgrads[0,1] * ix + Vgrads[1,1] * iy + Ystart[1];
+      pIt3Dext.C3 := Vgrads[0,2] * ix + Vgrads[1,2] * iy + Ystart[2];
+    end;
+end;
+{$else}
 asm
     add  eax, $78
     cmp  dword [eax + TMCTparameter.MCTCameraOptic - $78], 2
@@ -1179,49 +1204,31 @@ asm
     pop  edx
     pop  ecx
 end;
-
-procedure CalculateVgradsFOVCommon(MCTparas: PMCTparameter; ix: Integer);
-begin
-    MCTparas.CAFX := (MCTparas.FOVXoff - ix) * MCTparas.FOVXmul;
-    BuildViewVectorDFOV(MCTparas.CAFY, MCTparas.CAFX, @MCTparas.mVgradsFOV);
-    RotateVectorReverse(@MCTparas.mVgradsFOV, @MCTparas.VGrads);
-end;
-
-procedure CalculateVgradsFOVRect(MCTparas: PMCTparameter; ix: Integer);
-begin
-    MCTparas.CAFX := (MCTparas.FOVXoff - ix) * MCTparas.FOVXmul;
-    MCTparas.mVgradsFOV[0] := -MCTparas.CAFX;
-    MCTparas.mVgradsFOV[1] := MCTparas.CAFY;
-    MCTparas.mVgradsFOV[2] := MCTparas.mctPlOpticZ;
-    NormaliseVectorVar(MCTparas.mVgradsFOV);
-    RotateVectorReverse(@MCTparas.mVgradsFOV, @MCTparas.VGrads);
-end;
-
-procedure CalculateVgradsFOVPanorama(MCTparas: PMCTparameter; ix: Integer);
-begin
-    MCTparas.CAFX := (MCTparas.FOVXoff - ix) * MCTparas.FOVXmul;
-    BuildViewVectorDSphereFOV(MCTparas.CAFY, MCTparas.CAFX, @MCTparas.mVgradsFOV);
-    RotateVectorReverse(@MCTparas.mVgradsFOV, @MCTparas.VGrads);
-end;
+{$endif}
 
                                    //eax               edx
 procedure RMCalculateVgradsFOV(pMCTparas: PMCTparameter; ix: Integer);
-{begin
-    with MCTparas do
+{$ifdef MB3D_PORTABLE_MATH}
+var XOffset: Double;
+begin
+    with pMCTparas^ do
     begin
-      CAFX := (FOVXoff - ix) * FOVXmul;
-      if bMCTPlanarOptic = 1 then   //iMCTCamOption: Integer = 0:def 1:rect 2:spherepano
-      begin
-        VgradsFOV[0] := -CAFX;
-        VgradsFOV[1] := CAFY;
-        VgradsFOV[2] := mctPlOpticZ;
-        NormaliseVectorVar(VgradsFOV);
-      end
-      else if bMCTPlanarOptic = 2 then
-        BuildViewVectorDSphereFOV(CAFY, CAFX, @VgradsFOV)
-      else BuildViewVectorDFOV(CAFY, CAFX, @VgradsFOV);
-      RotateVectorReverse(@VgradsFOV, @VGrads);
-    end; }
+      XOffset := FOVXoff;
+      CAFX := (XOffset - ix) * FOVXmul;
+      case MCTCameraOptic of
+        0: BuildViewVectorDFOV(CAFY, CAFX, @mVgradsFOV);
+        1: begin
+             mVgradsFOV[0] := -CAFX;
+             mVgradsFOV[1] := CAFY;
+             mVgradsFOV[2] := mctPlOpticZ;
+             NormaliseVectorVar(mVgradsFOV);
+           end;
+        else BuildViewVectorDSphereFOV(CAFY, CAFX, @mVgradsFOV);
+      end;
+      RotateVectorReverse(@mVgradsFOV, @VGrads);
+    end;
+end;
+{$else}
 asm
     push ebx
     push esi
@@ -1261,6 +1268,7 @@ asm
     pop  esi
     pop  ebx
 end;
+{$endif}
 
 procedure RMdoColorOnIt(pMCTparas: PMCTparameter);
 var i: Integer;
@@ -1280,26 +1288,31 @@ begin
 end;
                          //eax
 procedure RMdoColor(pMCTparas: PMCTparameter);
-{var s, s2: Single;
-    dv: TVec3D;
+{$ifdef MB3D_PORTABLE_MATH}
+var s, s2: Single;
+    Radius: Double;
 begin
     with pMCTparas.pIt3Dext^ do
     begin
       case pMCTparas.ColorOption of
-        1:  s := Ln(Rout / (Rold + 1)) * pMCTparas.mctColorMul;
+        1:  if (Rout > 0) and (Rold > -1) then
+              s := Ln(Rout / (Rold + 1)) * pMCTparas.mctColorMul
+            else s := 0;
         2:  s := (ArcTan2(y - C2, x - C1) + Pi) * 5200;
         3:  s := (ArcTan2(z - C3, x - C1) + Pi) * 5200;
         4:  s := (ArcTan2(z - C3, y - C2) + Pi) * 5200;
-     5, 6:  begin
+        5:  begin
               s := (ArcTan2(x, y) + Pi) * 5215;    //output vec
-              dv := NormaliseVector(@x);
-              s2 := (Pi + ArcSinSafe(dv[2]) * 2) * 5215;
+              Radius := Sqrt(Sqr(x) + Sqr(y) + d1em100 + Sqr(z));
+              s2 := (Pi + ArcSinSafe(z / Radius) * 2) * 5215;
               MinMaxClip15bit(s2, pMCTparas.mPsiLight.SIgradient);
             end;
-        else s := OTrap * 4096;
+        else s := Clamp01D(OTrap * 0.125) * 32768;
       end;
       MinMaxClip15bit(s, pMCTparas.mPsiLight.OTrap);
-    end;   }
+    end;
+end;
+{$else}
 const
     cd5200: Single = 5200;
     cd4096: Single = 4096;
@@ -1397,6 +1410,7 @@ dd  @@COelse, @@CO1, @@CO2, @@CO3, @@CO4, @@CO5
     pop   edi
     pop   ebx
 end;
+{$endif}
 
 {procedure RMdoBinSearch(var dTmp, RLastStepWidth, mZZ: Double; RMrec: TPRaymarchRec);
 var dT1: Double;
@@ -1436,7 +1450,7 @@ begin
     begin
       if ((iCutOptions and 1) <> 0) and (Abs(mVgradsFOV[0]) > 1e-20) then
       begin
-        if (((iCutOptions shl 3) xor PByte(Integer(@mVgradsFOV[0]) + 7)^) and $80) = 0 then dLength := 1e20 else
+        if ((iCutOptions and $10) <> 0) = (mVgradsFOV[0] < 0) then dLength := 1e20 else
         begin
           dTmp := (dCOX - vPos^[0]) / mVgradsFOV[0];
           if dTmp > dLength then
@@ -1448,7 +1462,7 @@ begin
       end;
       if ((iCutOptions and 2) <> 0) and (Abs(mVgradsFOV[1]) > 1e-20) then
       begin                             
-        if (((iCutOptions shl 2) xor PByte(Integer(@mVgradsFOV[1]) + 7)^) and $80) = 0 then dLength := 1e20 else
+        if ((iCutOptions and $20) <> 0) = (mVgradsFOV[1] < 0) then dLength := 1e20 else
         begin
           dTmp := (dCOY - vPos^[1]) / mVgradsFOV[1];
           if dTmp > dLength then
@@ -1460,7 +1474,7 @@ begin
       end;
       if ((iCutOptions and 4) <> 0) and (Abs(mVgradsFOV[2]) > 1e-20) then
       begin                            
-        if (((iCutOptions shl 1) xor PByte(Integer(@mVgradsFOV[2]) + 7)^) and $80) = 0 then dLength := 1e20 else
+        if ((iCutOptions and $40) <> 0) = (mVgradsFOV[2] < 0) then dLength := 1e20 else
         begin
           dTmp := (dCOZ - vPos^[2]) / mVgradsFOV[2];
           if dTmp > dLength then
@@ -1503,17 +1517,15 @@ begin
 end;
 
 procedure RMcalcNanglesForCut(pMCTparas: PMCTparameter; CutPlane: Integer);//; PSL: TPsiLight5);
-{var NN: Double;
+{$ifdef MB3D_PORTABLE_MATH}
+var NN: Double;
     N: TVec3D;
-    itmp: Integer;
 begin
     with pMCTparas^ do
     begin
       if CutPlane > 0 then
       begin
-        NN := 8388352 - ZcMul * (Sqrt(mZZ * Zcorr + 1) - 1);
-        if NN < 0 then itmp := 0 else itmp := Round(NN);
-        PCardinal(@mPsiLight.RoughZposFine)^ := itmp shl 8;
+        StoreRayDepth(mPsiLight, pMCTparas, mZZ, 0);
         Dec(CutPlane);
         if Abs(Vgrads[2, CutPlane]) < 1e-40 then NN := -1e40 else NN := -1 / Vgrads[2, CutPlane]; //rel Normals to view
         N[0] := Vgrads[0, CutPlane] * NN;
@@ -1521,12 +1533,15 @@ begin
         N[2] := -1;
         MakeWNormalsFromDVec(TPLNormals(mPsiLight), @N);
       end else begin
-        PCardinal(@mPsiLight.RoughZposFine)^ := $7FFF0000;
+        mPsiLight.RoughZposFine := 0;
+        mPsiLight.Zpos := $7FFF;
         mPsiLight.NormalX := 0;
         mPsiLight.NormalY := 0;
         mPsiLight.NormalZ := -32767;
       end;
-    end;       }
+    end;
+end;
+{$else}
 const CS8388352: Single = 8388352;
 asm
     push ebx
@@ -1606,8 +1621,9 @@ asm
     add esp, 24
     pop edi
     pop esi
-    pop ebx   //}
+    pop ebx
 end;
+{$endif}
                                      //eax             edx      ecx          ebp+8
 procedure RMdoSecantSearch(pMCTparas: PMCTparameter; var DE, RLastStepWidth, RLastDE: Double);
 var RSFmul, LastDE: Double;
@@ -1642,6 +1658,29 @@ begin
 end;
                                    //eax             edx      ecx          ebp+8
 procedure RMdoBinSearch(pMCTparas: PMCTparameter; var DE, RLastStepWidth{, RLastDE}: Double);
+{$ifdef MB3D_PORTABLE_MATH}
+var Delta: Double;
+    Remaining: Integer;
+begin
+    with pMCTparas^ do
+    begin
+      Remaining := iDEAddSteps;
+      Delta := RLastStepWidth * -0.5;
+      while Abs(DE - msDEstop) >= s0001 do
+      begin
+        mZZ := mZZ + Delta;
+        mAddVecWeight(@pIt3Dext.C1, @mVgradsFOV, Delta);
+        msDEstop := DEstop * (1 + mZZ * mctDEstopFactor);
+        Dec(Remaining);
+        // The last correction moves the point without another DE evaluation.
+        if Remaining <= 0 then Break;
+        DE := CalcDE(pIt3Dext, pMCTparas);
+        Delta := Abs(Delta) * s055;
+        if DE < msDEstop then Delta := -Delta;
+      end;
+    end;
+end;
+{$else}
 {var RSFmul, LastDE: Double;
     itmp: Integer;
 begin
@@ -1805,7 +1844,8 @@ asm
   pop  edi
   pop  esi
   pop  ebx
-end;         //}
+end;
+{$endif}
 
 {  TRaymarchRec = record
     PMCTparas: PMCTparameter;
@@ -1890,7 +1930,7 @@ begin
             if bFirstStep then   {..$Q-  integer overflow check}
             begin
               bFirstStep := False;
-              seed := 214013 * seed + 2531011;
+              seed := NextRaySeed(seed);
               dTmp := ((seed shr 16) and $7FFF) * 0.000030517578125 * dTmp;
             end;
 
@@ -2014,7 +2054,7 @@ begin
             if bFirstStep then   {..$Q-  integer overflow check}
             begin
               bFirstStep := False;
-              seed := 214013 * seed + 2531011;
+              seed := NextRaySeed(seed);
               dTmp := ((seed shr 16) and $7FFF) * 0.000030517578125 * dTmp;
             end;
 
@@ -2470,6 +2510,11 @@ end;  }
 //function GetLightMapPixel(const x, y: Single; LM: TPLightMap; bSqr: LongBool; WrapAround: Integer): TSVec;
 
 function SplineIpolMap(x, y: Double; PCalcMap: TPLightMap): TVec3D;  //x,y direct map coords
+{$ifdef MB3D_PORTABLE_MATH}
+begin
+    Result := SampleIterationMap(x, y, PCalcMap);
+end;
+{$else}
 var nx1, nx2, nx3, xf, yf, ipos, il, im: Integer;
     cv: T4Cardinal;
     xv, yv: TSVec;
@@ -2605,6 +2650,7 @@ begin
       end;
     end;
 end;
+{$endif}
                                  // eax             edx             ecx
 function GetMapPixelSphereSpline(PVec3D: TPVec3D; MapNr: Integer): TVec3D;
 var n: Integer;
@@ -2721,44 +2767,8 @@ end;
 
 procedure IniIt3D(PMCT: PMCTparameter; It3Dex: TPIteration3Dext);
 begin
-    with PMCT^ do
-    begin
-      It3Dex.J4 := dJUw;
-      It3Dex.Ju4 := dJUw;
-      FastMove(dJUx, It3Dex.J1, 168);
-      FastMove(dJUx, It3Dex.Ju1, 24);
-      FastMove(Smatrix4d, It3Dex.Smatrix4, 64);
-      FastMove(pInitialization, It3Dex.pInitialization, 24); 
-      if DEoption = 20 then It3Dex.RStopD := -1e10;
-      It3Dex.PMapFunc := GetMapPixelSphereSpline;
-      It3Dex.PMapFunc2 := GetMapPixelDirectXYspline;
-      It3Dex.Deriv1 := 1;
-      pIt3Dext := It3Dex;
-    end;
+    InitIterationState(PMCT, It3Dex, GetMapPixelSphereSpline, GetMapPixelDirectXYspline);
 end;
-{  it3dext:
-    CalcSIT:    ByteBool;   //+148   Bool + more options
-    RepeatFrom1:Byte;       //+149
-    EndTo:      Word;       //+150
-    ..
-    iRepeatFrom: Word;      //+188
-    iStartFrom: Word;       //+190
-    OTrap:      Double;     //+192    calced by m3d, minimum vector length in dIFS
-    VaryScale:  Double;     //+200    to use in vary by its or in dIFS as absScale
-    bFirstIt:   Integer;    //+208    used also as iteration count, is set to 0 on it-start
-    bTmp:       Integer;    //+212    (used for formula count), dIFS: minDE iteration
-    Dfree1:     Double;     //+216    OTrap coloring in dIFS: formula can store a value 0..8 (*4096=15bit)
-  mct:
-    bRepeatFrom1:     Byte;       //+149
-    wEndTo:           Word;       //+150
-    bDoJulia:         LongBool;   //+152
-    dLNRStop:         Single;     //+156
-    DEoption:         Integer;    //+160    RepeatFrom2, EndTo
-    fHln:             array[0..5] of Single;  //esi+164
-    RepeatFrom:       Word;       //+188
-    StartFrom:        Word;
-    Smatrix4d:        TSmatrix4;
-    pInitialization:  array[0..5] of TFormulaInitialization;
 
 {procedure RegulationUpdate(const ActDE, LastDE, LastStep: Double; var DEmul: Single);
 var dTmp: Double;
@@ -2776,17 +2786,12 @@ end; }
 
                         //   eax                 edx                 ebp+8
 procedure CalcZposAndRough(siLight: TPsiLight5; mct: PMCTparameter; const ZZ: Double);
-{var  itmp: Integer;
+{$ifdef MB3D_PORTABLE_MATH}
 begin
-    with mct^ do
-    begin
-      itmp := Round(8388352 - ZcMul * (Sqrt(ZZ * Zcorr + 1) - 1));
-      if itmp < 0 then itmp := 0 else
-      if itmp > 8388352 then itmp := 8388352;
-      PCardinal(@siLight.RoughZposFine)^ := iTmp shl 8;
-      if iSmNormals > 0 then
-        siLight.RoughZposFine := siLight.RoughZposFine or Round(sRoughness * 255);
-    end; }
+    if mct.iSmNormals > 0 then StoreRayDepth(siLight, mct, ZZ, mct.sRoughness)
+                          else StoreRayDepth(siLight, mct, ZZ, 0);
+end;
+{$else}
 asm
     push  ebx
     sub   esp, 4
@@ -2824,6 +2829,7 @@ asm
     add   esp, 4
     pop   ebx
 end;
+{$endif}
 
 procedure DelayCalcPart(ThreadCount: Integer; PCTS: TPCalcThreadStats);
 var Tick: Double;

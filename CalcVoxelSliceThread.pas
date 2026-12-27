@@ -20,14 +20,14 @@ type
     procedure Execute; override;
   end;
 function CalcVoxelSlice(Header: TPMandHeader10; PCTS: TPCalcThreadStats;
-                        FSIstart, FSIoffset: Integer): Boolean;
+                        FSIstart: PtrInt; FSIoffset: Integer): Boolean;
 
 implementation
 
 uses Mand, Math, DivUtils, formulas, LightAdjust, Math3D, HeaderTrafos, Calc;
 
 function CalcVoxelSlice(Header: TPMandHeader10; PCTS: TPCalcThreadStats;
-                        FSIstart, FSIoffset: Integer): Boolean;
+                        FSIstart: PtrInt; FSIoffset: Integer): Boolean;
 var x, ThreadCount: Integer;
     MCTparas: TMCTparameter;
     CalcVoxelSliceThread: array of TCalcVoxelSliceThread;
@@ -91,7 +91,7 @@ begin
       y := iThreadId - 1;
       while y < iMandHeight do
       begin
-        PC := PCardinal(FSIstart + FSIoffset * y);
+        PC := PCardinal(FSIstart + PtrInt(FSIoffset) * y);
         mCopyAddVecWeight(@CC, @Ystart, @Vgrads[1], y);
         for x := 1 to iMandWidth do
         begin

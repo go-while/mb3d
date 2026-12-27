@@ -1,7 +1,10 @@
 unit AmbHiQ;     //24bit SSAO
 
 {$mode delphi}
-{$asmmode intel}
+{$if defined(CPUI386) or defined(CPU386)}
+  {$define MB3D_AMBIENT_ASM}
+  {$asmmode intel}
+{$endif}
 
 interface
 
@@ -132,6 +135,7 @@ end;
 function CalcAmbShadowTHiQ(Header: TPMandHeader10; PsiLight: TPsiLight5;
         PCTS: TPCalcThreadStats; PATlevel: TPATlevel): Boolean;
 var x, y, MWidth, MHeight, ThreadCount, ymin, RowCount, ATi: Integer;
+    i: SizeInt;
     IsPano: LongBool;
     ASCparameter: TASCparameter;
     Zcorr, ZcMul, ZZstmitDif: Double;
@@ -217,7 +221,7 @@ begin
       begin
         FirstATlevelHiQ(@ATlevelHiQ[0], PsiLight, MWidth * MHeight);
         pc := @ATmaxArrHiQ[0][0];
-        for x := 0 to 16 * MWidth * RowCount - 1 do
+        for i := 0 to SizeInt(16) * MWidth * RowCount - 1 do
         begin
           pc^ := $80008000;  //-32767,-32767 in smallint (2 at a time)
           Inc(pc);
@@ -378,6 +382,14 @@ begin
     end;
 end;
 
+{$ifndef MB3D_AMBIENT_ASM}
+{$i AmbientSSAO.inc}
+
+procedure FirstATlevelHiQ(PIA: TPCardinalArray; PsiLight: TPsiLight5; Leng: Integer);
+begin
+    FirstATlevel(PIA, PsiLight, Leng);
+end;
+{$else}
 procedure FirstATlevelHiQ(PIA: TPCardinalArray; PsiLight: TPsiLight5; Leng: Integer);
 {var x: Integer;             //  eax                  edx                ecx
 begin
@@ -524,6 +536,7 @@ asm
   pop  ebx
   add  esp, 12
 end;
+{$endif}
 
 procedure NextATlevelHiQ(PIA: TPCardinalArray; Wid, Hei, Step: Integer);
 var x, y, y2: Integer;
@@ -547,6 +560,7 @@ begin
     end;
 end;
 
+{$ifdef MB3D_AMBIENT_ASM}
 procedure MinSI(var SI: SmallInt; var i: Integer);
 //begin             //  eax            edx
 //  if SI < i then if i > 32767 then SI := 32767 else SI := i;
@@ -601,6 +615,7 @@ asm
   shr  ecx, 1
   mov  [edx + 12], ecx
 end;
+{$endif}
 
 procedure TAmbHiQCalc.Execute;
 var x, y, x2, y2, apos, iStep: Integer;
@@ -648,9 +663,9 @@ begin
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (y - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
@@ -760,7 +775,7 @@ begin
                   if psi2^ > -32768 then st := st + ArcTan(psi2^ * d00002441406);
                   Inc(psi2);
                 end;
-                PWord(Integer(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
+                PWord(PtrInt(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
               end;
             end;
             Inc(PsiLightW, 9);
@@ -825,9 +840,9 @@ begin
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (y - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
@@ -937,7 +952,7 @@ begin
                   if psi2^ > -32768 then st := st + ArcTan(psi2^ * d00002441406);
                   Inc(psi2);
                 end;
-                PWord(Integer(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
+                PWord(PtrInt(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
               end;
             end;
             Inc(PsiLightW, 9);
@@ -1002,9 +1017,9 @@ begin
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos     := (y - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
@@ -1117,7 +1132,7 @@ begin
                   if psi2^ > -32768 then st := st + ArcTan(psi2^ * d00002441406);
                   Inc(psi2);
                 end;
-                PWord(Integer(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
+                PWord(PtrInt(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
               end;
             end;
             Inc(PsiLightW, 9);
@@ -1182,9 +1197,9 @@ begin
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos     := (y - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
@@ -1294,7 +1309,7 @@ begin
                   if psi2^ > -32768 then st := st + ArcTan(psi2^ * d00002441406);
                   Inc(psi2);
                 end;
-                PWord(Integer(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
+                PWord(PtrInt(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
               end;
             end;
             Inc(PsiLightW, 9);
@@ -1311,6 +1326,17 @@ begin
       ASCpar.aPCTS.CTrecords[ASCpar.aThreadID].iActualYpos := ASCpar.aHeight - 1;
       PostMessage(ASCpar.aPCTS.pMessageHwnd, WM_ThreadReady, 0, 1);
     end;
+end;
+
+function InitialAmbientSeed(ThreadId: Integer): Integer; inline;
+begin
+    Result := Integer(Cardinal(Round(Random * (ThreadId + 1) * $324594A1 + $24563487)));
+end;
+
+function NextAmbientSeed(Seed: Integer): Integer; inline;
+begin
+    // Keep the low 32 bits of IMUL and ADD even with overflow checks enabled.
+    Result := Integer(Cardinal(QWord(Cardinal(Seed)) * $343FD + $269EC3));
 end;
 
 procedure TAmbHiQCalcR.Execute;
@@ -1363,15 +1389,7 @@ begin
         ATdirStepsL[apos][0] := ATdirSteps[apos][0] * iStep;
         ATdirStepsL[apos][1] := ATdirSteps[apos][1] * iStep;
       end;  }
-{$IFDEF DEBUG}
-{$Q-}
-{$R-}
-{$ENDIF}
-      seed := Round(Random * (ASCpar.aThreadId + 1) * $324594A1 + $24563487);
-{$IFDEF DEBUG}
-{$Q+}
-{$R+}
-{$ENDIF}
+      seed := InitialAmbientSeed(ASCpar.aThreadId);
       iand := iStep - 1;
       ssub[0] := iand * 0.5;
       ssub[1] := ssub[0];
@@ -1384,9 +1402,9 @@ begin
       while xy[1] <= ASCpar.aYend do
       begin
         pint^ := xy[1];
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (xy[1] - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, xy[1] * MWidth * 9);
+        Inc(PsiLightW, PtrInt(xy[1]) * MWidth * 9);
         xy[0] := 0;
         while xy[0] < MWidth do
         begin
@@ -1396,6 +1414,7 @@ begin
             zp := (PCardinal(PsiLightW)^ and $FFFFFF00) shr 1;
             PS := @ATdirSteps[0]; //L
             psm := @AngMaxArr^[apos][0];
+{$ifdef MB3D_AMBIENT_ASM}
             if SupportSSE then   //13sek ambsh artifacts testfile,  18s with border reflection   16s with BR up to half width/height
             asm                                                                               //~13s with 3 steps
                 push  eax
@@ -1512,21 +1531,14 @@ begin
                 pop   eax
             end
             else
+{$endif}
             begin
               for iDir := 0 to 31 do     //22sek ambsh artifacts testfile    26-27sek with border reflection d2
               begin
                 sx := PS[0] * sMinRad[0] - ssub[0];
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
-{$IFDEF DEBUG}
-{$Q-}
-{$R-}
-{$ENDIF}
-         Lab2:  seed := 214013 * seed + 2531011;
-{$IFDEF DEBUG}
-{$Q+}
-{$R+}
-{$ENDIF}
+         Lab2:  seed := NextAmbientSeed(seed);
                 x2 := Round(sx) + ((seed shr 16) and iand);
                 y2 := Round(sy) + ((seed shr 10) and iand);
                 st := Sqr(x2) + Sqr(y2);
@@ -1573,7 +1585,7 @@ begin
                 if psm^ > -32768 then st := st + ArcTan(psm^ * d00002441406);
                 Inc(psm);
               end;
-              Inc(PWord(Integer(PsiLightW) + 6)^, Max(0, Min(imin, Round(st * sMul))));
+              Inc(PWord(PtrInt(PsiLightW) + 6)^, Max(0, Min(imin, Round(st * sMul))));
             end;
           end;
           Inc(PsiLightW, 9);
@@ -1633,7 +1645,7 @@ begin
         StepCount := 3;
       end;
       sMinRad[1] := sMinRad[0];
-      seed := Round(Random * (ASCpar.aThreadId + 1) * $324594A1 + $24563487);
+      seed := InitialAmbientSeed(ASCpar.aThreadId);
       iand := iStep - 1;
       ssub[0] := iand * 0.5;
       ssub[1] := ssub[0];
@@ -1646,9 +1658,9 @@ begin
       while xy[1] <= ASCpar.aYend do
       begin
         pint^ := xy[1];
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (xy[1] - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, xy[1] * MWidth * 9);
+        Inc(PsiLightW, PtrInt(xy[1]) * MWidth * 9);
         xy[0] := 0;
         while xy[0] < MWidth do
         begin
@@ -1658,6 +1670,7 @@ begin
             zp := (PCardinal(PsiLightW)^ and $FFFFFF00) shr 1;
             PS := @ATdirSteps[0]; //L
             psm := @AngMaxArr^[apos][0];
+{$ifdef MB3D_AMBIENT_ASM}
             if SupportSSE then   //13sek ambsh artifacts testfile,  18s with border reflection   16s with BR up to half width/height
             asm                                                                               //~13s with 3 steps
                 push  eax
@@ -1772,13 +1785,14 @@ begin
                 pop   eax
             end
             else
+{$endif}
             begin
               for iDir := 0 to 31 do     //22sek ambsh artifacts testfile    26-27sek with border reflection d2
               begin
                 sx := PS[0] * sMinRad[0] - ssub[0];
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
-         Lab2:  seed := 214013 * seed + 2531011;
+         Lab2:  seed := NextAmbientSeed(seed);
                 x2 := Round(sx) + ((seed shr 16) and iand);
                 y2 := Round(sy) + ((seed shr 10) and iand);
                 st := Sqr(x2) + Sqr(y2);
@@ -1825,7 +1839,7 @@ begin
                 if psm^ > -32768 then st := st + ArcTan(psm^ * d00002441406);
                 Inc(psm);
               end;
-              Inc(PWord(Integer(PsiLightW) + 6)^, Max(0, Min(imin, Round(st * sMul))));
+              Inc(PWord(PtrInt(PsiLightW) + 6)^, Max(0, Min(imin, Round(st * sMul))));
             end;
           end;
           Inc(PsiLightW, 9);
@@ -1913,15 +1927,15 @@ begin
       begin
         for y := ASCpar.aYStart to ASCpar.aYend do
         begin
-          PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6);
+          PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
           apos := (y - ASCpar.aYBlockStart) * MWidth;
-          Inc(PsiLightW, y * MWidth * 9);
+          Inc(PsiLightW, PtrInt(y) * MWidth * 9);
           PSI := TPSmallintArray(@AngMaxArr^[apos][0]);
           for x := 0 to MWidth - 1 do
           begin
             st := 0;
             for apos := 0 to 31 do if PSI[apos] > -32768 then st := st + ArcTan(PSI[apos] * d00002441406);
-            PWord(Integer(PsiLightW) + 6)^ := Max(0, Min(16383, Round(st * sMul)));
+            PWord(PtrInt(PsiLightW) + 6)^ := Max(0, Min(16383, Round(st * sMul)));
             Inc(PsiLightW, 9);
           end;
           if ASCpar.aPCTS.pLBcalcStop^ then Break;
@@ -1978,7 +1992,7 @@ begin
         StepCount := 3;
       end;
       sMinRad[1] := sMinRad[0];
-      seed := Round(Random * (ASCpar.aThreadId + 1) * $324594A1 + $24563487);
+      seed := InitialAmbientSeed(ASCpar.aThreadId);
       iand := iStep * 2 - 1;  //1,2,4,8,...  1,  3,  7,   15
       ssub[0] := iand * 0.5;             // .5  1.5  3.5  7.5
       ssub[1] := ssub[0];
@@ -1989,9 +2003,9 @@ begin
       while xy[1] <= ASCpar.aYend do
       begin
         pint^ := xy[1];
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (xy[1] - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, xy[1] * MWidth * 9);
+        Inc(PsiLightW, PtrInt(xy[1]) * MWidth * 9);
         xy[0] := 0;
         while xy[0] < MWidth do
         begin
@@ -2001,6 +2015,7 @@ begin
             zp := (PCardinal(PsiLightW)^ and $FFFFFF00) shr 1;
             PS := @ATdirSteps[0];
             PSI := TPSmallintArray(@AngMaxArr^[apos][0]);
+{$ifdef MB3D_AMBIENT_ASM}
             if SupportSSE then
             asm
                 push eax
@@ -2118,13 +2133,14 @@ begin
                 pop  eax
             end
             else
+{$endif}
             begin
               for iDir := 0 to 31 do
               begin
                 sx := PS[0] * sMinRad[0] - ssub[0];
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
-         lab2:  seed := 214013 * seed + 2531011;
+         lab2:  seed := NextAmbientSeed(seed);
                 x2 := Round(sx) + ((seed shr 16) and iand);
                 y2 := Round(sy) + ((seed shr 10) and iand);
                 st := Sqr(x2) + Sqr(y2);
@@ -2169,7 +2185,7 @@ begin
             begin
               st := 0;
               for x2 := 0 to 31 do if PSI[x2] > -32768 then st := st + ArcTan(PSI[x2] * d00002441406);
-              Inc(PWord(Integer(PsiLightW) + 6)^, Round(Min0MaxCS(st * sMul, smin)));
+              Inc(PWord(PtrInt(PsiLightW) + 6)^, Round(Min0MaxCS(st * sMul, smin)));
             end;
           end;
           Inc(PsiLightW, 9);
@@ -2228,7 +2244,7 @@ begin
         StepCount := 3;
       end;
       sMinRad[1] := sMinRad[0];
-      seed := Round(Random * (ASCpar.aThreadId + 1) * $324594A1 + $24563487);
+      seed := InitialAmbientSeed(ASCpar.aThreadId);
       iand := iStep * 2 - 1;  //1,2,4,8,...  1,  3,  7,   15
       ssub[0] := iand * 0.5;             // .5  1.5  3.5  7.5
       ssub[1] := ssub[0];
@@ -2239,9 +2255,9 @@ begin
       while xy[1] <= ASCpar.aYend do
       begin
         pint^ := xy[1];
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (xy[1] - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, xy[1] * MWidth * 9);
+        Inc(PsiLightW, PtrInt(xy[1]) * MWidth * 9);
         xy[0] := 0;
         while xy[0] < MWidth do
         begin
@@ -2251,6 +2267,7 @@ begin
             zp := (PCardinal(PsiLightW)^ and $FFFFFF00) shr 1;
             PS := @ATdirSteps[0];
             PSI := TPSmallintArray(@AngMaxArr^[apos][0]);
+{$ifdef MB3D_AMBIENT_ASM}
             if SupportSSE then
             asm
                 push eax
@@ -2366,13 +2383,14 @@ begin
                 pop  eax
             end
             else
+{$endif}
             begin
               for iDir := 0 to 31 do
               begin
                 sx := PS[0] * sMinRad[0] - ssub[0];
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
-         lab2:  seed := 214013 * seed + 2531011;
+         lab2:  seed := NextAmbientSeed(seed);
                 x2 := Round(sx) + ((seed shr 16) and iand);
                 y2 := Round(sy) + ((seed shr 10) and iand);
                 st := Sqr(x2) + Sqr(y2);
@@ -2417,7 +2435,7 @@ begin
             begin
               st := 0;
               for x2 := 0 to 31 do if PSI[x2] > -32768 then st := st + ArcTan(PSI[x2] * d00002441406);
-              Inc(PWord(Integer(PsiLightW) + 6)^, Round(Min0MaxCS(st * sMul, smin)));
+              Inc(PWord(PtrInt(PsiLightW) + 6)^, Round(Min0MaxCS(st * sMul, smin)));
             end;
           end;
           Inc(PsiLightW, 9);
@@ -2460,23 +2478,23 @@ begin
       HHi := MHeight - 1 - HLo;
       sit := ASCpar.aZScaleFactor / 22000.0 * 4096; //aZScaleFactor := (Sqr(256 / ZcMul + 1) - 1) / Zcorr;
       y   := ASCpar.aYStart;
-      seed := Round(Random * (ASCpar.aThreadId + 1) * $324594A1 + $24563487);
+      seed := InitialAmbientSeed(ASCpar.aThreadId);
   //    sZRT := ASCpar.aZRThreshold * 0.7 * 4096 / sit * Sqrt(Sqrt(ASCpar.aATlevelCount / ASCpar.aCurrentLevel));  //Threshold depends on level
       sit := sit * 0.00001;
       StepCount := Round(Sqrt(Sqr(MWidth) + Sqr(MHeight)) * 0.1) + 1;
       smul := 16383 / (32 * StepCount);
-      psi2 := PWord(Integer(ASCpar.aPsiLight) + 6);
+      psi2 := @ASCpar.aPsiLight.RoughZposFine;
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
         PsiLightW := psi2;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
             if (PCardinal(PsiLightW)^ and $80000000) = 0 then
             begin
-              sv := MakeSVecFromNormals(Pointer(Integer(PsiLightW) - 6));
+              sv := MakeSVecFromNormals(Pointer(PtrInt(PsiLightW) - 6));
               zp := (PCardinal(PsiLightW)^ and $FFFFFF00) shr 1;
               tA := 0;
               PS := @ATdirSteps[0];
@@ -2485,7 +2503,7 @@ begin
                 sx := PS[0] * 2.5;
                 sy := PS[1] * 2;
                 sc := 0;
-         lab2:  seed := 214013 * seed + 2531011;
+         lab2:  seed := NextAmbientSeed(seed);
                 x2 := Round(sx - 1.5) + ((seed shr 16) and 3);
                 y2 := Round(sy - 1.5) + ((seed shr 10) and 3);
                 st := Sqr(x2) + Sqr(y2);
@@ -2512,7 +2530,7 @@ begin
                   y2 := MH2 - y2;
                   if y2 < HHi then goto Lab1;
                 end;
-                st2 := (((PCardinal(Integer(psi2) + (y2 * MWidth + x2) * 18)^ and $FFFFFF00) shr 1) - zp) * sit;
+                st2 := (((PCardinal(PtrInt(psi2) + (PtrInt(y2) * MWidth + x2) * SizeOf(TsiLight5))^ and $FFFFFF00) shr 1) - zp) * sit;
                 if st2 * sv[2] + sx * sv[0] + sy * sv[1] < 0 then Inc(tA);
           Lab3: sx := sx + PS[0] * 2;
                 sy := sy + PS[1] * 2;
@@ -2520,7 +2538,7 @@ begin
                 if sc < StepCount then goto lab2;
           Lab1: Inc(PS);
               end;
-              PWord(Integer(PsiLightW) + 6)^ := Round(tA * sMul);
+              PWord(PtrInt(PsiLightW) + 6)^ := Round(tA * sMul);
             end;
             Inc(PsiLightW, 9);
             Inc(x);

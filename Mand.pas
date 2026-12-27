@@ -531,8 +531,8 @@ var
   MCalcStop: LongBool = False;
   ImageScale: Integer = 1;
   fullSizeImage: array of Cardinal;    //intern FullSizeImage = colors, array of Cardinal
-  mFSIstart, mFSIoffset: Integer;
-  I1BMPstartSL, I1BMPoffset: Integer;
+  mFSIstart, I1BMPstartSL: PtrInt;
+  mFSIoffset, I1BMPoffset: Integer;
   FormsSticky: array[0..2] of Integer = (1, 1, 1);
   AppFolder: String = '';
   AppDataDir: String = '';
@@ -1597,10 +1597,22 @@ begin
     end
     else if AnimationForm.AniOption = 0 then
       CalcPosLightsRelPos(@MHeader, @HeaderLightVals);
-    if (MHeader.Width < 1) or (MHeader.Height < 1) then Exit;
+    if (MHeader.Width < 1) or (MHeader.Height < 1) or
+       ((MHeader.TilingOptions = 0) and ((MHeader.Width > 30000) or (MHeader.Height > 30000))) then
+    begin
+      if HeadlessMode then
+      begin
+        HeadlessLog('Error: render dimensions must be between 1 and 30000 pixels per axis.');
+        Halt(1);
+      end;
+      OutMessage('Render dimensions must be between 1 and 30000 pixels per axis.');
+      Exit;
+    end;
     try
       TileSize := GetTileSize(@MHeader);
-      SetLength(siLight5, TileSize.X * TileSize.Y);
+      if Int64(TileSize.X) * TileSize.Y * SizeOf(TsiLight5) > High(SizeInt) then
+        raise EOutOfMemory.Create('Light buffer exceeds the addressable size');
+      SetLength(siLight5, SizeInt(TileSize.X) * TileSize.Y);
       mSLoffset := TileSize.X * SizeOf(TsiLight5);
       SetImageSize;
     except
@@ -1883,8 +1895,11 @@ end;
 
 procedure TMand3DForm.getI1BMPSLs;
 begin
-    I1BMPstartSL := Integer(Image1.Picture.Bitmap.ScanLine[0]);
-    I1BMPoffset  := Integer(Image1.Picture.Bitmap.ScanLine[1]) - I1BMPstartSL;
+    I1BMPstartSL := PtrInt(Image1.Picture.Bitmap.ScanLine[0]);
+    if Image1.Picture.Bitmap.Height > 1 then
+      I1BMPoffset := PtrInt(Image1.Picture.Bitmap.ScanLine[1]) - I1BMPstartSL
+    else
+      I1BMPoffset := Image1.Picture.Bitmap.Width * SizeOf(Cardinal);
 end;
 
 procedure TMand3DForm.HeightMapGenBtnClick(Sender: TObject);
@@ -2416,7 +2431,9 @@ begin
                RepaintMand3D(True)
             else if c > 4 then
               UpdateScaledImageFull;
-            if HeadlessMode then
+            // Timer8 owns completion while the final lighting pass is painting.
+            // Saving here would capture the image before ambient shadows.
+            if HeadlessMode {$IFNDEF CPUI386}and not isRepainting{$ENDIF} then
             begin
               SdoAA;
               HeadlessOnRenderComplete(Image1.Picture.Bitmap);
@@ -3871,7 +3888,7 @@ begin
         S := '';
       end;
     if S <> '' then
-      SendMessage(GetParent(SaveDialog6.Handle), CDM_SETCONTROLTEXT, $480, Longint(PChar(ExtractFileName(S))));
+      SendMessage(GetParent(SaveDialog6.Handle), CDM_SETCONTROLTEXT, $480, LPARAM(PChar(ExtractFileName(S))));
 end;
 
 procedure TMand3DForm.SaveImageO(OutputType: Integer; FileNam: String);
@@ -3943,7 +3960,9 @@ begin
     ProofPosLight;
     try
       TileSize := GetTileSize(@MHeader);
-      SetLength(siLight5, TileSize.X * TileSize.Y);
+      if Int64(TileSize.X) * TileSize.Y * SizeOf(TsiLight5) > High(SizeInt) then
+        raise EOutOfMemory.Create('Light buffer exceeds the addressable size');
+      SetLength(siLight5, SizeInt(TileSize.X) * TileSize.Y);
       mSLoffset := TileSize.X * SizeOf(TsiLight5);
       SetImageSize;
     except
@@ -4103,7 +4122,7 @@ begin
         S := '';
       end;
     if S <> '' then
-      SendMessage(GetParent(SaveDialog1.Handle), CDM_SETCONTROLTEXT, $480, Longint(PChar(ExtractFileName(S))));
+      SendMessage(GetParent(SaveDialog1.Handle), CDM_SETCONTROLTEXT, $480, LPARAM(PChar(ExtractFileName(S))));
 end;
 
 procedure TMand3DForm.SaveDialog5TypeChange(Sender: TObject);
@@ -4125,7 +4144,7 @@ begin
         S := '';
       end;
     if S <> '' then
-      SendMessage(GetParent(SaveDialog5.Handle), CDM_SETCONTROLTEXT, $480, Longint(PChar(ExtractFileName(S))));
+      SendMessage(GetParent(SaveDialog5.Handle), CDM_SETCONTROLTEXT, $480, LPARAM(PChar(ExtractFileName(S))));
 end;
 
 procedure TMand3DForm.SpeedButton29Click(Sender: TObject); //save paras+image

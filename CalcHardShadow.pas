@@ -157,7 +157,7 @@ begin
       while y <= CalcRect.Bottom do
       begin
         PCalcThreadStats.CTrecords[iThreadId].iActualYpos := y;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := TPsiLight5(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset);
         CAFY := (y / iMandHeight - 0.5) * FOVy;
         for x := CalcRect.Left to CalcRect.Right do
         begin
@@ -282,7 +282,7 @@ begin
       while y <= CalcRect.Bottom do
       begin
         PCalcThreadStats.CTrecords[iThreadId].iActualYpos := y;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := TPsiLight5(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         for x := 0 to 5 do bZZoathr[x] := 0;
         for x := CalcRect.Left to CalcRect.Right do

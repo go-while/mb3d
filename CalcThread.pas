@@ -34,7 +34,8 @@ type
 
 implementation
 
-uses Mand, Math, DivUtils, formulas, CustomFormulas, LightAdjust, Calc, MB3DMaps;
+uses Mand, Math, DivUtils, formulas, CustomFormulas, LightAdjust, Calc, MB3DMaps,
+     IterationState;
 
 //{$CODEALIGN 8}
 
@@ -118,15 +119,13 @@ begin
     with MCTparas^ do    // MainProcedure CalcMand
     begin
       pCTR := @PCalcThreadStats.CTrecords[iThreadID];
-{$IFDEF DEBUG} {$Q-} {$R-} {$ENDIF}
-      seed := Round(Random * (iThreadId + 1) * $324594A1 + $24563487);
-{$IFDEF DEBUG} {$Q+} {$R+} {$ENDIF}
+      seed := Integer(Round(Random * (iThreadId + 1) * $324594A1 + $24563487));
       bInsideTmp := bInsideRendering;
       y := CalcRect.Top + iThreadId - 1;
       while y <= CalcRect.Bottom do
       begin
         pCTR.iActualYpos := y;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := LightRow(pSiLight, y - CalcRect.Top, SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         for x := CalcRect.Left to CalcRect.Right do
         begin
@@ -135,7 +134,8 @@ begin
           pCTR.iActualXpos := x;
           RMCalculateVgradsFOV(MCTparas, x + 1);
           RMCalculateStartPos(MCTparas, x, y);
-          PCardinal(@mPsiLight.Zpos)^ := 32768;
+          mPsiLight.Zpos := 32768;
+          mPsiLight.Shadow := 0;
           mPsiLight.AmbShadow := 5000;
           pIt3Dext.CalcSIT := False;
           itmp       := 0;
@@ -213,9 +213,7 @@ label1:     dTmp := CalcDE(pIt3Dext, MCTparas);
                 if bFirstStep then
                 begin
                   bFirstStep := False;
-{$IFDEF DEBUG} {$Q-} {$R-} {$ENDIF}
-                  seed := 214013 * seed + 2531011;
-{$IFDEF DEBUG} {$Q+} {$R+} {$ENDIF}
+                  seed := NextRaySeed(seed);
                   dTmp := (seed and $7FFFFFFF) * dSeedMul * dTmp;
                 end;
                 RLastStepWidth := dTmp;
@@ -284,7 +282,7 @@ begin
       while y <= CalcRect.Bottom do
       begin
         pCTR.iActualYpos := y;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := LightRow(pSiLight, y - CalcRect.Top, SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         for x := CalcRect.Left to CalcRect.Right do
         begin
@@ -293,7 +291,8 @@ begin
           pCTR.iActualXpos := x;
           RMCalculateVgradsFOV(MCTparas, x + 1);
           RMCalculateStartPos(MCTparas, x, y);
-          PCardinal(@mPsiLight.Zpos)^ := 32768;
+          mPsiLight.Zpos := 32768;
+          mPsiLight.Shadow := 0;
           mPsiLight.AmbShadow := 5000;
           pIt3Dext.CalcSIT := False;
           itmp       := 0;
@@ -428,15 +427,13 @@ begin
     with MCTparas^ do    // MainProcedure CalcMand
     begin
       pCTR := @PCalcThreadStats.CTrecords[iThreadID];
-{$IFDEF DEBUG} {$Q-} {$R-} {$ENDIF}
-      seed := Round(Random * (iThreadId + 1) * $324594A1 + $24563487);
-{$IFDEF DEBUG} {$Q+} {$R+} {$ENDIF}
+      seed := Integer(Round(Random * (iThreadId + 1) * $324594A1 + $24563487));
       bInsideTmp := bInsideRendering;
       y := CalcRect.Top + iThreadId - 1;
       while y <= CalcRect.Bottom do
       begin
         pCTR.iActualYpos := y;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := LightRow(pSiLight, y - CalcRect.Top, SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         for x := CalcRect.Left to CalcRect.Right do
         begin
@@ -445,7 +442,8 @@ begin
           pCTR.iActualXpos := x;
           RMCalculateVgradsFOV(MCTparas, x + 1);
           RMCalculateStartPos(MCTparas, x, y);
-          PCardinal(@mPsiLight.Zpos)^ := 32768;
+          mPsiLight.Zpos := 32768;
+          mPsiLight.Shadow := 0;
           mPsiLight.AmbShadow := 5000;
           pIt3Dext.CalcSIT := False;
           itmp       := 0;
@@ -521,9 +519,7 @@ label1:     dTmp := CalcDE(pIt3Dext, MCTparas);
                 if bFirstStep then
                 begin
                   bFirstStep := False;
-{$IFDEF DEBUG} {$Q-} {$R-} {$ENDIF}
-                  seed := 214013 * seed + 2531011;
-{$IFDEF DEBUG} {$Q+} {$R+} {$ENDIF}
+                  seed := NextRaySeed(seed);
                   dTmp := (seed and $7FFFFFFF) * dSeedMul * dTmp;
                 end;
                 RLastStepWidth := dTmp;
@@ -592,7 +588,7 @@ begin
       while y <= CalcRect.Bottom do
       begin
         pCTR.iActualYpos := y;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := LightRow(pSiLight, y - CalcRect.Top, SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         for x := CalcRect.Left to CalcRect.Right do
         begin
@@ -601,7 +597,8 @@ begin
           pCTR.iActualXpos := x;
           RMCalculateVgradsFOV(MCTparas, x + 1);
           RMCalculateStartPos(MCTparas, x, y);
-          PCardinal(@mPsiLight.Zpos)^ := 32768;
+          mPsiLight.Zpos := 32768;
+          mPsiLight.Shadow := 0;
           mPsiLight.AmbShadow := 5000;
           pIt3Dext.CalcSIT := False;
           itmp       := 0;
@@ -771,15 +768,13 @@ begin
     try
       pCTR := @PCalcThreadStats.CTrecords[iThreadID];
       IniIt3D(@MCTparas, @Iteration3Dext);
-{$IFDEF DEBUG} {$Q-} {$R-} {$ENDIF}
-      seed := Round(Random * (iThreadId + 1) * $324594A1 + $24563487);
-{$IFDEF DEBUG} {$Q+} {$R+} {$ENDIF}
+      seed := Integer(Round(Random * (iThreadId + 1) * $324594A1 + $24563487));
       bInsideTmp := bInsideRendering;
       y := CalcRect.Top + iThreadId - 1;
       while y <= CalcRect.Bottom do
       begin
         pCTR.iActualYpos := y;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := LightRow(pSiLight, y - CalcRect.Top, SLoffset);
         CAFY := (y / iMandHeight - s05) * FOVy;
         for x := CalcRect.Left to CalcRect.Right do
         begin
@@ -788,7 +783,8 @@ begin
           pCTR.iActualXpos := x;
           RMCalculateVgradsFOV(@MCTparas, x + 1);
           RMCalculateStartPos(@MCTparas, x, y);
-          PCardinal(@mPsiLight.Zpos)^ := 32768;
+          mPsiLight.Zpos := 32768;
+          mPsiLight.Shadow := 0;
           mPsiLight.AmbShadow := 5000;
           Iteration3Dext.CalcSIT := False;
           itmp       := 0;
@@ -878,9 +874,7 @@ label1:   begin
                 if bFirstStep then
                 begin
                   bFirstStep := False;
-{$IFDEF DEBUG} {$Q-} {$R-} {$ENDIF}
-                  seed := 214013 * seed + 2531011;
-{$IFDEF DEBUG} {$Q+} {$R+} {$ENDIF}
+                  seed := NextRaySeed(seed);
                   dTmp := (seed and $7FFFFFFF) * dSeedMul * dTmp;
                 end;
                 mZZ := mZZ + dTmp;

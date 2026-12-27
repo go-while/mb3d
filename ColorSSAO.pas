@@ -1,7 +1,10 @@
 unit ColorSSAO;
 
 {$mode delphi}
-{$asmmode intel}
+{$if defined(CPUI386) or defined(CPU386)}
+  {$define MB3D_AMBIENT_ASM}
+  {$asmmode intel}
+{$endif}
 
 interface
 
@@ -158,9 +161,9 @@ begin
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
     //    apos := (y - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
@@ -217,6 +220,7 @@ end;
 function CalcCSSAOT(Header: TPMandHeader10; PsiLight: TPsiLight5;
         PCTS: TPCalcThreadStats; PATlevel: TPATlevel): Boolean;
 var x, y, MWidth, MHeight, ThreadCount, ymin, RowCount: Integer;
+    i: SizeInt;
     IsPano: LongBool;
     ASCparameter: TASCparameter;
     Zcorr, ZcMul, ZZstmitDif: Double;
@@ -272,7 +276,7 @@ begin
       ASCparameter.aCurrentLevel := 1; //level of wavelet
       FirstATlevelCAO(@ATlevelCAO[0], PsiLight, MWidth * MHeight);
       pc := @ATmaxArrCAO[0][0];
-      for x := 0 to 16 * MWidth * RowCount - 1 do
+      for i := 0 to SizeInt(16) * MWidth * RowCount - 1 do
       begin
         pc^ := $80008000;  //-32767,-32767 in smallint (2 at a time)
         Inc(pc);
@@ -361,6 +365,14 @@ begin
     end;
 end;
 
+{$ifndef MB3D_AMBIENT_ASM}
+{$i AmbientSSAO.inc}
+
+procedure FirstATlevelCAO(PIA: TPCardinalArray; PsiLight: TPsiLight5; Leng: Integer);
+begin
+    FirstATlevel(PIA, PsiLight, Leng);
+end;
+{$else}
 procedure FirstATlevelCAO(PIA: TPCardinalArray; PsiLight: TPsiLight5; Leng: Integer);
 {var x: Integer;             //  eax                  edx                ecx
 begin
@@ -507,6 +519,7 @@ asm
   pop  ebx
   add  esp, 12
 end;
+{$endif}
 
 procedure NextATlevelCAO(PIA: TPCardinalArray; Wid, Hei, Step: Integer);
 var x, y, y2: Integer;
@@ -530,6 +543,7 @@ begin
     end;
 end;
 
+{$ifdef MB3D_AMBIENT_ASM}
 procedure MinSI(var SI: SmallInt; var i: Integer);
 //begin             //  eax            edx
 //  if SI < i then if i > 32767 then SI := 32767 else SI := i;
@@ -584,6 +598,7 @@ asm
   shr  ecx, 1
   mov  [edx + 12], ecx
 end;
+{$endif}
 
 procedure TColorSSAOcalc.Execute;
 var x, y, x2, y2, apos, iStep: Integer;
@@ -631,9 +646,9 @@ begin
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (y - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
@@ -743,7 +758,7 @@ begin
                   if psi2^ > -32768 then st := st + ArcTan(psi2^ * d00002441406);
                   Inc(psi2);
                 end;
-                PWord(Integer(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
+                PWord(PtrInt(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
               end;
             end;
             Inc(PsiLightW, 9);
@@ -808,9 +823,9 @@ begin
       while y <= ASCpar.aYend do
       begin
         pint^ := y;
-        PsiLightW := PWord(Integer(ASCpar.aPsiLight) + 6); //@RoughZposfine
+        PsiLightW := @ASCpar.aPsiLight.RoughZposFine;
         apos := (y - ASCpar.aYBlockStart) * MWidth;
-        Inc(PsiLightW, y * MWidth * 9);
+        Inc(PsiLightW, PtrInt(y) * MWidth * 9);
         x := 0;
         while x < MWidth do
         begin
@@ -920,7 +935,7 @@ begin
                   if psi2^ > -32768 then st := st + ArcTan(psi2^ * d00002441406);
                   Inc(psi2);
                 end;
-                PWord(Integer(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
+                PWord(PtrInt(PsiLightW) + 6)^ := Round(Min0MaxCS(st * sMul, 16383));
               end;
             end;
             Inc(PsiLightW, 9);

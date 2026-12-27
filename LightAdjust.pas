@@ -1,7 +1,10 @@
 unit LightAdjust;
 
 {$mode delphi}
-{$asmmode intel}
+{$if defined(CPUI386) or defined(CPU386)}
+  {$define MB3D_LIGHT_ASM}
+  {$asmmode intel}
+{$endif}
 
 interface
 
@@ -688,6 +691,7 @@ begin
     end;
 end;
 
+{$ifdef MB3D_LIGHT_ASM}
                                   //  ebp+8          eax
 procedure MakeCubicWeightsFromT(const t: Single; var sv: TSVec);  //all weights 6 times bigger!
 const s3: Single = 3;
@@ -730,6 +734,7 @@ asm
     faddp
     fstp dword [eax + 8]
 end;
+{$endif}
                         //0..16383
 function GetGaussFuncNavi(iL1, iL2: Integer): Single;
 var i1, i2: Integer;
@@ -804,6 +809,7 @@ begin //new function for tabs[0..(127)255]  (62)122 is midpoint=0 of DotP
     end
     else t := Frac(t);
     w := MakeSplineCoeff(t);     // MakeCubicWeightsFromT(t, w);
+    {$ifdef MB3D_LIGHT_ASM}
     if SupportSSE then
     asm
       mov edx, Tnr
@@ -829,6 +835,7 @@ begin //new function for tabs[0..(127)255]  (62)122 is midpoint=0 of DotP
       movss  Result, xmm2
     end
     else
+    {$endif}
     begin
       p1 := @DiffCosTabNsmall[Tnr][ip];
       Result := p1[0] * w[0] + p1[1] * w[1] + p1[2] * w[2] + p1[3] * w[3]; 
@@ -857,6 +864,7 @@ begin //new function for tabs[0..127]  62 is midpoint=0 of DotP
     end
     else t := Frac(t);
     w := MakeSplineCoeff(t);
+    {$ifdef MB3D_LIGHT_ASM}
     if SupportSSE then
     asm
       mov edx, Tnr
@@ -882,7 +890,8 @@ begin //new function for tabs[0..127]  62 is midpoint=0 of DotP
       addss  xmm2, xmm3
       movss  Result, xmm2
     end
-    else   
+    else
+    {$endif}
     begin
       p1 := @DiffCosTabNsmall[Tnr][ip];
       Result := Sqr(p1[0] * w[0] + p1[1] * w[1] + p1[2] * w[2] + p1[3] * w[3]);

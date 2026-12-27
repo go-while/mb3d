@@ -100,15 +100,15 @@ begin
       OldFormula.bCPmemReserved := False;
     bCPmemReserved := OldFormula.bCPmemReserved;
     SetLength(VarBuffer, 1024);
-    pConstPointer16 := Pointer((Integer(@VarBuffer[0]) + 271) and $FFFFFFF0);
+    pConstPointer16 := AlignPointer16(@VarBuffer[256]);
     if OldFormula.pConstPointer16 = nil then
       OldFormula.pConstPointer16 := PAligned16;
 
     if OldFormula.pConstPointer16 = PAligned16 then
       FastMove(PAligned16^, pConstPointer16^, 216)
     else
-      FastMove(Pointer(Integer(OldFormula.pConstPointer16) - 256)^,
-               Pointer(Integer(pConstPointer16) - 256)^, 1008);
+      FastMove((PByte(OldFormula.pConstPointer16) - 256)^,
+               (PByte(pConstPointer16) - 256)^, 1008);
     if not bCPmemReserved then
       pCodePointer := OldFormula.pCodePointer
     else

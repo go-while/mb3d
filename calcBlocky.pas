@@ -26,7 +26,7 @@ implementation
 uses Math, Mand, HeaderTrafos, LightAdjust, DivUtils, PaintThread, Calc;
 
 function CalcBlockyT(Header: TPMandHeader10; PLightVals: TPLightVals; PCTS: TPCalcThreadStats;
-                     PsiLight5: TPsiLight5; hSLoffset, FSIstart, FSIoffset: Integer; hRect: TRect): Boolean;
+                     PsiLight5: TPsiLight5; hSLoffset: Integer; FSIstart: PtrInt; FSIoffset: Integer; hRect: TRect): Boolean;
 var x, ThreadCount: Integer;
     MCTparas: TMCTparameter;
     BlockCalcThread: array of TBlockCalcThread;
@@ -125,7 +125,7 @@ begin
       y := CalcRect.Top + iThreadId * 8 - 5;
       while y <= CalcRect.Bottom do
       begin
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset + 3 * SizeOf(TsiLight5));
+        mPsiLight := TPsiLight5(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset + 3 * SizeOf(TsiLight5));
         CAFY := (y / iMandHeight - s05) * FOVy;
         x := 3 + CalcRect.Left;
         while x <= CalcRect.Right do     //xstart to xend
@@ -250,7 +250,7 @@ begin
           end;
           for y2 := -3 to Min(4, CalcRect.Bottom - y) do
           for x2 := -3 to Min(4, CalcRect.Right - x) do
-            FastMove(mPsiLight^, TPsiLight5(Integer(mPsiLight) + x2 * SizeOf(TsiLight5) + y2 * SLoffset)^, SizeOf(TsiLight5));
+            FastMove(mPsiLight^, TPsiLight5(PtrInt(mPsiLight) + x2 * SizeOf(TsiLight5) + PtrInt(y2) * SLoffset)^, SizeOf(TsiLight5));
           Inc(x, 8);
           Inc(mPsiLight, 8);
           if PCalcThreadStats.pLBcalcStop^ then Break;

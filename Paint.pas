@@ -1,7 +1,6 @@
 unit Paint;
 
 {$mode delphi}
-{$asmmode intel}
 //
 //  for painting the image out of the paras, only for animation previews, just mainthread
 //
@@ -9,13 +8,13 @@ interface
 
 uses Mand, TypeDefinitions;
 
-procedure PaintM(Header: TPMandHeader10; LightVals: TPLightVals; PsiLight: TPsiLight5; SLstart, SLoffset: Integer);
+procedure PaintM(Header: TPMandHeader10; LightVals: TPLightVals; PsiLight: TPsiLight5; SLstart: PtrInt; SLoffset: Integer);
 
 implementation
 
 uses PaintThread, LightAdjust, Math3D, DivUtils, Math, HeaderTrafos;
 
-procedure PaintM(Header: TPMandHeader10; LightVals: TPLightVals; PsiLight: TPsiLight5; SLstart, SLoffset: Integer);
+procedure PaintM(Header: TPMandHeader10; LightVals: TPLightVals; PsiLight: TPsiLight5; SLstart: PtrInt; SLoffset: Integer);
 var x, y, wid, Dfunc: Integer;
     PC: PCardinal;
     PSL: TPsiLight5;
@@ -38,7 +37,7 @@ begin
       PaintParameter.ppWidth  := Header.Width;
       PaintParameter.ppHeight := Header.Height;
       PaintParameter.ppYinc   := 1;
-      PaintParameter.PLVals   := @LightVals;
+      PaintParameter.PLVals   := LightVals;
       PaintParameter.pVgrads  := @PaintVGrads;
       PaintParameter.sFOVy    := sFOV;
       PaintParameter.ppXOff   := CalcXoff(Header);
@@ -57,7 +56,7 @@ begin
       begin
         SPosX    := SPosY;
         PLV.yPos := y / Header.Height;
-        PC       := PCardinal(SLstart + SLoffset * y);
+        PC       := PCardinal(SLstart + PtrInt(SLoffset) * y);
         PreCalcDepthCol(Dfunc, @PLV, LightVals.PLValigned);
         for x := 1 to wid do
         begin

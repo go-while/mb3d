@@ -150,6 +150,7 @@ type
     VsiLight: array of Cardinal;  //just 0..255 for color
     procedure PutOutputFolder2record;
     procedure GetOutputFolderFromrecord;
+    procedure AttachHeaderPointers;
     procedure MakeM3V;
     procedure SetFromM3V;
     procedure CalcImageSize;
@@ -170,6 +171,8 @@ type
     OutputFolder, VProjectName: String;
     FileNumber: Integer;
     HybridCustoms: array[0..5] of TCustomFormula;
+    procedure SaveM3V(const FileName: String);
+    procedure LoadM3V(const FileName: String);
   end;
 
 var
@@ -181,7 +184,7 @@ var
 implementation
 
 uses CalcVoxelSliceThread, FileHandling, Math, Math3D, Calc, DivUtils, Mand,
-  HeaderTrafos, CustomFormulas, ImageProcess, Types;
+  HeaderTrafos, CustomFormulas, ImageProcess, Types, MandHeaderIO, MandFileIO;
 
 {$R *.lfm}
   {    d := 2.1345 * 0.5 / VHeader.dZoom;
@@ -276,7 +279,7 @@ begin
       y := CalcRect.Top + iThreadId - 1;
       while y <= CalcRect.Bottom do
       begin
-        cPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        cPsiLight := TPsiLight5(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset);
         mCopyAddVecWeight(@CC, @Ystart, @Vgrads[1], y);
         for x := 0 to CalcRect.Right do
         begin
@@ -337,7 +340,7 @@ begin
       y := CalcRect.Top + iThreadId - 1;
       while y <= CalcRect.Bottom do
       begin
-        cLi := PCardinal(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        cLi := PCardinal(PtrInt(pSiLight) + PtrInt(y - CalcRect.Top) * SLoffset);
         mCopyAddVecWeight(@CC, @Ystart, @Vgrads[1], y);
         for x := 0 to CalcRect.Right do
         begin
@@ -383,7 +386,8 @@ procedure TFVoxelExport.PaintVoxRows(StartRow, EndRow: Integer);
 var x, y, wid: Integer;
     PC: PCardinal;
     PSL: TPsiLight5;
-    PSLstart, PLoffset: Integer;
+    PSLstart: PtrInt;
+    PLoffset: Integer;
     ColA: array[0..1] of Cardinal;
 begin
     if not Mand3DForm.SizeOK(False) then Exit;
@@ -400,12 +404,12 @@ begin
     EndRow := Min(EndRow, M3Vfile.VHeader.Height - 1);
     if (wid > 3) and (wid < 32767) then
     begin
-      PSLstart := Integer(@Mand3DForm.siLight5[0]);
+      PSLstart := PtrInt(@Mand3DForm.siLight5[0]);
       PLoffset := wid * SizeOf(TsiLight5);
       for y := StartRow to EndRow do
       begin
-        PSL := TPsiLight5(PSLstart + y * PLoffset);
-        PC := PCardinal(mFSIstart + mFSIoffset * y);
+        PSL := TPsiLight5(PSLstart + PtrInt(y) * PLoffset);
+        PC := PCardinal(mFSIstart + PtrInt(mFSIoffset) * y);
         for x := 1 to wid do
         begin
           PC^ := ColA[PSL.SIgradient and 1];
@@ -658,9 +662,18 @@ begin
     end;
 end;
 
+procedure TFVoxelExport.AttachHeaderPointers;
+var i: Integer;
+begin
+    with M3Vfile do
+    begin
+      VHeader.PCFAddon := @VHAddon;
+      for i := 0 to 5 do VHeader.PHCustomF[i] := @HybridCustoms[i];
+    end;
+end;
+
 procedure TFVoxelExport.SetFromM3V;
 var b: LongBool;
-    i: Integer;
 begin
     with M3Vfile do
     begin
@@ -687,8 +700,6 @@ begin
       CalcImageSize;
       Label12.Caption := IntToStr(VHeader.Width) + ' x ' + IntToStr(VHeader.Height);
       bUserChange := b;
-      VHeader.PCFAddon := @VHAddon;
-      for i := 0 to 5 do VHeader.PHCustomF[i] := @HybridCustoms[i];
     end;
 end;
 
@@ -698,35 +709,73 @@ begin
     Label7.Caption := 'Project: ' + VProjectName;
 end;
 
+const
+  M3VPrefixSize = SizeOf(TM3Vfile) - SizeOf(TMandHeader10) - SizeOf(THeaderCustomAddon);
+{$if M3VPrefixSize <> $4CC}
+  {$fatal Unexpected voxel project settings size}
+{$endif}
+
+procedure TFVoxelExport.SaveM3V(const FileName: String);
+var Stream: TFileStream;
+    Disk: TDiskMandHeader10;
+begin
+    // M3V has no authors. Older files stored seven Win32 pointers here.
+    if not TryEncodeMandHeader(M3Vfile.VHeader, Default(TMandAuthorBytes), Disk) then
+      raise EWriteError.Create('Unsupported voxel project header');
+    Stream := TFileStream.Create(FileName, fmCreate);
+    try
+      Stream.WriteBuffer(M3Vfile.Xoff, M3VPrefixSize);
+      WriteMandParams(Stream, Disk, M3Vfile.VHAddon);
+    finally
+      Stream.Free;
+    end;
+end;
+
+procedure TFVoxelExport.LoadM3V(const FileName: String);
+var Stream: TFileStream;
+    Data: TM3Vfile;
+    Disk: TDiskMandHeader10;
+    {$IFNDEF CPUI386}
+    Reason: String;
+    {$ENDIF}
+begin
+    Data := Default(TM3Vfile);
+    Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+    try
+      if Stream.Size <> M3VPrefixSize + MandParameterSize then
+        raise EReadError.Create('Incomplete or unsupported voxel project');
+      Stream.ReadBuffer(Data.Xoff, M3VPrefixSize);
+      Stream.ReadBuffer(Disk, SizeOf(Disk));
+      // Voxel projects always store the full add-on, even with bHCAversion = 1.
+      Stream.ReadBuffer(Data.VHAddon, SizeOf(Data.VHAddon));
+    finally
+      Stream.Free;
+    end;
+    if not TryDecodeMandHeader(Disk, Data.VHeader) then
+      raise EReadError.Create('Unsupported voxel project header');
+    {$IFNDEF CPUI386}
+    Reason := PortableFormulaError(Data.VHAddon, Disk.MandId < 42);
+    if Reason <> '' then raise EReadError.Create(Reason);
+    {$ENDIF}
+    M3Vfile := Data;
+    AttachHeaderPointers;
+end;
+
 procedure TFVoxelExport.SpeedButton9Click(Sender: TObject); //SaveM3V
-var f: file;
 begin
     MakeM3V;
     if SaveDialog1.Execute then
     begin
-      AssignFile(f, ChangeFileExtSave(SaveDialog1.FileName, '.m3v'));
-      try
-        Rewrite(f, 1);
-        BlockWrite(f, M3Vfile, SizeOf(M3Vfile));
-      finally
-        CloseFile(f);
-      end;
+      SaveM3V(ChangeFileExtSave(SaveDialog1.FileName, '.m3v'));
       SetProjectName(SaveDialog1.FileName);
     end;
 end;
 
 procedure TFVoxelExport.SpeedButton11Click(Sender: TObject); //OpenM3V
-var f: file;
 begin
     if OpenDialog4.Execute then
     begin
-      AssignFile(f, OpenDialog4.FileName);
-      try
-        Reset(f, 1);
-        BlockRead(f, M3Vfile, SizeOf(M3Vfile));
-      finally
-        CloseFile(f);
-      end;
+      LoadM3V(OpenDialog4.FileName);
       UpdateVersion;
       SetProjectName(OpenDialog4.FileName);
       SetFromM3V;
@@ -739,13 +788,11 @@ begin
 end;
 
 procedure TFVoxelExport.Button4Click(Sender: TObject);  //Import pars from main
-var i: Integer;
-    d: Double;
+var d: Double;
 begin
+    AttachHeaderPointers;
     with M3Vfile do       
     begin
-      VHeader.PCFAddon := @VHAddon;
-      for i := 0 to 5 do VHeader.PHCustomF[i] := @HybridCustoms[i];
       Mand3DForm.MakeHeader;
       AssignHeader(@VHeader, @Mand3DForm.MHeader);
       DisableTiling(@VHeader);
@@ -903,11 +950,8 @@ end;
 
 
 function Clamp255(i: Integer): Integer;
-asm
-    cmp eax, 255
-    jle @up
-    mov eax, 255
-@up:
+begin
+    if i > 255 then Result := 255 else Result := i;
 end;
 
 procedure Lighten(pc: PCardinal; b: Byte);
@@ -966,10 +1010,11 @@ end;
 
 procedure TFVoxelExport.PaintNextPreviewSlice(nr: Integer);
 var x, y, y2, i, i2, i3, i4, im, ik: Integer;
-    PSLstart, PLoffset, bmpSL, bmpOffset, bmpOffP: Integer;
+    PSLstart, bmpSL: PtrInt;
+    PLoffset, bmpOffset, bmpOffP: Integer;
     PC, PSL: PCardinal;
 begin
-    PSLstart := Integer(@VsiLight[0]);
+    PSLstart := PtrInt(@VsiLight[0]);
     PLoffset := PVwid * SizeOf(Cardinal);
     i := Round((165 - (nr / PVdep) * 128) * 1.5); 
     i2 := Round(165 - (nr / PVdep) * 128);
@@ -985,12 +1030,12 @@ begin
     if im = 3 then im := 2;   //4,2,1
     with Image1.Picture.Bitmap do
     begin
-      bmpSL := Integer(ScanLine[0]);
-      bmpOffset := Integer(ScanLine[1]) - bmpSL;
+      bmpSL := PtrInt(ScanLine[0]);
+      bmpOffset := PtrInt(ScanLine[1]) - bmpSL;
       bmpOffP := (((PreviewSize - PVhei) * im) shr 1) * bmpOffset + (((PreviewSize - PVwid) * im) shr 1) shl 2;
       for y := 0 to PVhei - 1 do
       begin
-        PSL := PCardinal(PSLstart + y * PLoffset);
+        PSL := PCardinal(PSLstart + PtrInt(y) * PLoffset);
         y2 := y * im + 65 - nr div ik;
         PC := PCardinal(bmpSL + bmpOffset * y2 + bmpOffP + ((nr * im) and $FFC));   //first is background
         if PreviewSize = 64 then
@@ -1003,9 +1048,9 @@ begin
              // else
               begin
                 Solid(PC, i, i4);
-                Solid(PCardinal(Integer(PC) + bmpOffset), i2, i3);
-                Solid(PCardinal(Integer(PC) + bmpOffset * 2), i2, i3);
-                Solid(PCardinal(Integer(PC) + bmpOffset * 3), i2, i3);
+                Solid(PCardinal(PtrInt(PC) + bmpOffset), i2, i3);
+                Solid(PCardinal(PtrInt(PC) + bmpOffset * 2), i2, i3);
+                Solid(PCardinal(PtrInt(PC) + bmpOffset * 3), i2, i3);
               end;
             end;
             Inc(PSL);
@@ -1019,10 +1064,10 @@ begin
             if PSL^ > 0 then
             begin
               PC^ := i;
-              PCardinal(Integer(PC) + bmpOffset)^ := i2;
+              PCardinal(PtrInt(PC) + bmpOffset)^ := i2;
               Inc(PC);
               PC^ := i;
-              PCardinal(Integer(PC) + bmpOffset)^ := i3;
+              PCardinal(PtrInt(PC) + bmpOffset)^ := i3;
               Inc(PC);
             end
             else Inc(PC, 2);
@@ -1211,9 +1256,9 @@ begin
     if RadioGroup3.ItemIndex = 0 then d := 1.1 else d := 1.01;
     if Button <> btNext then d := 1 / d;
     t := (Sender as TUpDown).Tag;
-    PDouble(Integer(@M3Vfile.Xscale) + t * 8)^ := PDouble(Integer(@M3Vfile.Xscale) + t * 8)^ * d;
+    PDouble(PtrInt(@M3Vfile.Xscale) + t * 8)^ := PDouble(PtrInt(@M3Vfile.Xscale) + t * 8)^ * d;
     (FindComponent('Edit'+IntToStr(5 + t)) as TEdit).Text :=
-      FloatToStrSingle(PDouble(Integer(@M3Vfile.Xscale) + t * 8)^);
+      FloatToStrSingle(PDouble(PtrInt(@M3Vfile.Xscale) + t * 8)^);
 end;
 
 procedure TFVoxelExport.Button6Click(Sender: TObject);

@@ -722,7 +722,7 @@ var x, w, h, zp, za: Integer;
 begin
     w := Header.Width;
     h := Header.Height;
-    PATL := PWord(Integer(PLight) + 8);
+    PATL := @PLight.Zpos;
     za := 32767;
     zp := 0;
     for x := 1 to w * h do

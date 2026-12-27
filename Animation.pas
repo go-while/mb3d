@@ -15,6 +15,7 @@ type
     HeaderParas: TMandHeader10;
     HAddOn: THeaderCustomAddon;
   end;
+  TKeyFrameArray = array of TKeyFrame;
   TAnimationForm = class(TForm)
     Panel2: TPanel;
     Panel3: TPanel;
@@ -154,12 +155,13 @@ type
     RenderStartTime, RenderTime: TDateTime;
     siLight5: array of TsiLight5;
     siLwid, siLhei: Integer;
-    aFSIstart: Integer;
+    aFSIstart: PtrInt;
     aFSIoffset: Integer;
     bUserChange: LongBool;
     bLoopAni: LongBool;
     iActiveThreads: Integer;
     AniOutFileName: String;
+    procedure ResizeKeyFrames(Count: Integer);
     procedure IncKFabove(nr: Integer);
     function LUTpos(nr: Integer): Integer;
     procedure calcTimeForPreviewRender;
@@ -173,7 +175,7 @@ type
   public
     { Public-Deklarationen }
     KFposLUT: array of Integer;
-    KeyFrames: array of TKeyFrame;
+    KeyFrames: TKeyFrameArray;
     isCalculating: LongBool;
     AniWidth: Integer;
     AniHeight: Integer;
@@ -200,6 +202,7 @@ type
     procedure EnableButtons;
     procedure NextSubFrame;
     function LoadAni(FileName: String): Boolean;
+    procedure SaveAni(const FileName: String);
     procedure WndProc(var Message: TMessage); override;
     function TotalBMPsToRender(StartKF, stopKF, Step: Integer): Integer;
     procedure InsertFromHeader(Header: TPMandHeader10);
@@ -218,7 +221,7 @@ implementation
 
 uses Math, DivUtils, AniPreviewWindow, Calc, ImageProcess, AniProcess, CalcSR,
      CustomFormulas, DOF, Paint, CalcHardShadow, Interpolation, PaintThread,
-     Navigator, MB3DMaps, MapSequences, Types;
+     Navigator, MB3DMaps, MapSequences, Types, MandHeaderIO, MandFileIO;
 
 {$R *.lfm}
 
@@ -462,6 +465,16 @@ begin
     end;
 end;
 
+procedure TAnimationForm.ResizeKeyFrames(Count: Integer);
+var i: Integer;
+begin
+    SetLength(KeyFrames, Count);
+    SetLength(KFposLUT, Count);
+    // Resizing can move every embedded add-on, including loaded keyframes.
+    for i := 0 to Count - 1 do
+      KeyFrames[i].HeaderParas.PCFAddon := @KeyFrames[i].HAddOn;
+end;
+
 procedure TAnimationForm.IniKFHeader(nr: Integer);
 var i: Integer;
 begin
@@ -479,8 +492,7 @@ procedure TAnimationForm.InsertFromHeader(Header: TPMandHeader10);
 begin
     if CurrentNr = HeaderCount + 1 then
     begin
-      Setlength(KeyFrames, CurrentNr);
-      Setlength(KFposLUT, CurrentNr);
+      ResizeKeyFrames(CurrentNr);
       KeyFrames[HeaderCount].PrevBMP := TBitmap.Create;
       KeyFrames[HeaderCount].KFcount := StrToIntTrim(Edit5.Text);
     //  KeyFrames[HeaderCount].KFsmooth := SpinEdit3.Value;
@@ -513,8 +525,7 @@ end;
 procedure TAnimationForm.SpeedButton4Click(Sender: TObject);  //insert KF in between
 begin
     Inc(HeaderCount);
-    Setlength(KeyFrames, HeaderCount);
-    Setlength(KFposLUT, HeaderCount);
+    ResizeKeyFrames(HeaderCount);
     IncKFabove(CurrentNr + 1);
     KeyFrames[HeaderCount - 1].PrevBMP  := TBitmap.Create;
     KeyFrames[HeaderCount - 1].KFcount  := StrToIntTry(Edit5.Text, 50);
@@ -597,35 +608,112 @@ begin
     Edit2.Text := AniOutputFolder;
 end;
 
+type
+  TAniDiskHeader = packed record
+    Version, Width, Height, Scale: Integer;
+    Calc3D: LongBool;
+    Folder: ShortString;
+  end;
+
 function TAnimationForm.LoadAni(FileName: String): Boolean;          //Load Ani file
-var i, n, y, x, HC, v: Integer;
-    f: file;
-    buf: array of Cardinal;
-    pc: PCardinal;
-    s: ShortString;
-    tHeader: TMandHeader9;
+const MinVersion = {$IFDEF CPUI386}0{$ELSE}5{$ENDIF};
+var i, n, y, HC, v, Options: Integer;
+    f: TFileStream;
+    Info: TAniDiskHeader;
+    Frames: TKeyFrameArray;
+    Disk: TDiskMandHeader10;
+    {$IFDEF CPUI386}
+    Legacy: TDiskMandHeader9;
+    Old: TMandHeader8;
+    {$ELSE}
+    Reason: String;
+    {$ENDIF}
 begin
     Result := False;
     if FileExists(FileName) and not isCalculating then
     begin
-      AssignFile(f, FileName);
       try
-        Reset(f, 1);
-        for i := 0 to HeaderCount - 1 do FreeAndNil(KeyFrames[i].PrevBMP);
-        HeaderCount := 0;
-        CurrentNr   := 1;
-        BlockRead(f, v, 4);    //version
-        if v > 5 then
+        f := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+      except
+        on EFOpenError do Exit;
+      end;
+      try
+        if f.Read(Info, SizeOf(Info)) <> SizeOf(Info) then Exit;
+        v := Info.Version;
+        if (v < MinVersion) or (v > 5) then
         begin
-          ShowMessage('The file version is to high, use a more actual program version');
+          Mand3DForm.OutMessage('Unsupported animation version ' + IntToStr(v) +
+            '. For older files, resave as version 5 in Win32.');
           Exit;
         end;
-        BlockRead(f, AniWidth, 4);
-        BlockRead(f, AniHeight, 4);
-        BlockRead(f, AniScale, 4);
-        BlockRead(f, AniCalc3D, 4); //obs?
-        BlockRead(f, s[0], 256);
-        AniOutputFolder := s;
+        if (Info.Width < 1) or (Info.Height < 1) or (Info.Scale < 1) or
+           (Info.Scale > 3) or (Int64(Info.Width) * Info.Scale > 30000) or
+           (Int64(Info.Height) * Info.Scale > 30000) then Exit;
+        if (v > 1) and (f.Read(Options, 4) <> 4) then Exit;
+        if (f.Read(HC, 4) <> 4) or (HC < 1) or (HC > 4095) then Exit;
+
+        // Validate every slot before changing the current animation or loading maps.
+        SetLength(Frames, HC);
+        for i := 0 to HC - 1 do with Frames[i] do
+        begin
+          if (f.Read(KFcount, 4) <> 4) or (f.Read(KFtime, 4) <> 4) or
+             (f.Read(KFsmooth, 4) <> 4) then Exit;
+          {$IFDEF CPUI386}
+          if v < 5 then
+          begin
+            if f.Read(Legacy, SizeOf(Legacy)) <> SizeOf(Legacy) then Exit;
+            DecodeLegacyHeader(Legacy, Old);
+            Old.PCFAddon := @HAddOn;
+            for y := 0 to 5 do Old.PHCustomF[y] := @HybridCustoms[y];
+            if not ConvertHeaderFromOldParas(Old, True) then Exit;
+            CopyLegacyParams(Old, HeaderParas);
+            ConvertLight8to9(Old.Light, HeaderParas.Light);
+          end
+          else
+          {$ENDIF}
+          if (f.Read(Disk, SizeOf(Disk)) <> SizeOf(Disk)) or
+             not TryDecodeMandHeader(Disk, HeaderParas) then Exit;
+          if (v > 3) and not ReadMandAddon(f, HAddOn, True) then Exit;
+          {$IFNDEF CPUI386}
+          Reason := PortableFormulaError(HAddOn, HeaderParas.MandId < 42);
+          if Reason <> '' then
+          begin
+            Mand3DForm.OutMessage('Keyframe ' + IntToStr(i + 1) + ': ' + Reason);
+            Exit;
+          end;
+          {$ENDIF}
+        end;
+        for i := 0 to HC - 1 do with Frames[i] do
+        begin
+          // RenderPrevBMP fits each preview into 100 by 80 pixels.
+          if (f.Read(n, 4) <> 4) or (f.Read(y, 4) <> 4) or
+             (n < 1) or (n > 100) or (y < 1) or (y > 80) then Exit;
+          PrevBMP := TBitmap.Create;
+          PrevBMP.PixelFormat := pf32bit;
+          PrevBMP.SetSize(n, y);
+          while y > 0 do
+          begin
+            Dec(y);
+            if f.Read(PrevBMP.ScanLine[y]^, 4 * n) <> 4 * n then Exit;
+          end;
+        end;
+        if f.Position <> f.Size then Exit;
+        SetLength(KFposLUT, HC);
+        for i := 0 to HeaderCount - 1 do KeyFrames[i].PrevBMP.Free;
+        KeyFrames := Frames;
+        Frames := nil;
+        HeaderCount := HC;
+        CurrentNr := 1;
+        AniWidth := Info.Width;
+        AniHeight := Info.Height;
+        AniScale := Info.Scale;
+        AniCalc3D := Info.Calc3D;
+        AniOutputFolder := Info.Folder;
+        for i := 0 to HC - 1 do
+        begin
+          KFposLUT[i] := i;
+          IniKFHeader(i);
+        end;
         CheckBox2.Checked := False;
         CheckBox4.Checked := False;  //Stereo
         CheckBox5.Checked := False;  //only left-eye
@@ -634,7 +722,7 @@ begin
         RadioGroup3.ItemIndex := 0;
         if v > 1 then
         begin
-          BlockRead(f, i, 4);
+          i := Options;
           if v = 5 then
           begin
             RadioGroup2.ItemIndex := (i and 3);
@@ -651,29 +739,9 @@ begin
                      else RadioGroup2.ItemIndex := Min(1, (i and 3) div 2);
           end;
         end;
-        BlockRead(f, HC, 4);                //HeaderCount
-        if (HC < 1) or (HC > 4095) then Exit;
-        SetLength(KeyFrames, HC);
-        Setlength(KFposLUT, HC);
         for i := 0 to HC - 1 do
         begin
-          KFposLUT[i] := i;
-          BlockRead(f, KeyFrames[i].KFcount, 4);
-          BlockRead(f, KeyFrames[i].KFtime, 4);
-          BlockRead(f, KeyFrames[i].KFsmooth, 4);
           if v < 3 then KeyFrames[i].KFsmooth := RadioGroup2.ItemIndex;
-          if v < 5 then BlockRead(f, tHeader, SizeOf(TMandHeader9))
-                   else BlockRead(f, KeyFrames[i].HeaderParas, SizeOf(TMandHeader10));
-          if v < 5 then
-          begin
-            tHeader.PCFAddon := @KeyFrames[i].HAddOn;
-            for y := 0 to 5 do tHeader.PHCustomF[y] := @HybridCustoms[y];
-            if not ConvertHeaderFromOldParas(TMandHeader8(tHeader), True) then Exit;
-            FastMove(tHeader, KeyFrames[i].HeaderParas, SizeOf(TMandHeader9) - SizeOf(TLightingParas8));
-            ConvertLight8to9(tHeader.Light, KeyFrames[i].HeaderParas.Light);
-          end;
-          IniKFHeader(i);
-          if v > 3 then LoadHAddon(f, @KeyFrames[i].HAddon);
           if KeyFrames[i].HeaderParas.MandId < 20 then
           begin
             UpdateFormulaOptionTo20(PTHeaderCustomAddon(KeyFrames[i].HeaderParas.PCFAddon));
@@ -682,37 +750,11 @@ begin
           UpdateFormulaOptionAbove20(KeyFrames[i].HeaderParas);
           UpdateLightParasAbove3(KeyFrames[i].HeaderParas.Light);
 
-        //  IniKFHeader(i);
           IniCFsFromHAddon(@KeyFrames[i].HAddon, KeyFrames[i].HeaderParas.PHCustomF);
-          //  do it just before interpolating,or in interpolatefunc, no customF's here!
-        end;
-        for i := 0 to HC - 1 do
-        begin
-          KeyFrames[i].PrevBMP := TBitmap.Create;
-          HeaderCount := i + 1;
-          KeyFrames[i].PrevBMP.PixelFormat := pf32bit;
-          BlockRead(f, n, 4);
-        //  KeyFrames[i].PrevBMP.Width := n;
-          SetLength(buf, n);
-          BlockRead(f, y, 4);
-          KeyFrames[i].PrevBMP.SetSize(n, y);
-          while y > 0 do
-          begin
-            Dec(y);
-            pc := KeyFrames[KFposLUT[i]].PrevBMP.ScanLine[y];
-            BlockRead(f, buf[0], 4 * n);
-            for x := 0 to n - 1 do
-            begin
-              pc^ := buf[x];
-              Inc(pc);
-            end;
-          end;
         end;
         Result := True;
         AniProjectName := ChangeFileExtSave(ExtractFileName(FileName), '');
         ShowProjectName;
-      finally
-        CloseFile(f);
         Edit6.Text := IntToStr(AniWidth);
         Edit7.Text := IntToStr(AniHeight);
         Edit2.Text := AniOutputFolder;
@@ -720,6 +762,9 @@ begin
         PaintBox1.Invalidate;
         Mand3DForm.EnableButtons;
         calcTimeForPreviewRender;
+      finally
+        f.Free;
+        for i := 0 to High(Frames) do Frames[i].PrevBMP.Free;
       end;
       SetDialogName(SaveDialog1, OpenDialog4.FileName);
     end;
@@ -744,8 +789,8 @@ begin
     KeyFrames[nr].PrevBMP.Width  := w;
     KeyFrames[nr].PrevBMP.Height := h;
     KeyFrames[nr].HeaderParas.bCalc3D := Byte(RadioGroup1.ItemIndex = 0);
-    aFSIstart  := Integer(KeyFrames[nr].PrevBMP.Scanline[0]);
-    aFSIoffset := Integer(KeyFrames[nr].PrevBMP.Scanline[1]) - aFSIstart;
+    aFSIstart  := PtrInt(KeyFrames[nr].PrevBMP.Scanline[0]);
+    aFSIoffset := PtrInt(KeyFrames[nr].PrevBMP.Scanline[1]) - aFSIstart;
     PrevRenderNr := nr;
     IniInterpolHeader;
     AssignHeader(@InterpolHeader, @KeyFrames[nr].HeaderParas);
@@ -1216,69 +1261,66 @@ begin
 end;
 
 procedure TAnimationForm.SpeedButton9Click(Sender: TObject);       //Save Ani pars
-var i, n, y, x: Integer;
-    f: file;
-    buf: array of Cardinal;
-    pc: PCardinal;
-    s: ShortString;
 begin
     AniScale := UpDown3.Position;
     if SaveDialog1.Execute then
     begin
-      AssignFile(f, ChangeFileExtSave(SaveDialog1.FileName, '.m3a'));
-      try
-        Rewrite(f, 1);
-        i := 5;                    //version  5 -> mandheader10    todo: make AniHeader record
-        BlockWrite(f, i, 4);
-        BlockWrite(f, AniWidth, 4);
-        BlockWrite(f, AniHeight, 4);
-        BlockWrite(f, AniScale, 4);
-        BlockWrite(f, AniCalc3D, 4);
-        s := Copy(AniOutputFolder, 1, 255);
-        BlockWrite(f, s[0], 256);
+      SaveAni(ChangeFileExtSave(SaveDialog1.FileName, '.m3a'));
+      SetDialogName(OpenDialog4, SaveDialog1.FileName);
+      AniProjectName := ChangeFileExtSave(ExtractFileName(OpenDialog4.FileName), '');
+      ShowProjectName;
+    end;
+end;
+
+procedure TAnimationForm.SaveAni(const FileName: String);
+var i, n, y: Integer;
+    f: TFileStream;
+    Info: TAniDiskHeader;
+    Disk: TDiskMandHeader10;
+    Addon: THeaderCustomAddon;
+begin
+    f := TFileStream.Create(FileName, fmCreate);
+    try
+        Info := Default(TAniDiskHeader);
+        Info.Version := 5;
+        Info.Width := AniWidth;
+        Info.Height := AniHeight;
+        Info.Scale := AniScale;
+        Info.Calc3D := AniCalc3D;
+        Info.Folder := Copy(AniOutputFolder, 1, 255);
+        f.WriteBuffer(Info, SizeOf(Info));
         i := RadioGroup2.ItemIndex or ((Ord(CheckBox2.Checked) and 1) shl 2) or
          ((Ord(CheckBox4.Checked) and 1) shl 6) or (RadioGroup3.ItemIndex shl 3) or //ipol function: (0-linear, 1-bezier, 2-cubic)   ,was bezier smooth
          ((Ord(CheckBox5.Checked) and 1) shl 7) or (((Ord(CheckBox6.Checked) and 1) xor 1) shl 8) or
          ((Ord(CheckBox7.Checked) and 1) shl 9);
 
-        BlockWrite(f, i, 4);                                          //bit1+2:ipolfunction, bit3: loopAni, bit4-6: output filetype
-        BlockWrite(f, HeaderCount, 4);                                //bit7:stereo animation, bit8:only lefteye, bit9: overwrite existing images
-        for i := 0 to HeaderCount - 1 do                              //bit10: save zbuffer
+        f.WriteBuffer(i, 4);
+        f.WriteBuffer(HeaderCount, 4);
+        for i := 0 to HeaderCount - 1 do with KeyFrames[KFposLUT[i]] do
         begin
-          BlockWrite(f, KeyFrames[KFposLUT[i]].KFcount, 4);
-          BlockWrite(f, KeyFrames[KFposLUT[i]].KFtime, 4);
-          BlockWrite(f, KeyFrames[KFposLUT[i]].KFsmooth, 4);
-          KeyFrames[KFposLUT[i]].HeaderParas.MandId := actMandId;
-          BlockWrite(f, KeyFrames[KFposLUT[i]].HeaderParas, SizeOf(TMandHeader10));
-          KeyFrames[KFposLUT[i]].HAddOn.bHCAversion := 16;
-          BlockWrite(f, KeyFrames[KFposLUT[i]].HAddOn, SizeOf(THeaderCustomAddon));
+          f.WriteBuffer(KFcount, 4);
+          f.WriteBuffer(KFtime, 4);
+          f.WriteBuffer(KFsmooth, 4);
+          // Animation frames have no author fields of their own.
+          Disk := CurrentDiskHeader(HeaderParas, Default(AuthorStrings));
+          Addon := HAddOn;
+          Addon.bHCAversion := MandAddonVersion;
+          WriteMandParams(f, Disk, Addon);
         end;
-        for i := 0 to HeaderCount - 1 do
+        for i := 0 to HeaderCount - 1 do with KeyFrames[KFposLUT[i]] do
         begin
-          n := KeyFrames[KFposLUT[i]].PrevBMP.Width;
-          BlockWrite(f, n, 4);
-          SetLength(buf, n);
-          y := KeyFrames[KFposLUT[i]].PrevBMP.Height;
-          BlockWrite(f, y, 4);
+          n := PrevBMP.Width;
+          y := PrevBMP.Height;
+          f.WriteBuffer(n, 4);
+          f.WriteBuffer(y, 4);
           while y > 0 do
           begin
             Dec(y);
-            pc := KeyFrames[KFposLUT[i]].PrevBMP.ScanLine[y];
-            for x := 0 to n - 1 do
-            begin
-              buf[x] := pc^;
-              Inc(pc);
-            end;
-            BlockWrite(f, buf[0], 4 * n);
+            f.WriteBuffer(PrevBMP.ScanLine[y]^, 4 * n);
           end;
         end;
-      finally
-        CloseFile(f);
-      end;
-      SetDialogName(OpenDialog4, SaveDialog1.FileName);
-    //  AniProjectName := ExtractFileName(OpenDialog4.FileName);
-      AniProjectName := ChangeFileExtSave(ExtractFileName(OpenDialog4.FileName), '');
-      ShowProjectName;
+    finally
+      f.Free;
     end;
 end;
 
@@ -1455,7 +1497,8 @@ begin
 end;
 
 procedure TAnimationForm.SpeedButton12Click(Sender: TObject);
-var sf, i, j, IHS, HS1, HS2: Integer;
+var sf, i, j: Integer;
+    IHS, HS1, HS2: PtrInt;
     D1, D2, w1, w2: Double;
     Q1, Q2: TQuaternion;
     IH, H1, H2: TPMandHeader10;
@@ -1473,8 +1516,7 @@ begin   //Interpolate keyframe inbetween
       Exit;
     end;
     Inc(HeaderCount);
-    Setlength(KeyFrames, HeaderCount);
-    Setlength(KFposLUT, HeaderCount);
+    ResizeKeyFrames(HeaderCount);
     IncKFabove(CurrentNr + 1);
     KeyFrames[HeaderCount - 1].PrevBMP  := TBitmap.Create;
     KeyFrames[j].KFcount := sf;
@@ -1491,9 +1533,9 @@ begin   //Interpolate keyframe inbetween
     if (H1.bCalcDOFtype and 1) = 0 then H1.sDOFaperture := 0;
     if (H2.bCalcDOFtype and 1) = 0 then H2.sDOFaperture := 0;
     IH.bDFogIt := Round(H1.bDFogIt * W1 + H2.bDFogIt * W2);
-    IHS := Integer(IH);
-    HS1 := Integer(H1);
-    HS2 := Integer(H2);
+    IHS := PtrInt(IH);
+    HS1 := PtrInt(H1);
+    HS2 := PtrInt(H2);
     for i := 0 to High(IntParsToInterpolate) do
       PInteger(IHS + IntParsToInterpolate[i])^ :=
         Round(PInteger(HS1 + IntParsToInterpolate[i])^ * W1 +

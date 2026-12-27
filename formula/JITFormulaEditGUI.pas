@@ -518,6 +518,12 @@ begin
 end;
 
 function TJITFormulaEditorForm.Compile: Boolean;
+{$IFNDEF CPUI386}
+begin
+  ShowError('JIT formulas require Win32.');
+  Result := False;
+end;
+{$ELSE}
 const
   MaxVars = 32;
   MaxConsts = 32;
@@ -655,6 +661,7 @@ begin
       ShowError(E.Message);
   end;
 end;
+{$ENDIF}
 
 procedure TJITFormulaEditorForm.CompileBtnClick(Sender: TObject);
 begin

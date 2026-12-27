@@ -28,7 +28,7 @@ function CalcPartT(CalcR: TRect; CalcHS, CalcOnlyNearer, CalcDEAO, DontTouchAS: 
 implementation
 
 uses Mand, Math, DivUtils, formulas, CustomFormulas, HeaderTrafos, LightAdjust,
-     Forms, PaintThread, CalcAmbShadowDE, Calc, PostProcessForm;
+     Forms, PaintThread, CalcAmbShadowDE, Calc, PostProcessForm, IterationState;
 
 function CalcPartT(CalcR: TRect; CalcHS, CalcOnlyNearer, CalcDEAO, DontTouchAS: LongBool; RSdiv: Integer): Boolean;
 var x, y, ThreadCount, ymin: Integer;
@@ -149,7 +149,7 @@ begin
       while y <= CalcRect.Bottom do
       begin
         x := CalcRect.Left;
-        mPsiLight := TPsiLight5(Integer(pSiLight) + (y - CalcRect.Top) * SLoffset);
+        mPsiLight := LightRow(pSiLight, y - CalcRect.Top, SLoffset);
         CAFY := (y / iMandHeight - 0.5) * FOVy;
         while x <= CalcRect.Right do
         begin
