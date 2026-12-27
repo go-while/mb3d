@@ -22,33 +22,59 @@ begin
   end;
 end;
 
-function PolygonCosine(Angle: Extended; K: PDouble; Sides: Double): Extended;
+{$push}
+{$asmmode intel}
+// FPATAN keeps more than 53 bits even at the worker's arithmetic
+// precision. Rounding its angle before FCOS can reverse the sign at
+// a pole. The first subtraction, if needed, rounds in the stock order.
+function PolygonCosine(A, B: Double; K: PDouble; Sides: Double): Double;
 var
-  HalfSector, Step: Double;
+  HalfSector, Step, Limit, Value: Double;
+  SavedCW, TargetCW: Word;
 begin
-  HalfSector := Extended(K^) / Sides;
+  HalfSector := K^ / Sides;
   Step := HalfSector + HalfSector;
-  Angle := Abs(Angle);
-  if Angle > HalfSector then
-  begin
-    // Keep the original subtractions for ordinary side counts. A zero or
-    // negative step cannot reduce the angle, and tiny steps can stall.
-    if Step <= 0 then Exit(NaN);
-    if Angle > 64 * Step then
-      Angle := Angle - BranchNearest(Angle / Step) * Step
-    else
-      repeat
-        Angle := Angle - Step;
-      until Angle <= HalfSector;
-  end;
-  Result := Cos(Angle);
+  if Step <= 0 then Exit(NaN);
+  Limit := 64 * Step;
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    fld A; fld B; fpatan; fabs
+    fcom Limit; fnstsw ax; test ah,$41; jnz @Reduce
+    // Avoid unbounded subtraction when the sector is very small.
+    fld st(0); fdiv Step; frndint; fmul Step; fsubp
+    jmp @Cosine
+  @Reduce:
+    fcom HalfSector; fnstsw ax; test ah,$41; jnz @Cosine
+    fsub Step; jmp @Reduce
+  @Cosine:
+    fcos; fstp Value
+    fnclex; fldcw SavedCW
+  end ['rax'];
+  Result := Value;
 end;
+
+// Subtract from the stored constant before rounding the angle to Double.
+// The sign of this small difference selects the next iteration's quadrant.
+function BisphericalAngle(Denom, Delta, OriginAngle: Double): Double;
+var
+  Value: Double;
+  SavedCW, TargetCW: Word;
+begin
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    fld Denom; fmul st(0),st(0); fld Delta; fmul st(0),st(0)
+    fsubp; fsqrt; fld Delta; fpatan; fsubr OriginAngle; fstp Value
+    fnclex; fldcw SavedCW
+  end;
+  Result := Value;
+end;
+{$pop}
 
 procedure NativeBPolygonFromCircle(var x, y, z, w: Double; It: TPIteration3D);
 var
   Scale: Extended;
 begin
-  Scale := PolygonCosine(StockAngle(z, y), It^.PVar, OptionD(It^.PVar, 16));
+  Scale := PolygonCosine(z, y, It^.PVar, OptionD(It^.PVar, 16));
   y := y * Scale;
   z := z * Scale;
 end;
@@ -57,7 +83,7 @@ procedure NativeBPolygonToCircle(var x, y, z, w: Double; It: TPIteration3D);
 var
   Scale: Extended;
 begin
-  Scale := 1 / PolygonCosine(StockAngle(z, y), It^.PVar, OptionD(It^.PVar, 16));
+  Scale := 1 / PolygonCosine(z, y, It^.PVar, OptionD(It^.PVar, 16));
   y := y * Scale;
   z := z * Scale;
 end;
@@ -69,14 +95,14 @@ var
   Scale, U, V, Radius: Extended;
 begin
   P := It^.PVar;
-  Scale := PolygonCosine(StockAngle(z, y), P, OptionD(P, 16));
+  Scale := PolygonCosine(z, y, P, OptionD(P, 16));
   SavedScale := Scale;
   U := Scale * y;
   V := Extended(SavedScale) * z;
   SavedY := U;
   SavedZ := V;
   Radius := Sqrt(Sqr(U) + Sqr(V));
-  Scale := PolygonCosine(StockAngle(Radius, x), P, OptionD(P, 24));
+  Scale := PolygonCosine(Radius, x, P, OptionD(P, 24));
   y := Scale * SavedY;
   z := Scale * SavedZ;
   x := Scale * x;
@@ -89,7 +115,7 @@ var
 begin
   P := It^.PVar;
   Radius := Sqrt(Sqr(Extended(z)) + Sqr(Extended(y)));
-  Scale := 1 / PolygonCosine(StockAngle(Radius, x), P, OptionD(P, 24));
+  Scale := 1 / PolygonCosine(Radius, x, P, OptionD(P, 24));
   x := Scale * x;
   y := Scale * y;
   z := Scale * z;
@@ -381,8 +407,7 @@ begin
   Delta := SavedR2 - Sqr(Scale);
   SavedZ := TwiceZ;
   z := StockAngle(y, x);
-  x := PDouble(It^.PVar)^ - StockAngle(
-    Sqrt(Sqr(Extended(Denom)) - Sqr(Extended(Delta))), Delta);
+  x := BisphericalAngle(Denom, Delta, PDouble(It^.PVar)^);
   Ratio := Extended(SavedZ) / Denom;
   // The stock multiplier for FYL2X is log2(e).
   y := Log2E * Math.Log2(Ratio + Sqrt(Sqr(Ratio) + 1));

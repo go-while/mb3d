@@ -85,6 +85,8 @@ var
       PutStringInCustomF(Tag, Name);
       Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
       if Name = '_sqr_3D' then Values[0] := Scale;
+      if Name = '_BPolygonToCircle' then Values[0] := 2;
+      if Name = '_BPolyhedronToSphere' then Values[1] := 2;
       if Name = '_NeoSqrY' then Values[1] := -1;
       if (Name = '_SinhX') or (Name = '_HopSqrtX') then Values[2] := 0.125;
       FillCustomVBufWithVars(@CF, Values);
@@ -123,6 +125,19 @@ begin
   Run('_HopSqrtX', 1);
   // 2^-538 is normal. Comparing the exact bits also rejects zero.
   FiniteRoot := PQWord(@It.x)^ = (QWord(1023 - 538) shl 52);
+  // Keep the side of the pole and the quadrant of the next iterate.
+  It := Default(TIteration3Dext);
+  It.x := 1;
+  Run('_invbisp', 2);
+  Check(Abs(It.z - Pi) < 1e-14, '_invbisp second quadrant');
+  It := Default(TIteration3Dext);
+  It.z := 8.6736173798840355e-19; // 2^-60
+  Run('_BPolygonToCircle', 1);
+  Check(It.z < -1, '_BPolygonToCircle two sides');
+  It := Default(TIteration3Dext);
+  It.z := 8.6736173798840355e-19;
+  Run('_BPolyhedronToSphere', 1);
+  Check(It.z < -1, '_BPolyhedronToSphere two sides');
   Check(SignedResult, '_NeoSqrY then _reciprocalY2');
   Check(FiniteLog, '_SinhX logarithm after repeated squaring');
   Check(FiniteRoot, '_HopSqrtX root after repeated squaring');
