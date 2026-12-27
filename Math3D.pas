@@ -1,7 +1,13 @@
 unit Math3D;
 
 {$mode delphi}
+// The assembler uses the i386 register ABI. Win32 can opt into Pascal for comparison.
+{$if not defined(CPUI386) and not defined(CPU386)}
+  {$define MB3D_PORTABLE_MATH}
+{$endif}
+{$ifndef MB3D_PORTABLE_MATH}
 {$asmmode intel}
+{$endif}
 
 interface
 
@@ -256,7 +262,11 @@ var
 
 implementation
 
+{$ifdef MB3D_PORTABLE_MATH}
+  {$i Math3DPortable.inc}
+{$else}
 uses DivUtils, TypeDefinitions;
+{$endif}
 
 {$CODEALIGN PROC=16}
 
@@ -267,6 +277,7 @@ begin
     Result[2] := d3;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 function NotZeroSVec(sv: TPSVec): LongBool;  //eax  0, $FFFFFFFF
 //begin               //eax
   //  Result := (sv[0] <> 0) or (sv[1] <> 0) or (sv[2] <> 0);
@@ -280,6 +291,7 @@ asm
     mov eax, $FFFFFFFF
 @@1:
 end;
+{$endif}
 
 function SignedSqr(d: Double): Double;
 begin
@@ -311,6 +323,7 @@ begin
     if sv1[2] < 0 then sv1[2] := 0;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure Clamp0SvecSSE(sv1: TPSVec);
 asm
     movups  xmm0, [eax]
@@ -318,6 +331,7 @@ asm
     maxps   xmm0, xmm1
     movups  [eax], xmm0
 end;
+{$endif}
 
 {procedure Clamp08SvecPas(sv1: TPSVec);
 begin
@@ -373,6 +387,7 @@ end;
 
 procedure MakeOrthoVecs(Vin: TPVec3D; Vortho: TPSVec);
 var NVec: TVec3D;
+    VY: TPSVec;
     d: Double;
 begin
     NVec := NormaliseVector(Vin);
@@ -388,11 +403,11 @@ begin
       Vortho[1] := -NVec[2] * d;
       Vortho[2] := NVec[1] * d;
     end;
-//    NormaliseSVectorVar(Vortho^);
-    TPLightSD(Vortho)^[1][0] := Vortho[1] * NVec[2] - Vortho[2] * NVec[1];
-    TPLightSD(Vortho)^[1][1] := Vortho[2] * NVec[0] - Vortho[0] * NVec[2];
-    TPLightSD(Vortho)^[1][2] := Vortho[0] * NVec[1] - Vortho[1] * NVec[0];
-  //  TPLightSD(Vortho)^[1] := SVectorCross(Vortho^, NVec);
+    VY := Vortho;
+    Inc(VY);  // second TSVec of the caller's TLightSD
+    VY[0] := Vortho[1] * NVec[2] - Vortho[2] * NVec[1];
+    VY[1] := Vortho[2] * NVec[0] - Vortho[0] * NVec[2];
+    VY[2] := Vortho[0] * NVec[1] - Vortho[1] * NVec[0];
 end;
 
 procedure MakeOrthoVecsD(Vin, Vx, Vy: TPVec3D);
@@ -413,6 +428,7 @@ begin
     Vy^ := VectorCross(Vx^, NVec);
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure FlipVecs(V1, V2: TPVec3D);
 asm
     fld  qword [eax]
@@ -428,6 +444,7 @@ asm
     fstp qword [edx + 8]
     fstp qword [edx]
 end;
+{$endif}
 
 function SVecPow(const sv: TSVec; const sExp: Single): TSVec;
 begin
@@ -437,6 +454,7 @@ begin
     Result[3] := 0;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 function YofSVec(sv: TPSVec): Single;
 asm   //  Result := sv[0] * s03 + sv[1] * s059 + sv[2] * s011;
     fld  dword [eax]
@@ -491,6 +509,7 @@ asm
     fld  dword [edx + 8]
 @@up2:
 end;
+{$endif}
 
 procedure AbsSVecVar(var sv: TSVec);
 begin
@@ -506,6 +525,7 @@ begin
     Result[2] := Abs(sv[2]);
     Result[3] := 0;
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                // eax, edx
 function D7Bequal(d1, d2: Double7B): LongBool;
 {begin
@@ -680,6 +700,7 @@ asm
     fld1
 @@end:
 end;
+{$endif}
 
 procedure Clamp01Svar(var sv: Single);
 begin
@@ -699,6 +720,7 @@ begin
     Result := SqrLengthOfSVec(MinDistSV(sv1, SubtractSVectors(@sv1, sv2)));
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
                               //ebp+8        eax
 function MakeSplineCoeff(const xs: Double): TSVec;
 {begin
@@ -858,6 +880,7 @@ asm
     fstp dword [ecx]
     mov  [ecx + 12], eax
 end;
+{$endif}
 
 function AddSVectorsToDVec(const V1, V2: TSVec): TVec3D;
 begin
@@ -874,6 +897,7 @@ begin
     Result := (p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / LengthOfVec(n);
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure ClearSVec(var sv: TSVec);
 asm
     xor  edx, edx
@@ -890,6 +914,7 @@ asm
     fst  qword [eax + 8]
     fstp qword [eax + 16]
 end;
+{$endif}
 
 function MaxSVec(const V1, V2: TSVec): TSVec;  //not used
 begin
@@ -907,6 +932,7 @@ begin
     Result[3] := 0;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure mClampSqrtSVecV(v: TPSVec);
 asm
   xor  edx, edx
@@ -1014,15 +1040,18 @@ asm  // Result := x / (y - x * y + x);
   fadd st, st(1)
   fdivp
 end;
+{$endif}
 
+// The first six bytes of a TsiLight5 are the same three SmallInts as TLNormals.
 function MakeSVecFromNormals(PsiLight: Pointer): TSVec;
 begin
-    Result[0] := TPsiLight5(PsiLight).NormalX;
-    Result[1] := TPsiLight5(PsiLight).NormalY;
-    Result[2] := TPsiLight5(PsiLight).NormalZ;
+    Result[0] := TPLNormals(PsiLight)^[0];
+    Result[1] := TPLNormals(PsiLight)^[1];
+    Result[2] := TPLNormals(PsiLight)^[2];
     Result[3] := 0;
     NormaliseSVectorVar(Result);
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                               //eax                edx
 function MakeSVecFromNormalsD(PsiLight: Pointer): TSVec;
 const d3: Double = 3.0518509476e-5;
@@ -1045,20 +1074,20 @@ asm
     fstp dword [edx]
     mov  [edx + 12], eax
 end;
+{$endif}
 
 function MakeDVecFromNormals(PsiLight: Pointer): TVec3D;
 begin
-    if (PInteger(@TPsiLight5(PsiLight).NormalX)^ = 0) and
-      (TPsiLight5(PsiLight).NormalZ = 0) then
+    if (PInteger(PsiLight)^ = 0) and (TPLNormals(PsiLight)^[2] = 0) then
     begin
       Result[0] := 0;
       Result[1] := 0;
       Result[2] := -1;
       Exit;
     end;
-    Result[0] := TPsiLight5(PsiLight).NormalX;
-    Result[1] := TPsiLight5(PsiLight).NormalY;
-    Result[2] := TPsiLight5(PsiLight).NormalZ;
+    Result[0] := TPLNormals(PsiLight)^[0];
+    Result[1] := TPLNormals(PsiLight)^[1];
+    Result[2] := TPLNormals(PsiLight)^[2];
     NormaliseVectorVar(Result);
 end;
 
@@ -1076,6 +1105,7 @@ begin
     Result[2] := MinMaxCS(smin, V1[2], smax);
     Result[3] := 0;
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                    //       ebp + 12   ebp + 8           eax         edx
 function MinMaxSVecSSE(const smin, smax: Single; const V1: TSVec): TSVec;
 asm
@@ -1115,6 +1145,7 @@ asm
     fstp dword [edx]
     mov  [edx + 12], eax
 end;
+{$endif}
 
 function SqrtPosSVec(const V1: TSVec): TSVec;
 begin
@@ -1206,6 +1237,7 @@ begin
     Result := (psf and $1FFF) * Power(10, psf shr 13) / 8192;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
                        // eax            st
 function LengthOfVec(const V: TVec3D): Double;
 asm   // Result := Sqrt(Sqr(V[0]) + Sqr(V[1]) + Sqr(V[2]));
@@ -1232,12 +1264,14 @@ asm
    fmul  st, st
    faddp  
 end;
+{$endif}
 
 function LengthOfSVec(const V: TSVec): Single;
 begin
    Result := Sqrt(Sqr(V[0]) + Sqr(V[1]) + Sqr(V[2]));
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 function SqrLengthOfSVec(const V: TSVec): Single;
 asm             //eax     st       Result := Sqr(V[0]) + Sqr(V[1]) + Sqr(V[2]);
   fld   dword [eax]
@@ -1280,6 +1314,7 @@ asm                          //max 4 st slots useable because of calling formula
   fstp  qword [edx + 8]
   fstp  qword [edx]   // 
 end;
+{$endif}
 
 function NormaliseVectorF(const V: TVec3D): TVec3D;
 var d: Double;
@@ -1290,6 +1325,7 @@ begin
     Result[2] := V[2] * d;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure NormaliseVectorVar(var V: TVec3D);
 {var d: Double;
 begin
@@ -1353,6 +1389,7 @@ asm
   fstp  dword [eax + 8]
   fstp  dword [eax]
 end;
+{$endif}
 
 function NormaliseSVectorToS2(const n: Double; const V: TSVec): TSVec;
 var d: Double;              // ebp+8            eax        edx
@@ -1363,6 +1400,7 @@ begin
     Result[2] := V[2] * d;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 function NormaliseVectorTo(const n: Double; const V: TVec3D): TVec3D;  overload;
 {var d: Double;         //   ebp+8           eax          edx
 begin
@@ -1493,6 +1531,7 @@ asm
   fistp word [edx + 4]
   fistp word [edx + 0]
 end;
+{$endif}
 
 function NormaliseSVectorTo(const n: Double; const V: TSVec): TVec3D;
 var d: Double;
@@ -1533,6 +1572,7 @@ begin
     end;
 end; }
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure RotateVector(V: TPVec3D; M: TPMatrix3);  //is like reversed S version
 {var VT: TVec3D;         //eax       edx
 begin
@@ -1867,6 +1907,7 @@ DD  $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,0
     fstp  dword [eax + 4]       //v0*m10+v1*m11+v2*m12
     fstp  dword [eax]           //v0*m00+v1*m01+v2*m02
 end;
+{$endif}
 
 procedure AddSVec2Vec3d(const V1: TSVec; V2: TPVec3D);
 begin                  // eax,         edx
@@ -1888,6 +1929,7 @@ begin
     Result[1] := V1[1] + V2[1] + V3[1];
     Result[2] := V1[2] + V2[2] + V3[2];
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                           //eax, edx       ecx
 function AddSVectors(const V1, V2: TSVec): TSVec;  overload;
 {begin
@@ -1992,6 +2034,7 @@ asm
     xor  eax, eax
     mov  dword [edx + 12], eax
 end;
+{$endif}
 
 procedure AddSVecWeight(V1, V2: TPSVec; W: Double);
 begin
@@ -1999,6 +2042,7 @@ begin
     V1[1] := V1[1] + V2[1] * W;
     V1[2] := V1[2] + V2[2] * W;
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                   //     eax, edx          ebp+8
 procedure AddSVecWeightS(V1, V2: TPSVec; const W: Single);  overload;
 asm
@@ -2060,6 +2104,7 @@ asm
     fadd dword [eax]
     fstp dword [eax]
 end;
+{$endif}
 
 function SlerpSVec(V1, V2: TPSVec; const t: Single): TSVec;
 var d1, d2: Double;
@@ -2197,6 +2242,7 @@ begin
               Sqrt(SqrLengthOfVec(V1^) * SqrLengthOfVec(V2^));
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
                           //eax  edx        st(0)
 function DotOfSVectors(const V1, V2: TSVec): Single;
   //  Result := V1[0] * V2[0] + V1[1] * V2[1] + V1[2] * V2[2];
@@ -2279,6 +2325,7 @@ asm
     xor  eax, eax
     mov  [ecx + 12], eax
 end;
+{$endif}
 
 function ScaleVector(const V1: TVec3D; const s: Double): TVec3D;
 begin
@@ -2286,6 +2333,7 @@ begin
     Result[1] := V1[1] * s;
     Result[2] := V1[2] * s;
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                         //eax             esp+8      edx
 function AddSVecS(const V1: TSVec; const s: Single): TSVec;
 asm
@@ -2302,6 +2350,7 @@ asm
     xor  eax, eax
     mov  [edx + 12], eax
 end;
+{$endif}
 
 procedure ScaleVectorV(V1: TPVec3D; const s: Double);
 begin
@@ -2309,6 +2358,7 @@ begin
     V1[1] := V1[1] * s;
     V1[2] := V1[2] * s;
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                        //eax           esp(ebp)+8
 procedure ScaleSVectorV(V1: TPSVec; const s: Single);
 asm
@@ -2386,31 +2436,6 @@ asm
     fstp  dword [edx]
 end;
 
-function ScaleSVector4(const V1: TSVec; const s: Single): TSVec;
-asm
-    cmp   SupportSSE, 0
-    jz    @1
-    movss  xmm1, [esp + 8]
-    movups xmm0, [eax]
-    shufps xmm1, xmm1, 0
-    mulps  xmm0, xmm1
-    movups [eax], xmm0
-    ret   4
-@1: fld   dword [eax]
-    fld   dword [eax + 4]
-    fld   dword [eax + 8]
-    fld   dword [eax + 12]
-    fld   dword [esp + 8]
-    fmul  st(4), st
-    fmul  st(3), st
-    fmul  st(2), st
-    fmulp
-    fstp  dword [edx + 12]
-    fstp  dword [edx + 8]
-    fstp  dword [edx + 4]
-    fstp  dword [edx]
-end;
-
 function ScaleSVectorD(V1: TPSVec; const d: Double): TSVec;
 asm
     fld   dword [eax]
@@ -2425,6 +2450,13 @@ asm
     fstp  dword [edx]
     xor  eax, eax
     mov  [edx + 12], eax
+end;
+{$endif}
+
+function ScaleSVector4(const V1: TSVec; const s: Single): TSVec;
+var i: Integer;
+begin
+    for i := 0 to 3 do Result[i] := V1[i] * s;
 end;
 
 function CalcMdiff(M1, M2: TPMatrix3): Double;
@@ -2715,6 +2747,7 @@ begin
     M[0,0] := cy;
 end;   }
 
+{$ifndef MB3D_PORTABLE_MATH}
                                //eax, edx,       ecx
 procedure BuildViewVectorDFOV(var xa, ya: Double; v: TPVec3D);
 asm                                        //  -sinY, sinX, cosX*cosY     ...pano: sinX*cosY, sinY, -cosX*cosY
@@ -2813,6 +2846,7 @@ asm                                        //  -sinY, sinX, cosX*cosY
   fldz
   fstp    dword [ecx + 12]
 end;
+{$endif}
 
 procedure Multiply2Matrix(M1, M2: TPMatrix3);
 var MT: TMatrix3;
@@ -2883,6 +2917,7 @@ begin
     Result[3] := 0;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure SVectorChangeSign(V1: TPSVec);
 asm
    mov edx, $80000000
@@ -2899,6 +2934,7 @@ asm
    fchs
    fstp dword [eax] }
 end;
+{$endif}
 
 procedure CopyVec4(V1, V2: TPVec4D);
 begin
@@ -2929,6 +2965,7 @@ begin
     Result[2] := V1[2] + V2[2];
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 {procedure mAddVecWeight(V1, V2: TPVec3D; W: Double);
 begin
     V1[0] := V1[0] + W * V2[0];
@@ -3000,6 +3037,7 @@ asm                     //dest,src,add           weight
   fadd qword [edx]
   fstp qword [eax]
 end;
+{$endif}
 
 procedure CopyAddSVecWeight(V1, V2: TPVec3D; V3: TPSVec; const W: Double);
 begin
@@ -3015,6 +3053,7 @@ begin
     V1[2] := V1[2] + (V2[2] - V3[2]) * W;
 end;
 
+{$ifndef MB3D_PORTABLE_MATH}
 procedure mCopyVec(Vd, Vs: TPVec3D);
 {begin
     V1[0] := V2[0];
@@ -3062,6 +3101,7 @@ asm
     movupd [eax], xmm0
     movlpd [eax + 16], xmm1
 end;
+{$endif}
 
 function DotProductOf2Vec(V1, V2: TPVec3D): Double; //not used
 begin
@@ -3794,6 +3834,7 @@ begin
     end
     else if Count = 0 then Result := 0 else Result := List[0];
 end;
+{$ifndef MB3D_PORTABLE_MATH}
                  //ebp+12   ebp+8     st(0)
 function MaxCS(s1, s2: Single): Single;
 {begin
@@ -3979,6 +4020,7 @@ asm
     fldz
 @end:
 end;
+{$endif}
                      //ebp+24 ebp+16 ebp+8       st(0)
 function MinMaxCD(const dmin, d, dmax: Double): Double;  //not used
 begin
@@ -4003,6 +4045,7 @@ end;
     fld  dword [ebp + 16]
 @end: 
 end;  }
+{$ifndef MB3D_PORTABLE_MATH}
                   //ebp+16   ebp+8     st(0)
 function MinCD(const s1, s2: Double): Double;
 //    if s1 < s2 then Result := s1 else Result := s2;
@@ -4099,6 +4142,7 @@ asm
     add  esp, 4
     fsubp
 end;
+{$endif}
 
 procedure ChangeMathFuncsToSSE2;
 begin
