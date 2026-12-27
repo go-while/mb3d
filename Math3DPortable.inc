@@ -325,6 +325,44 @@ begin
 end;
 
 procedure BuildViewVectorDFOV(var xa, ya: Double; v: TPVec3D);
+{$if defined(CPUX86_64) and defined(WIN64)}
+var XArg, YArg, XX, YY, ZZ: Double;
+begin
+    // As on i386, normalize before storing each component as Double.
+    XArg := xa;
+    YArg := ya;
+    {$push}
+    {$asmmode intel}
+    asm
+      fld     XArg
+      fsincos
+      fld     YArg
+      fsincos
+      fmulp   st(2), st(0)
+      fchs
+      fld     st(0)
+      fmul    st(0), st(1)
+      fld     st(2)
+      fmul    st(0), st(3)
+      faddp
+      fld     st(3)
+      fmul    st(0), st(4)
+      faddp
+      fsqrt
+      fld1
+      fdivrp
+      fmul    st(3), st(0)
+      fmul    st(2), st(0)
+      fmulp
+      fstp    XX
+      fstp    ZZ
+      fstp    YY
+    end;
+    {$pop}
+    v^ := MakeVec(XX, YY, ZZ);
+end;
+
+{$else}
 var sx, cx, sy, cy: Double;
 begin
     SinCosD(xa, sx, cx);
@@ -332,6 +370,7 @@ begin
     v^ := MakeVec(-sy, sx, cx * cy);
     NormaliseVectorVar(v^);
 end;
+{$endif}
 
 procedure BuildViewVectorDSphereFOV(var xa, ya: Double; v: TPVec3D);
 var sx, cx, sy, cy: Double;

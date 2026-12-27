@@ -983,9 +983,29 @@ begin
 end;
 
 procedure CalcStepWidth(Header: TPMandHeader10);
+{$if defined(CPUX86_64) and defined(WIN64)}
+var
+    Numerator, Denominator: LongInt;
+    PixelSpan, Step: Double;
+begin
+    // Win32 SSE2 rounds this product to Double, then divides the Extended
+    // literal 2.1345 by it. A Double literal moves some rays by one ULP.
+    PixelSpan := Header^.dZoom * Header^.Width;
+    Numerator := 4269;
+    Denominator := 2000;
+    asm
+      fild Numerator
+      fidiv Denominator
+      fdiv PixelSpan
+      fstp Step
+    end;
+    Header^.dStepWidth := Step;
+end;
+{$else}
 begin
     with Header^ do dStepWidth := 2.1345 / (dZoom * Width);
 end;
+{$endif}
 
 function cIpol2colFlip(Col1, Col2: Cardinal; w1: Single): Cardinal;
 var w2: Single;
