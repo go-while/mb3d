@@ -681,6 +681,11 @@ begin
           CheckFormulaOptions(Result.StartFrom2, 5{Result.iEnd2}, PCFA,
                               PHCustomF, Result.DEoption2, Result.mMandFunctionDE2,
                               Result.mMandFunction2, Result.nHybrid, bDisableADE);
+          {$IFNDEF CPUI386}
+          // CheckFormulaOptions can move the repeat slot back past a
+          // trailing transform. A transform-only cycle never advances.
+          Result.RepeatFrom2 := PCFA.bHybOpt2 shr 8;
+          {$ENDIF}
           Result.IsCustomDE2 := Result.DEoption2 in [2,5,6,11,20];
        //   if (Result.DEoption2 <> 20) and bDisableADE then Result.IsCustomDE2 := False;
           if Result.FormulaType > 5 then

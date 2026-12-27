@@ -1035,6 +1035,27 @@ procedure TFormulaGUIForm.SelectFormula(FName: String);
 var i: Integer;
     s: String;
     success, internal: LongBool;
+    {$IFNDEF CPUI386}
+
+  function LoadSelection(Slot: Integer): Boolean;
+  var
+    NewSlot: THAformula;
+    NewFormula: TCustomFormula;
+  begin
+    // Verify and parse once. Keep the occupied slot intact if the file
+    // is missing, has changed, or cannot be read.
+    if Length(s) > High(NewSlot.CustomFname) then Exit(False);
+    NewSlot := Default(THAformula);
+    NewSlot.iItCount := Mand3DForm.HAddon.Formulas[Slot].iItCount;
+    NewFormula := Default(TCustomFormula);
+    PutStringInCustomF(NewSlot.CustomFname, s);
+    Result := LoadCustomFormulaFromHeader(NewSlot.CustomFname, NewFormula, NewSlot.dOptionValue);
+    if not Result then Exit;
+    // The aligned pointer points into VarBuffer, a managed dynamic array.
+    PTCustomFormula(Mand3DForm.MHeader.PHCustomF[Slot])^ := NewFormula;
+    Mand3DForm.HAddon.Formulas[Slot] := NewSlot;
+  end;
+    {$ENDIF}
 begin
     if ListBoxEx15.Visible then ShowListBox(ListBoxEx15, False);
     s := Trim(FName);
@@ -1044,7 +1065,7 @@ begin
       internal := isInternFormula(s, i);
       {$IFNDEF CPUI386}
       if (internal and (i in [7, 8])) or
-         (not internal and not CanLoadF(s)) then
+         (not internal and not LoadSelection(TabControl1.TabIndex)) then
       begin
         Mand3DForm.OutMessage('This formula is unavailable in Win64. Check your stock formula directory.');
         Exit;
@@ -1055,10 +1076,12 @@ begin
         GetHAddOnFromInternFormula(@Mand3DForm.MHeader, i, TabControl1.TabIndex);
         success := True;
       end else begin
+        {$IFDEF CPUI386}
         PutStringInCustomF(Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].CustomFname, s);
         if LoadCustomFormulaFromHeader(Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].CustomFname,
            PTCustomFormula(Mand3DForm.MHeader.PHCustomF[TabControl1.TabIndex])^,    //could be in use by calc thread!
            Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].dOptionValue) then
+        {$ENDIF}
         begin
           if TabControl2.TabIndex <> 1 then
             if Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].iItCount < 1 then
