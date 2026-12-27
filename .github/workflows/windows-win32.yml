@@ -48,6 +48,8 @@ jobs:
 
       # A scene passes only if the program exits 0 within the time limit and
       # writes an image that is not a single colour. No golden images yet.
+      # 200x150 is the render size: the program divides the saved PNG by the
+      # scene's anti-aliasing scale.
       - name: Render sample scenes
         shell: pwsh
         timeout-minutes: 60
@@ -60,7 +62,8 @@ jobs:
           foreach ($s in $scenes) {
             $png = Join-Path $PWD "renders\$($s.BaseName).png"
             $start = Get-Date
-            $p = Start-Process .\Mandelbulb3D.exe -PassThru -ArgumentList '--render', "`"$($s.FullName)`"", '--output', "`"$png`"", '--width', '200', '--height', '150', '--threads', '1'
+            Remove-Item mb3d_startup.log -ErrorAction SilentlyContinue
+            $p =Start-Process .\Mandelbulb3D.exe -PassThru -ArgumentList '--render', "`"$($s.FullName)`"", '--output', "`"$png`"", '--width', '200', '--height', '150', '--threads', '1'
             $null = $p.Handle  # keeps ExitCode readable after the process ends
             if (-not $p.WaitForExit(120000)) {
               $p.Kill(); $p.WaitForExit()
@@ -82,7 +85,11 @@ jobs:
                 $bmp.Dispose()
               } catch { $result = 'unreadable image' }
             }
-            if ($result -ne 'ok') { $failed++ }
+            if ($result -ne 'ok') {
+              $failed++
+              # the next scene rewrites this log
+              if (Test-Path mb3d_startup.log) { Copy-Item mb3d_startup.log "renders\$($s.BaseName).log" }
+            }
             $row = [pscustomobject]@{ scene = $s.Name; result = $result; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1) }
             $row | Export-Csv renders\summary.csv -Append -NoTypeInformation
             Write-Host "$($row.result)`t$($row.seconds)s`t$($row.scene)"
