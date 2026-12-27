@@ -694,7 +694,7 @@ begin
           if (v < 5) and (HAddOn.bHCAversion < MandAddonVersion) then
             for y := 0 to 5 do
               with HAddOn.Formulas[y] do
-                if iFnr >= 20 then
+                if iFnr > InternFormulaMax then
                 begin
                   Mand3DForm.OutMessage('Legacy external formulas have no saved option counts. Keep the original animation.');
                   Exit;
