@@ -52,7 +52,7 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
   and unsupported modes.
 - **dIFS** checks both iteration entry points, repeated transforms,
   inside flags, hybrid selection and the winning distance and color.
-- **Stock** compares 71 native callbacks with Win32 reference vectors and
+- **Stock** compares 180 native callbacks with Win32 reference vectors and
   all 40 supplied source examples with independent Pascal vectors. It
   checks `JITTrigExample` against the exponential identity for 17 inputs.
   Other cases cover packed options, shape and power ranges, iteration
@@ -66,6 +66,14 @@ The normal build uses the checked-in `NativeSources.inc`. To verify it, run
 or later. The optional `--write` flag regenerates the include after checking
 the pinned source files in `tools/stock_sources.sha256`. Review any change to
 the original code, parameter types or order before changing a digest.
+
+The build also uses the checked-in `NativeExpressions.inc`. Run
+`python tools/prepare_stock_expressions.py` to check the straight-line
+arithmetic against the 109 exact binary formulas in
+`tools/stock_expressions.tsv`. This maintenance check uses NASM's
+`ndisasm` on PATH. The tool reads the original instructions as data and
+rejects unknown operations, registers, offsets and stack layouts. Pass
+`--write` to regenerate the include. A normal build needs neither tool.
 
 ## Application checks
 

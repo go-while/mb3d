@@ -16,7 +16,7 @@ end;
 
 // Compare one step with the original Win32 callback or Pascal source body.
 procedure Probe(const Name: String; DE, Options, Constants, First: Integer;
-  X, Y, Z, W, J1, J2, J3, Scale: Double);
+  X, Y, Z, W, J1, J2, J3, Scale: Double; J4: Double = -0.4375);
 var
   CF: TCustomFormula;
   It: TIteration3Dext;
@@ -56,6 +56,7 @@ begin
     Near('x', It.x, X); Near('y', It.y, Y);
     Near('z', It.z, Z); Near('w', It.w, W);
     Near('J1', It.J1, J1); Near('J2', It.J2, J2); Near('J3', It.J3, J3);
+    Near('J4', It.J4, J4);
     Near('VaryScale', It.VaryScale, Scale);
     Check(It.bFirstIt = First, Name + '.bFirstIt');
   finally
@@ -316,7 +317,7 @@ begin
   Probe('ABoxVSShapes', 11, 7, 3, 1,
     1.5058247053306806, -0.49268984284302964, -1.0320944303059825, 3.0279585855872666, 0.875, -0.15625, 0.1875, 2);
   Probe('Aexion1', 4, 1, 0, 1,
-    1.2991015625000002, 0.1393359375000002, 2.7428515625000003, -0.2106640624999999, -0.4437500000000001, -0.8187500000000001, -0.1312500000000001, -0.8125);
+    1.2991015625000002, 0.1393359375000002, 2.7428515625000003, -0.2106640624999999, -0.4437500000000001, -0.8187500000000001, -0.1312500000000001, -0.8125, -0.5062500000000001);
   Probe('ASurfMod1', 2, 10, 0, 1,
     1.5428650442477876, 1.7811946902654867, -3.0974557522123893, 8.15575221238938, 0.875, -0.15625, 0.1875, 2);
   Probe('ATetraVS', 11, 9, 0, 1,
@@ -369,6 +370,7 @@ begin
     -0.09375, -0.53125, -0.75, 1.25, 0.875, -0.15625, 0.1875, -0.8125);
   Probe('TrifoxComplexAngles', 0, 7, 0, 0,
     1.0356037576411412, -0.0021421949808316217, 0.024508011309095867, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
+  {$I expression_checks.inc}
   // Source examples use results from the original Pascal procedures.
   IniDirs[3] := 'EM_JIT_M3Formulas';
   Probe('JIT_EM_FLDmbrot_Xamari', 0, 5, 0, 0,
@@ -454,5 +456,5 @@ begin
     0.878407624291565, -0.158244620627499, 0.18326161961124, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
   CheckSourceExample;
   CheckOptionRanges;
-  Writeln('PASS 71 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
+  Writeln('PASS 180 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
 end.

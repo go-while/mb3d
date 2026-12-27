@@ -88,6 +88,7 @@ end;
 {$I NativeKoch.inc}
 
 {$I NativeSources.inc}
+{$I NativeExpressions.inc}
 
 // Resolve the packed integer used by the callback. A map channel in a
 // neighboring slot is a color selector and must never cause another load.
@@ -319,6 +320,8 @@ begin
     if SameText(Name, Stock[I].Name) then Exit(@Stock[I]);
   for I := Low(SourceStock) to High(SourceStock) do
     if SameText(Name, SourceStock[I].Name) then Exit(@SourceStock[I]);
+  for I := Low(StockExpressions) to High(StockExpressions) do
+    if SameText(Name, StockExpressions[I].Name) then Exit(@StockExpressions[I]);
   Result := nil;
 end;
 
