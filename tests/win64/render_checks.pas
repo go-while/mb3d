@@ -202,6 +202,49 @@ begin
   end;
 end;
 
+procedure CheckVoxelExport;
+var
+  Source: Graphics.TBitmap;
+  Saved: TPortableNetworkGraphic;
+  Path: String;
+  Stream: TFileStream;
+  Depth, Mode: Byte;
+  X, Y: Integer;
+begin
+  Path := SysUtils.GetTempFileName('', 'mb3');
+  Source := Graphics.TBitmap.Create;
+  Saved := TPortableNetworkGraphic.Create;
+  try
+    Source.PixelFormat := pf32bit;
+    Source.SetSize(13, 5);
+    for Y := 0 to 4 do
+      for X := 0 to 12 do
+        if (X = 12 - Y) or (X = 2 * Y) then Source.Canvas.Pixels[X,Y] := clWhite
+        else Source.Canvas.Pixels[X,Y] := clBlack;
+    Save1bitPNG(Path + '.png', Source);
+    Stream := TFileStream.Create(Path + '.png', fmOpenRead);
+    try
+      Stream.Position := 24;  // PNG signature, IHDR length/type and dimensions
+      Stream.ReadBuffer(Depth, 1);
+      Stream.ReadBuffer(Mode, 1);
+      Check((Depth = 1) and (Mode = 0), 'one-bit grayscale PNG');
+      Stream.Position := 0;
+      Saved.LoadFromStream(Stream);
+    finally
+      Stream.Free;
+    end;
+    Check((Saved.Width = 13) and (Saved.Height = 5), 'voxel dimensions');
+    for Y := 0 to 4 do
+      for X := 0 to 12 do
+        Check(Saved.Canvas.Pixels[X,Y] = Source.Canvas.Pixels[X,Y], 'voxel orientation and bits');
+  finally
+    Saved.Free;
+    Source.Free;
+    SysUtils.DeleteFile(Path + '.png');
+    SysUtils.DeleteFile(Path);
+  end;
+end;
+
 var
   Base: Pointer;
   I: Integer;
@@ -210,6 +253,7 @@ begin
   CheckTileLimits;
   CheckHeightMapRows;
   CheckBitmapExport;
+  CheckVoxelExport;
   {$ifdef CPU64}
   CheckSelection;
   Base := nil;

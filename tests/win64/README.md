@@ -46,8 +46,9 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
 - **Orbit** selects the application's actual built-in callbacks. It checks
   all eight built-ins, including integer powers 2 through 8, Julia mode,
   the Folding Int Pow callback and analytical Amazing Box distances.
-- **Render** checks BMP export, 16-bit PGM rows and wrap pixels, the light
-  table and map samples at every alignment.
+- **Render** checks BMP export, one-bit voxel PNG depth and orientation,
+  16-bit PGM rows and wrap pixels, the light table and map samples at
+  every alignment.
   On Win64 it allocates above 4 GiB and checks rejected formula slots
   and unsupported modes.
 - **dIFS** checks both iteration entry points, repeated transforms,
