@@ -195,8 +195,9 @@ begin
     if (not MCVMapcalculated) and ((Header.bVolLightNr and 7) > 0) then
     begin
       MCForm.Label15.Caption := 'calculating volumetric map...';
-      CalcVolLightMap(Header, PLightVals);
+      Result := CalcVolLightMap(Header, PLightVals);
       MCForm.Label15.Caption := '';
+      if not Result then Exit;
       MCVMapcalculated := True;
     end;
     bDiffReflectsBigEnough := PLightVals.bBackBMP and (M3DBackGroundPic.LMWidth * Header.MCdiffReflects > 5000);

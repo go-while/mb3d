@@ -233,7 +233,13 @@ end;
 
 procedure TAnimationForm.StartCalc;   //only for preview bmp, the animation uses the main calculation process
 begin
-    CalcVolLightMap(@InterpolHeader, @InterpolLightVals);
+    if not CalcVolLightMap(@InterpolHeader, @InterpolLightVals) then
+    begin
+      bCalcStop := True;
+      CalcThreadStats.iTotalThreadCount := 0;
+      Timer3Timer(Self);
+      Exit;
+    end;
     siLwid := InterpolHeader.Width;
     siLhei := InterpolHeader.Height;
     SetLength(siLight5, siLwid * siLhei);

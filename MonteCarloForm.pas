@@ -1550,6 +1550,7 @@ begin
   FT0 := DateUtils.MilliSecondsBetween(Now, 0);
   RefreshBatchGrid;
   Button2Click(nil);
+  if not Timer1.Enabled then FinishBatch;
 end;
 
 procedure TMCForm.WithZBufferCbxClick(Sender: TObject);

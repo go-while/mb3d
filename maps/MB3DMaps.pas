@@ -56,7 +56,7 @@ function VolLightMapPosPas(vd: TPVec3D): LongBool;
 function VolLightMapPosSSE(vd: TPVec3D): LongBool;
 function GetVolLightMapVecPas(vd: TPSVec): Single;
 function GetVolLightMapVecSSE(vd: TPSVec): Single;
-procedure CalcVolLightMap(Header: TPMandHeader10; LVals: TPLightVals);
+function CalcVolLightMap(Header: TPMandHeader10; LVals: TPLightVals): LongBool;
 
 var
     MapCriticalSection: TCriticalSection;
@@ -71,7 +71,7 @@ var
 implementation
 
 uses FileHandling, DivUtils, Mand, Math, Forms, Controls, HeaderTrafos, Calc,
-  MapSequences, PNMReader;
+  MapSequences, PNMReader, CalcMonteCarlo;
 
 function VolLightMapPosPas(vd: TPVec3D): LongBool;
 var x, y: Integer;
@@ -251,22 +251,22 @@ l1:       if vd[2] > 0 then cs := 4 else cs := 5;
     end;
 end;
 
-procedure CalcVolLightMap(Header: TPMandHeader10; LVals: TPLightVals);
+function CalcVolLightMap(Header: TPMandHeader10; LVals: TPLightVals): LongBool;
 var i, ia: Integer;
 begin
+    Result := True;
     i := Header.bVolLightNr and 7;
     if (i > 0) and ((Header.Light.Lights[Min(5, i - 1)].Loption and 3) = 0) then
     begin
-      MCalcStop := False;
-      if MakeVolumicLightMapThreads(Header, LVals, @CVLMThreadStats) then
-      begin
-        repeat
-          delay(100);
-          ia := 0;
-          for i := 1 to CVLMThreadStats.iTotalThreadCount do
-            if CVLMThreadStats.CTrecords[i].isActive <> 0 then Inc(ia);
-        until MCalcStop or (ia = 0);
-      end;
+      if not MakeVolumicLightMapThreads(Header, LVals, @CVLMThreadStats) then Exit(False);
+      // A stop request does not mean every worker has left the shared faces.
+      repeat
+        delay(100);
+        ia := 0;
+        for i := 1 to CVLMThreadStats.iTotalThreadCount do
+          if CVLMThreadStats.CTrecords[i].isActive <> 0 then Inc(ia);
+      until ia = 0;
+      Result := not MCalcStop;
     end;
 end;
 
@@ -278,6 +278,9 @@ var x, VLnr, VLnrLV: Integer;
     dv: TVec3D;
     s, sz, sft, sm: Single;
 begin
+    // Both consumers cache the same global map.
+    bSRVolLightMapCalculated := False;
+    MCVMapcalculated := False;
     MCTparas := GetMCTparasFromHeader(Header^, True);
     Result := MCTparas.bMCTisValid;
     if Result then
@@ -364,6 +367,8 @@ function MakeVolumicLightMapThreads(Header: TPMandHeader10; LVals: TPLightVals; 
 var MCTparas: TMCTparameter;
     x, ThreadCount: Integer;
 begin
+    MCalcStop := False;
+    PCTS.iTotalThreadCount := 0;
     Result := PrepareVolumeMap(Header, LVals, PCTS, MCTparas);
     if Result then
     begin
@@ -385,6 +390,7 @@ begin
           Break;
         end;
       end;
+      if ThreadCount < 1 then Exit(False);
       for x := 0 to ThreadCount - 1 do
         CVLMThread[x].MCTparas.iThreadCount := ThreadCount;
       PCTS.iTotalThreadCount := ThreadCount;
@@ -395,13 +401,14 @@ end;
 
 procedure CalculateVolumeRows(var MCTparas: TMCTparameter; var It3Dext: TIteration3Dext);
 var ps: PSingle;
-    bInsideTmp: LongBool;
+    bInsideTmp, Completed: LongBool;
     x, y, side, HS: Integer;
     RStepFactorDiff, RLastStepWidth, st2, maxDist, dist, PrevDist, sgl: Single;
     ds, zz, zzmul, RLastDE: Double;
     vec, v: TVec3D;
     ms: TSMatrix3;
 begin
+    Completed := False;
     with MCTparas do
     try
       IniIt3D(@MCTparas, @It3Dext);
@@ -471,11 +478,7 @@ begin
               dist := dist + RLastStepWidth;
               // At high zoom a positive step can be smaller than half a
               // Single ULP. Never publish a partial map or loop forever.
-              if not (dist > PrevDist) then
-              begin
-                MCalcStop := True;
-                Exit;
-              end;
+              if MCalcStop or not (dist > PrevDist) then Exit;
               mAddVecWeight(@It3Dext.C1, @vec, RLastStepWidth * StepWidth);
               zz := zz + RLastStepWidth * zzmul;
               msDEstop := DEstop * (1 + Abs(zz) * mctDEstopFactor);
@@ -502,7 +505,9 @@ begin
           Inc(y, iThreadCount);
         end;
       end;
+      Completed := True;
     finally
+      if not Completed then MCalcStop := True;
       PCalcThreadStats.CTrecords[iThreadId].isActive := 0;
     end;
 end;
