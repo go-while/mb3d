@@ -86,6 +86,7 @@ end;
 {$I NativeBoxVariants.inc}
 {$I NativePowers.inc}
 {$I NativeKoch.inc}
+{$I NativeAxis.inc}
 
 {$I NativeSources.inc}
 {$I NativeExpressions.inc}
@@ -106,7 +107,57 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..101] of TNativeFormula = (
+  Stock: array[0..126] of TNativeFormula = (
+    (Name: '_FlipXZc'; DE: -1; Apply: NativeFlipXZc;
+     Digest: 'DA7CD1DC47CC6A55720BE4A7CAA4E9484D761860B1564D7590B5768116E0B779'),
+    (Name: '_FlipYZc'; DE: -1; Apply: NativeFlipYZc;
+     Digest: '2BC09709155AAF79DB2C0D54BC40EDED12B961ACA0C15808B2EE276A18A12D67'),
+    (Name: '_reciprocalY2'; DE: -1; Apply: NativereciprocalY2;
+     Digest: '6548FC08EF64ED512B31378880A2B626EB7D57C4E63F5F37F639C61A46046FEE'),
+    (Name: '_reciprocalZ2'; DE: -1; Apply: NativereciprocalZ2;
+     Digest: '9089D52C36268564DB98B163B3C25742D90B05B9973F8FA173DE4F4553B9B56A'),
+    (Name: '_reciprocalX3'; DE: -1; Apply: NativereciprocalX3;
+     Digest: '346A76555A7223CDCBCA67BD036C38F5B9EA54B509888C58F9B99704F5C9E60F'),
+    (Name: '_reciprocalY3'; DE: -1; Apply: NativereciprocalY3;
+     Digest: 'B406A40AD7A051CC073F333A0749FCE160896D0609874FC9BE9BB409A9A1CF5D'),
+    (Name: '_reciprocalZ3'; DE: -1; Apply: NativereciprocalZ3;
+     Digest: '597736B632183DBC8BDD1CBD9E27E1EB84B08C1CFC2E547C4F37B2C2A27606E9'),
+    (Name: '_reciprocalZ3b'; DE: -1; Apply: NativereciprocalZ3b;
+     Digest: '3BD1E2C9B2F046FE54E09910D33143F75331BB8A2FDB472AB6E954D9A8911AB6'),
+    (Name: '_LogX'; DE: -1; Apply: NativeLogX;
+     Digest: 'A07DC84DA83FEA11D1AF3FA066965DA7D3002F4A2FAB6D38C2DA5E7EDD63C3A1'),
+    (Name: '_LogY'; DE: -1; Apply: NativeLogY;
+     Digest: '6BCD98264B7E12024795470E434A986BBB3AAB164843C747BCDE38345288911F'),
+    (Name: '_LogZ'; DE: -1; Apply: NativeLogZ;
+     Digest: '329E24FBEE646DF40159721845717DF8F767427B299FA8FEE2A4F9D056ACFDB7'),
+    (Name: '_SinhX'; DE: -1; Apply: NativeLogX;
+     Digest: 'E7BA10AEA6E8CF365DE816035FEB45079D6A2D0225F360BD89CA3DB07CEB2E05'),
+    (Name: '_SinhY'; DE: -1; Apply: NativeSinhY;
+     Digest: 'D300DB6FACCC4683250CFC8ECCC9D2C2D2E285DB725A840302A5BC76F3D56ECA'),
+    (Name: '_SinhZ'; DE: -1; Apply: NativeSinhZ;
+     Digest: '43DAE8F396B46507E0075B84CC04DD48FE661D17E6274365FDE452F63FE39965'),
+    (Name: '_HopSqrtX'; DE: -1; Apply: NativeHopSqrtX;
+     Digest: '4873C01549B904CB9397F84E967B7E644A36AB11317DF6FD9E72E8A26743D478'),
+    (Name: '_HopSqrtY'; DE: -1; Apply: NativeHopSqrtY;
+     Digest: 'B7673B02B1FABD08D86174CBE1A62A45C37A1DD769C83BC8F8CC50F4E3047942'),
+    (Name: '_HopSqrtZ'; DE: -1; Apply: NativeHopSqrtZ;
+     Digest: 'DC2364950A81BBCC46F70F2A90F931E48464B4B757611C0E788A8F3D35BC5EE8'),
+    (Name: '_NeoSqrX'; DE: -1; Apply: NativeNeoSqrX;
+     Digest: '22EB430BEB833DCC855D9476A48D4BD9AEE4A89EC7C925B7977A7AD034C96C31'),
+    (Name: '_NeoSqrY'; DE: -1; Apply: NativeNeoSqrY;
+     Digest: '5F19AEAA39BB21C163B8EFB9BE77EB2F914C5A25F39D18FE7686F4C5B89ECA97'),
+    (Name: '_NeoSqrZ'; DE: -1; Apply: NativeNeoSqrZ;
+     Digest: '058B454CBFE84392926595B1BBBF11236DC17730DDF1C9D1C1B3BB032D2DA203'),
+    (Name: '_CelticMode'; DE: -1; Apply: NativeCelticMode;
+     Digest: '0B916984D1ACC93536F0F2943C82C43021984518B506EFCF0D571AB6C21E8D6F'),
+    (Name: '_skew'; DE: -1; Apply: Nativeskew;
+     Digest: '7DF47DABF3F4F50A62454CFDB8261E2226A92892648413FD9952F618D9BCA1F7'),
+    (Name: '_juliax2'; DE: -1; Apply: Nativejuliax2;
+     Digest: '591248363D1679FDFC434C20E05526344709DF8B3F2A99FBFC0B1169D242B98A'),
+    (Name: '_PartlyJulia'; DE: -1; Apply: NativePartlyJulia;
+     Digest: '5FDB43F3D68B66CB69DFBCA6ABA68F9BAA2E68655F00D0A0A89C0D3CFDEF1230'),
+    (Name: '_MaxClipping'; DE: -1; Apply: NativeMaxClipping;
+     Digest: 'A458E0C086FCA8E95BAAFE7201D7FB0A046E29D4D80B944F42CF69225D94A3A8'),
     (Name: 'Menger3'; DE: 2; Apply: NativeMenger3;
      Digest: '124A4826E3AF5F7DAA2DF04C0EA809F9BCE3E31DC3A097DEC5B4790889CABC46'),
     (Name: 'SierpHilbert'; DE: 2; Apply: NativeSierpHilbert;

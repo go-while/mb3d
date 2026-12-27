@@ -52,7 +52,7 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
   and unsupported modes.
 - **dIFS** checks both iteration entry points, repeated transforms,
   inside flags, hybrid selection and the winning distance and color.
-- **Stock** compares 180 native callbacks with Win32 reference vectors and
+- **Stock** compares 205 native callbacks with Win32 reference vectors and
   all 40 supplied source examples with independent Pascal vectors. It
   checks `JITTrigExample` against the exponential identity for 17 inputs.
   Other cases cover packed options, shape and power ranges, iteration
