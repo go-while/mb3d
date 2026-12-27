@@ -759,6 +759,10 @@ begin
     {$ENDIF}
     M3Vfile := Data;
     AttachHeaderPointers;
+    {$IFNDEF CPUI386}
+    // Older projects can predate trailing options in the stock formula.
+    IniCFsFromHAddon(@M3Vfile.VHAddon, M3Vfile.VHeader.PHCustomF);
+    {$ENDIF}
 end;
 
 procedure TFVoxelExport.SpeedButton9Click(Sender: TObject); //SaveM3V
