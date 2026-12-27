@@ -169,7 +169,7 @@ type
     procedure SaveCurrentBatchImage;
     procedure ProcessNextBatchEntry;
     procedure EnableControls;
-    function FetchNextWorkEntry:TBatchEntry;
+    function LoadNextBatchEntry: Boolean;
     function MakeZBufFilename(const Filename: string): String;
   protected
     procedure WmThreadReady(var Msg: TMessage); message WM_ThreadReady;
@@ -1483,32 +1483,40 @@ begin
   ProcessNextBatchEntry;
 end;
 
-function TMCForm.FetchNextWorkEntry:TBatchEntry;
+function TMCForm.LoadNextBatchEntry: Boolean;
+var
+  Entry: TBatchEntry;
+  Reservation: THandle;
+  LastError: DWORD;
 begin
-  Result := nil;
+  Result := False;
   while FCurrBatchWorkList.Count > 0 do begin
-    Result := TBatchEntry(FCurrBatchWorkList[0]);
+    Entry := TBatchEntry(FCurrBatchWorkList[0]);
+    if NetworkRenderCBx.Checked and FileExists(Entry.OutputImageFilename) then begin
+      FCurrBatchWorkList.Delete(0);
+      Continue;
+    end;
+    if not LoadParameter(Mand3DForm.MHeader, Entry.M3PFilename, True) then begin
+      Mand3DForm.OutMessage('Batch stopped. Cannot load ' + Entry.M3PFilename);
+      Exit;
+    end;
     if NetworkRenderCBx.Checked then begin
-      if FileExists(Result.OutputImageFilename) then begin
+      // Only reserve a valid scene. Another worker may have claimed it during the load.
+      Reservation := Windows.CreateFile(PChar(Entry.OutputImageFilename), GENERIC_WRITE,
+        0, nil, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+      if Reservation = INVALID_HANDLE_VALUE then begin
+        LastError := GetLastError;
+        if LastError <> ERROR_FILE_EXISTS then RaiseLastOSError(LastError);
         FCurrBatchWorkList.Delete(0);
-      end
-      else begin
-        with TStringList.Create do try
-          SaveToFile(Result.OutputImageFilename);
-        finally
-          Free;
-        end;
-        break;
+        Continue;
       end;
-    end
-    else
-      break;
+      CloseHandle(Reservation);
+    end;
+    Exit(True);
   end;
 end;
 
 procedure TMCForm.ProcessNextBatchEntry;
-var
-  BatchEntry: TBatchEntry;
 
   procedure FinishBatch;
   begin
@@ -1518,22 +1526,21 @@ var
     EnableControls;
   end;
 begin
-  if FCurrBatchWorkList.Count > 0 then begin
-    BatchEntry := FetchNextWorkEntry;
-    if BatchEntry <> nil then begin
-      FBatchCurrRayCount := 0;
-      LoadParameter(Mand3DForm.MHeader, BatchEntry.M3PFilename, True);
-      Button3Click(nil);
-      BringToFront2(Self.Handle);
-      FT0 := DateUtils.MilliSecondsBetween(Now, 0);
-      RefreshBatchGrid;
-      Button2Click(nil);
-    end
-    else
+  try
+    if not LoadNextBatchEntry then begin
       FinishBatch;
-  end
-  else
+      Exit;
+    end;
+  except
     FinishBatch;
+    raise;
+  end;
+  FBatchCurrRayCount := 0;
+  Button3Click(nil);
+  BringToFront2(Self.Handle);
+  FT0 := DateUtils.MilliSecondsBetween(Now, 0);
+  RefreshBatchGrid;
+  Button2Click(nil);
 end;
 
 procedure TMCForm.WithZBufferCbxClick(Sender: TObject);
