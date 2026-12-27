@@ -173,6 +173,21 @@ begin
       It.Dfree1 := 0.375;
       Apply(It.x, It.y, It.z, It.w, @It.C1);
       Check((MapCalls = 0) and (It.Dfree1 = 0.375), Name + '.origin');
+      // A tiny finite vector can reach the inverted plane after repeated
+      // scaling. The unrounded reciprocal still maps zero Y and Z to zero.
+      It.x := 1;
+      for ID := 1 to 54 do It.x := It.x / 1024;
+      MapCalls := 0;
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 1) and (It.Dfree1 = 0.5) and (It.Rout = 0),
+        Name + '.small coordinate');
+      It.x := 0;
+      It.z := 1;
+      for ID := 1 to 52 do It.z := It.z / 1024;
+      MapCalls := 0;
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 0) and (PQWord(@It.Rout)^ = QWord($8000000000000000)),
+        Name + '.negative zero');
     end;
   finally
     FreeCF(@CF);

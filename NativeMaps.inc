@@ -4,7 +4,7 @@ procedure PlaneHeightMap(X, Y, Z: Double; It: TPIteration3D; Inverted: Boolean);
 var
   P: Pointer;
   Ext: TPIteration3Dext;
-  U, V, H, Offset, Scale, Factor: Double;
+  U, V, H, Offset, Scale, Factor, Radius2, Expansion: Double;
   Pos, Sample: TVec3D;
 
   function Channel(Distance: PtrUInt): Double; inline;
@@ -22,16 +22,42 @@ begin
   V := Y;
   H := Z;
   Factor := 1;
+  Expansion := 1;
   if Inverted then
   begin
-    Factor := 1 / (Sqr(X) + Sqr(Y) + Sqr(Z));
-    if not (Factor > PDouble(P)[0]) then
+    Radius2 := Sqr(U) + Sqr(V) + Sqr(H);
+    if Radius2 < 2.2250738585072014e-308 then
+    begin
+      // The Win32 formula applies the reciprocal in x87 registers
+      // before rounding a separate copy for the distance division.
+      // Carry a power of two through rotation to avoid 0 * infinity
+      // for a finite nonzero vector, even when its square underflows.
+      Expansion := 4.1495155688809929585e180; // 2^600
+      U := U * Expansion;
+      V := V * Expansion;
+      H := H * Expansion;
+      Radius2 := Sqr(U) + Sqr(V) + Sqr(H);
+    end;
+    Factor := 1 / Radius2;
+    if (Expansion = 1) and not (Factor > PDouble(P)[0]) then
       Factor := PDouble(P)[OptionI(P, 92) and 1];
     U := U * Factor;
     V := V * Factor;
     H := H * Factor;
   end;
   RotateStock(U, V, H, P, 40);
+  if Expansion <> 1 then
+  begin
+    Factor := Factor * Expansion * Expansion;
+    // An unrepresentable height is outside any finite map range.
+    // The original divides the wide numerator by a stored infinity.
+    if IsInfinite(H * Expansion) then
+    begin
+      It^.Rout := -H / Factor;
+      Exit;
+    end;
+    H := H * Expansion;
+  end;
   Offset := OptionS(P, 24);
   Scale := OptionS(P, 36);
   // Away from the height range no map lookup or trap update is needed.
@@ -41,8 +67,8 @@ begin
     It^.Rout := (Scale * 0.5 - Offset - H) / Factor;
     Exit;
   end;
-  Pos[0] := U * OptionS(P, 28) - OptionS(P, 16);
-  Pos[1] := V * OptionS(P, 32) - OptionS(P, 20);
+  Pos[0] := U * OptionS(P, 28) * Expansion - OptionS(P, 16);
+  Pos[1] := V * OptionS(P, 32) * Expansion - OptionS(P, 20);
   Pos[2] := 0;
   Sample := Ext^.PMapFunc2(@Pos, OptionI(P, 12){$IFNDEF CPUI386}, Ext^.FormulaMaps{$ENDIF});
   It^.Rout := (Channel(76) * Scale - Offset - H) / Factor;
