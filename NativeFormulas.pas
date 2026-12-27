@@ -88,6 +88,7 @@ end;
 {$I NativePowers.inc}
 {$I NativeKoch.inc}
 {$I NativeAxis.inc}
+{$I NativeBranches.inc}
 
 {$I NativeSources.inc}
 {$I NativeExpressions.inc}
@@ -108,7 +109,49 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..175] of TNativeFormula = (
+  Stock: array[0..196] of TNativeFormula = (
+    (Name: '_SphereFolding2'; DE: -1; Apply: NativeSphereFolding2;
+     Digest: '0FD3C5DD6512B6A3BF5AACA32573BAE63CD88F1B3CDB3170582D2E0124562E28'),
+    (Name: '_BPolygonFromCircle'; DE: -1; Apply: NativeBPolygonFromCircle;
+     Digest: '8E1B1C57E58C0D6925C2605F0C6F2884D154E0EADEC4ED81931AA50C3383FFBC'),
+    (Name: '_BPolygonToCircle'; DE: -1; Apply: NativeBPolygonToCircle;
+     Digest: '8F57CAB55FE0A9C37ABFFD4938E01055A660C5954C9BA4D1F1C42472806B8488'),
+    (Name: 'KaliDucks'; DE: 0; Apply: NativeKaliDucks;
+     Digest: '3401A80759C8898D33646B1E76CDE0EBAC9752E228D9BD31A680D702D25B6043'),
+    (Name: '_hopalong'; DE: -1; Apply: Nativehopalong;
+     Digest: '66B24DA27564FC7CCBAB8FB406F3DBF06B32469EA8E9B537B7BF072C6278F366'),
+    (Name: '_hopalm1'; DE: -1; Apply: Nativehopalm1;
+     Digest: '0D64C389D9A535ED4DB00459313FDEBC72D2181DE7E9287F4E95318966111A94'),
+    (Name: '_hopalm2'; DE: -1; Apply: Nativehopalm2;
+     Digest: 'A879F9831838C68B014544B599EB3FFCC79B425BBFC037D12E94D8F28D901ADC'),
+    (Name: '_BSkewXmaxV1'; DE: -1; Apply: NativeBSkewXmaxV1;
+     Digest: '52DAD108E7D6A946924826927EDB558835A621932E2B8CD2B52DCD9532A62669'),
+    (Name: '_SinApprox'; DE: -1; Apply: NativeSinApprox;
+     Digest: 'D212FF92219356D5E7F06691117C3B027051B9574E3C235772ABB01AB679FFC7'),
+    (Name: '_PlusSinApp'; DE: -1; Apply: NativePlusSinApp;
+     Digest: '1B74A1B0F2278B801E2FF9D5E8516577AF3D1B8AE295CAA1BEA0DD57BA577E88'),
+    (Name: '_ngon2'; DE: -1; Apply: Nativengon2;
+     Digest: '2C08334AA77D12F13F9EF6834A07CB8B69E741EEB66E30EC8A8003C5F5EEC921'),
+    (Name: '_BenesiSpheric'; DE: -1; Apply: NativeBenesiSpheric;
+     Digest: '9DEE43049F7C189FAF4901876A9FEA8D3CB422C0C340339E3EB871C7A23EE0A6'),
+    (Name: '_BenesiUnSpheric'; DE: -1; Apply: NativeBenesiUnSpheric;
+     Digest: '81D1137909CFAA4DAAB7A3F49A307DE3CBB601B7B62BEC96CCA5FE364C0612AF'),
+    (Name: '_sphereinv'; DE: 1; Apply: Nativesphereinv;
+     Digest: '5F6F9ADD479B391848CEA837FD58EA7163416AD8161EBF9D70F161428EC9944A'),
+    (Name: '_BPolyhedronFromSphere'; DE: -1; Apply: NativeBPolyhedronFromSphere;
+     Digest: 'FA1D46D55324029C4CAF97CAFF31418C7AC094577A13F40E1EDAE622078D832C'),
+    (Name: '_BPolyhedronToSphere'; DE: -1; Apply: NativeBPolyhedronToSphere;
+     Digest: '0881AA1B191FDF28C2B8B9D6CD8CFF5F0A673BA3BDB34E6835935FC9BB54D023'),
+    (Name: '_boxtiling'; DE: -1; Apply: Nativeboxtiling;
+     Digest: 'C80AABD7E838192CE1162927311FE2AE8790D034C85E91F7DFBDA6461EA2F72B'),
+    (Name: '_cylripple'; DE: 0; Apply: Nativecylripple;
+     Digest: 'B1511B4FE99CC99D402A3EDAFF571DEB07EFA0A00AB957C3239C0242BEA4AFEF'),
+    (Name: '_invbisp'; DE: -1; Apply: Nativeinvbisp;
+     Digest: '1C82C52D96794FFEDF6CF59C37B1B9F8E84B1B5FE82BE552B0484539921101F3'),
+    (Name: '_invtorical'; DE: -1; Apply: Nativeinvtorical;
+     Digest: 'E0669C01331D96705128D8D796CFE669F720BB1807BA42F8D96998343F80892A'),
+    (Name: '_DonutTransform'; DE: -1; Apply: NativeDonutTransform;
+     Digest: '0056A4F689BB48AF0941801B1F6B7A9115F34E921E634F0D90BC6AF4CF36772D'),
     (Name: 'QCylIFS'; DE: 20; Apply: NativeQCylIFS;
      Digest: 'C69C2F517DD986A048D939043601C6F5455237F00FA6A18656490745EE2DE15D'),
     (Name: 'wavespIFS'; DE: 20; Apply: NativewavespIFS;
