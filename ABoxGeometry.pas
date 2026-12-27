@@ -27,7 +27,7 @@ type
     Iterations: Integer;
   end;
 
-function InitABoxScene(const Header: TMandHeader10; const Addon: THeaderCustomAddon;
+function InitABoxScene(Header: TMandHeader10; const Addon: THeaderCustomAddon;
   Width, Height: Integer; out Scene: TABoxScene; out Error: string): Boolean;
 { Raw doHybridPasDE result in world units, before scaling and clamping. }
 function ABoxDistance(const Scene: TABoxScene; const Position: TVec3D;
@@ -38,14 +38,14 @@ function TraceABoxPixel(const Scene: TABoxScene; X, Y: Integer; out Hit: TABoxHi
 
 implementation
 
-uses Math, SysUtils;
+uses Math, SysUtils, MandHeaderIO;
 
 function Within(Value, Lower, Upper: Double): Boolean;
 begin
   Result := not IsNan(Value) and (Value >= Lower) and (Value <= Upper);
 end;
 
-function InitABoxScene(const Header: TMandHeader10; const Addon: THeaderCustomAddon;
+function InitABoxScene(Header: TMandHeader10; const Addon: THeaderCustomAddon;
   Width, Height: Integer; out Scene: TABoxScene; out Error: string): Boolean;
 var
   I, J: Integer;
@@ -54,9 +54,17 @@ var
 begin
   Result := False;
   Scene := Default(TABoxScene);
+  ApplyMandRenderDefaults(Header);
   { iFCount is a text export hint. Binary scenes have six slots. }
   Error := 'Expected the alternating formula range to start and end at slot 0';
-  if (Addon.bOptions1 <> 0) or (Addon.bHybOpt1 <> 0) then Exit;
+  if Addon.bOptions1 <> 0 then Exit;
+  // Before ID 42 the repeat slot came from the header. The end slot
+  // follows from the iteration counts, checked below.
+  if Header.MandId < 42 then
+  begin
+    if Header.bVolLightNr <> 0 then Exit;
+  end
+  else if Addon.bHybOpt1 <> 0 then Exit;
   Error := 'Only exterior rendering with analytical DE enabled is supported';
   if (Addon.bOptions2 and 7) <> 0 then Exit;
   Error := 'Only slot 0 may contain an active formula';

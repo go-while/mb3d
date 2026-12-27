@@ -111,14 +111,55 @@ begin
   Check(not TraceABoxPixel(Scene, 99, 100, Hit), 'far plane clipping');
 end;
 
+procedure CheckVersionDefaults;
+var
+  Old: TMandHeader10;
+  Saved: THeaderCustomAddon;
+  Hit: TABoxHit;
+  I: Integer;
+begin
+  Old := Header;
+  Old.MandId := 22;
+  Old.dFOVy := 0;
+  Old.dXmid := 0;
+  Old.dYmid := 0;
+  Old.dZmid := 0;
+  Old.dZstart := -10;
+  Old.dZend := 10;
+  Old.dZoom := 100;
+  Old.RStop := 2;
+  Old.sDEstop := 0.4;
+  Old.bVaryDEstopOnFOV := 0;
+  Old.mZstepDiv := 0.5;
+  Old.sRaystepLimiter := 0;
+  FillChar(Old.hVGrads, SizeOf(Old.hVGrads), 0);
+  for I := 0 to 2 do Old.hVGrads[I,I] := 1;
+  Saved := Addon;
+  Check(InitABoxScene(Old, Saved, 128, 128, Scene, Error), 'ID 22 camera');
+  Check((Scene.StepLimit > 45) and (Scene.StepLimit < 46), 'ID 22 step limit');
+  Check(TraceABoxPixel(Scene, 64, 64, Hit), 'ID 22 center ray');
+  Check(Old.sRaystepLimiter = 0, 'preserve stored limiter');
+  Old.MandId := 20;
+  Old.mZstepDiv := 0;
+  Old.bPlanarOptic := 1;
+  Old.bNewOptions := 1;
+  Old.iOptions := 6;
+  Old.TilingOptions := 17;
+  Saved.bHybOpt1 := $11;
+  Check(InitABoxScene(Old, Saved, 128, 128, Scene, Error) and
+    (Scene.StepFactor = s03), 'ignore unused ID 20 options');
+end;
+
 begin
   LoadParameters;
+  CheckVersionDefaults;
   CheckReference;
   CheckDistance;
   CheckCamera;
   LoadParameters;
   Addon.iFCount := 0;
   Check(InitABoxScene(Header, Addon, 200, 200, Scene, Error), 'text count is optional');
+  Header.MandId := 44;
   Addon.bHybOpt1 := $11;
   Check(not InitABoxScene(Header, Addon, 200, 200, Scene, Error), 'hybrid range');
   Addon.bHybOpt1 := 0;

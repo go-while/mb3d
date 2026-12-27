@@ -187,11 +187,7 @@ begin
     with para do
     begin
       ParseExternFormulas(PTHeaderCustomAddon(PCFAddon));
-      if MandId < 21 then
-      begin
-        if mZstepDiv < s001 then mZstepDiv := s03;
-        bPlanarOptic := 0;
-      end;
+      ApplyMandRenderDefaults(para);
       if MandId < 22 then
       begin
         byColor2Option := 0;
@@ -203,7 +199,6 @@ begin
         Light.TBoptions := (Light.TBoptions and $E07FFFFF) or (((Light.TBoptions and $1F000000) shr 1) or $10000000);
        //light.TBoptions  bit 24..29 Gamma 0..63 -> -32..31 = gamma 0.5..2        bit21-23version
       end;
-      if MandId < 23 then sRaystepLimiter := 1;
       if MandId < 24 then
       begin
         StereoScreenWidth := 1;
@@ -230,16 +225,11 @@ begin
       if MandId < 32 then sDOFZsharp2 := sDOFZsharp;
       if MandId < 33 then iMaxItsF2 := Iterations;
       if MandId < 34 then DEmixColorOption := 0;
-      if MandId < 35 then
-      begin
-        TilingOptions := 0;
-        bDFogIt := 0;
-      end;
+      if MandId < 35 then bDFogIt := 0;
       if MandId < 36 then
       begin
         iAmbCalcTime := 0;
         bSSAO24BorderMirrorSize := 0;
-        iOptions := iOptions and $7FFFFFFB;
       end;
       bStereoMode := 0;  //?
       if sM3dVersion = M3dBeta1796 then
@@ -267,12 +257,10 @@ begin
         bCalc1HSsoft := 0;
         MCoptions := 2;  //secantmode
         MCdiffReflects := 0;
-        iOptions := iOptions and $7FFFFFFD; //turn off Shortdistance check DE
       end;
       if MandId < 42 then
       with PTHeaderCustomAddon(para.PCFAddon)^ do
       begin
-        bNewOptions := 0;
         MCoptions := MCoptions or 16;   //bokeh2
         bVolLightNr := Min(5, bVolLightNr);  //was: repeatfrom
         j := 5;

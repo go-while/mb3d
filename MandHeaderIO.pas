@@ -34,6 +34,8 @@ type
   end;
 
 function SupportedMandHeaderID(MandId: LongInt): Boolean;
+// Apply only when preparing to render. A raw file round trip keeps the original bytes.
+procedure ApplyMandRenderDefaults(var Header: TMandHeader10);
 procedure DecodeLegacyHeader(const Disk: TDiskMandHeader9; var Header: TMandHeader8);
 procedure CopyLegacyParams(const Old: TMandHeader8; var Header: TMandHeader10);
 function ValidMandAuthor(const Name: AnsiString): LongBool;
@@ -75,6 +77,24 @@ const
 function SupportedMandHeaderID(MandId: LongInt): Boolean;
 begin
   Result := (MandId >= 20) and (MandId <= 44);
+end;
+
+procedure ApplyMandRenderDefaults(var Header: TMandHeader10);
+begin
+  with Header do
+  begin
+    if MandId < 21 then
+    begin
+      if mZstepDiv < s001 then mZstepDiv := s03;
+      bPlanarOptic := 0;
+    end;
+    if MandId < 23 then sRaystepLimiter := 1;
+    if MandId < 24 then bStereoMode := 0;
+    if MandId < 35 then TilingOptions := 0;
+    if MandId < 36 then iOptions := iOptions and $FFFB;
+    if MandId < 40 then iOptions := iOptions and $FFFD;
+    if MandId < 42 then bNewOptions := 0;
+  end;
 end;
 
 procedure DecodeLegacyHeader(const Disk: TDiskMandHeader9; var Header: TMandHeader8);
