@@ -1034,21 +1034,23 @@ end;
 procedure TFormulaGUIForm.SelectFormula(FName: String);
 var i: Integer;
     s: String;
-    success: LongBool;
+    success, internal: LongBool;
 begin
     if ListBoxEx15.Visible then ShowListBox(ListBoxEx15, False);
     s := Trim(FName);
     success := False;
     if s <> '' then
     begin
+      internal := isInternFormula(s, i);
       {$IFNDEF CPUI386}
-      if not isInternFormula(s, i) or (i in [7, 8]) then
+      if (internal and (i in [7, 8])) or
+         (not internal and not CanLoadF(s)) then
       begin
-        Mand3DForm.OutMessage('This formula requires Win32.');
+        Mand3DForm.OutMessage('This formula is unavailable in Win64. Check your stock formula directory.');
         Exit;
       end;
       {$ENDIF}
-      if isInternFormula(s, i) then
+      if internal then
       begin
         GetHAddOnFromInternFormula(@Mand3DForm.MHeader, i, TabControl1.TabIndex);
         success := True;
@@ -1378,7 +1380,7 @@ begin
     FGUIFormCreated := True;
     {$IFNDEF CPUI386}
     SpeedButton11.Enabled := False;
-    SpeedButton11.Hint := 'External formulas require Win32';
+    SpeedButton11.Hint := 'Select installed stock formulas from the formula lists';
     JITFormulaBtn.Enabled := False;
     JITFormulaBtn.Hint := 'JIT formulas require Win32';
     {$ENDIF}

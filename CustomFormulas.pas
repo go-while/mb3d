@@ -18,7 +18,7 @@ procedure IniCustomF(CF: PTCustomFormula);
 procedure FreeCF(CF: PTCustomFormula);
 procedure ParseCFfromOld(iFormula: Integer; CF: PTCustomFormula;
                          dOptionValues: array of Double);
-procedure MakeCustomFsFromHeader(Header: TMandHeader10{; isAlt: LongBool});
+function MakeCustomFsFromHeader(Header: TMandHeader10): Boolean;
 procedure SetCFoptionsFromOldF(f: Integer; CF: PTCustomFormula);
 procedure CopyTypeAndOptionFromCFtoHAddon(CF: PTCustomFormula; HA: PTHeaderCustomAddon; fnr: Integer{; bLoadedPars: LongBool});
 function CanLoadCustomFormula(FileName: String; var DEfunction: Integer): Boolean;
@@ -91,7 +91,7 @@ const
 implementation
 
 uses Mand, Math, Dialogs, Windows, Math3D, formulas, FormulaGUI, HeaderTrafos, FormulaCompiler,
-  Classes, CompilerUtil;
+  Classes, CompilerUtil{$IFNDEF CPUI386}, NativeFormulas{$ENDIF};
 
 procedure CheckHybridOptions(pHCA: PTHeaderCustomAddon);
 var x, end1, repeat1, start2, end2, repeat2: Integer;
@@ -127,12 +127,18 @@ begin
 end;
 
 {$IFNDEF CPUI386}
+function StockFromName(const Name: String; out DE: Integer): Boolean;
+begin
+  Result := NativeFormulaName(Name) and
+    CanLoadCustomFormula(IncludeTrailingPathDelimiter(IniDirs[3]) + Name + '.m3f', DE);
+end;
+
 // Check the decoded slots before the legacy name aliases or the GUI can
 // discard a missing formula. Interpolation calls both functions even when
 // a weight is zero. In other modes the counts control which slots run.
 function PortableFormulaError(const Addon: THeaderCustomAddon; Before42: Boolean): String;
 var
-  I, J, Mode, Last, Split: Integer;
+  I, J, Mode, Last, Split, DE: Integer;
   FirstUsed, SecondUsed: Boolean;
   Name: String;
 begin
@@ -155,7 +161,16 @@ begin
     begin
       if (Mode <> 1) and (iItCount = 0) and
          not (Before42 and (Mode = 2) and (I = 0)) then Continue;
-      if (iFnr < 0) or (iFnr > 9) or (iFnr in [7, 8]) then
+      if (Mode <> 1) and (iItCount < 0) then
+        Exit(Format('Invalid iteration count in formula slot %d.', [I + 1]));
+      if (iFnr >= 20) and StockFromName(CustomFtoStr(CustomFname), DE) then
+      begin
+        if (iOptionCount < 0) or (iOptionCount > 16) then
+          Exit(Format('Invalid option count in formula slot %d.', [I + 1]));
+        // A transform updates state without advancing the escape counter.
+        if DE < 0 then Continue;
+      end
+      else if (iFnr < 0) or (iFnr > 9) or (iFnr in [7, 8]) then
       begin
         Name := IntToStr(iFnr);
         if (iFnr >= 20) and (CustomFname[0] <> 0) then
@@ -169,12 +184,10 @@ begin
         Exit(Format('Win64 does not support formula %s in slot %d. Open this scene in Win32.',
           [Name, I + 1]));
       end;
-      if (Mode <> 1) and (iItCount < 0) then
-        Exit(Format('Invalid iteration count in built-in formula slot %d.', [I + 1]));
       if I < Split then FirstUsed := True else SecondUsed := True;
     end;
   if not (FirstUsed or SecondUsed) or ((Mode = 2) and not (FirstUsed and SecondUsed)) then
-    Result := 'Each hybrid must have at least one active formula.';
+    Result := 'Each hybrid must have at least one counted formula.';
 end;
 {$ENDIF}
 
@@ -625,11 +638,12 @@ begin
    end;
 end;
 
-procedure MakeCustomFsFromHeader(Header: TMandHeader10);
+function MakeCustomFsFromHeader(Header: TMandHeader10): Boolean;
 var i, n: Integer;
     CF: PTCustomFormula;
     dOptionVtmp: array[0..15] of Double;
 begin
+    Result := True;
     if (PTHeaderCustomAddon(Header.PCFAddon).bOptions1 and 3) = 1 then n := 1 else n := 5;
     for i := 0 to n do
     with PTHeaderCustomAddon(Header.PCFAddon).Formulas[i] do
@@ -648,9 +662,14 @@ begin
       else
       begin                                          //to not overwrite actual vars with defaults
         if not LoadCustomFormulaFromHeader(CustomFname, CF^, dOptionVtmp) then
-        begin                                       
+        begin
+          {$IFDEF CPUI386}
           iItCount := 0;
           Break;
+          {$ELSE}
+          // The file may have changed after the initial scene validation.
+          Exit(False);
+          {$ENDIF}
         end;
       end;
       FillCustomVBufWithVars(CF, dOptionValue);
@@ -694,6 +713,15 @@ begin
 end;
 
 function CanLoadCustomFormula(FileName: String; var DEfunction: Integer): Boolean;
+{$IFNDEF CPUI386}
+var Entry: PNativeFormula;
+    Body: RawByteString;
+begin
+    Entry := ReadNativeFormula(FileName, Body);
+    Result := Entry <> nil;
+    if Result then DEfunction := Entry^.DE else DEfunction := 0;
+end;
+{$ELSE}
 var n, iVersion, SIMDlevel: Integer;
     f: TextFile;
     s: String;
@@ -708,10 +736,6 @@ begin
 end;
 begin
     Result := False;
-    {$IFNDEF CPUI386}
-    DEfunction := 0;
-    Exit;
-    {$ENDIF}
     AssignFile(f, FileName);
     try
       SIMDlevel := 0;
@@ -739,10 +763,14 @@ begin
       CloseFile(f);
     end;
 end;
+{$ENDIF}
 
 function CanLoadF(FormulaName: String): Boolean;
 var df: Integer;
 begin
+    {$IFNDEF CPUI386}
+    if not NativeFormulaName(FormulaName) then Exit(False);
+    {$ENDIF}
     Result := CanLoadCustomFormula(IncludeTrailingPathDelimiter(IniDirs[3]) + FormulaName + '.m3f', df);
 end;
 
@@ -751,7 +779,14 @@ function LoadCustomFormula(FileName: String; var lCustomFormula: TCustomFormula;
                            bVerbose: LongBool; MinModTime: TDatetime;
                            ParseResult: TJITFormula; const IgnoreCodeError: Boolean): Boolean;
 var n, i, j: Integer;
+    {$IFDEF CPUI386}
     f: TextFile;
+    {$ELSE}
+    Entry: PNativeFormula;
+    Body: RawByteString;
+    Lines: TStringList;
+    Line: Integer;
+    {$ENDIF}
     s, s2, s3: String;
     pb: PByte;
     d: Double;
@@ -768,22 +803,49 @@ const                                                    //DEoption > 0 if analy
     cVars: String = 'DOUBLINTINT64SINGLE';
     sra: array[0..5] of String = (' YZ',' XZ',' XY',' XW',' YW',' ZW');
 
+  function AtEnd: Boolean;
+  begin
+    {$IFDEF CPUI386}
+    Result := EOF(f);
+    {$ELSE}
+    Result := Line >= Lines.Count;
+    {$ENDIF}
+  end;
+
+  procedure ReadLine;
+  begin
+    {$IFDEF CPUI386}
+    Readln(f, s);
+    {$ELSE}
+    if AtEnd then s := '' else
+    begin
+      s := Lines[Line];
+      Inc(Line);
+    end;
+    {$ENDIF}
+  end;
+
   procedure LoadNextStr;
   begin
     repeat
-      Readln(f, s);
+      ReadLine;
       s := Trim(s);
-    until EOF(f) or (s > '');
+    until AtEnd or (s > '');
   end;
 
 begin
     Result := False;
-    {$IFNDEF CPUI386}
-    // .m3f machine code relies on the i386 ABI, even without SIMD flags.
-    if bVerbose then Mand3DForm.OutMessage('External formulas require Win32.');
-    Exit;
-    {$ENDIF}
+    {$IFDEF CPUI386}
     AssignFile(f, FileName);
+    {$ELSE}
+    Entry := ReadNativeFormula(FileName, Body);
+    if Entry = nil then
+    begin
+      if bVerbose then Mand3DForm.OutMessage('Win64 requires an unmodified supported stock formula.');
+      Exit;
+    end;
+    Lines := nil;
+    {$ENDIF}
     if Assigned(ParseResult) then begin
       FreeParseResult := False;
     end
@@ -792,7 +854,14 @@ begin
       FreeParseResult := True;
     end;
     try
-      if FileExists(FileName) then with lCustomFormula do try
+      {$IFDEF CPUI386}
+      if FileExists(FileName) then
+      {$ELSE}
+      Lines := TStringList.Create;
+      Lines.Text := Body;
+      Line := 0;
+      {$ENDIF}
+      with lCustomFormula do try
         Formulaname := ExtractFilename( FileName );
         ParseResult.Formulaname := Copy(Formulaname, 1, Length(Formulaname) - Length('.m3f'));
 
@@ -808,7 +877,9 @@ begin
         dDEscale    := 1;
         dADEscale   := 1;
         dRstop      := 16;
+        {$IFDEF CPUI386}
         Reset(f);
+        {$ENDIF}
         LoadNextStr;
         if s = '[OPTIONS]' then
         begin
@@ -925,12 +996,16 @@ begin
               end;
             end;
           until n = 0;
+          {$IFDEF CPUI386}
           if (hasSIMDlevel and SIMDlevel) < SIMDlevel then
           begin
             s := '';
             if bVerbose then ShowMessage('This computer does not support the SIMD level required by this formula.')
             else Mand3DForm.OutMessage('This computer does not support the SIMD level required by this formula.');
           end;
+          {$ELSE}
+          SIMDlevel := 0;
+          {$ENDIF}
         end;
         Result := (s > '') and (iVersion in [2..actFormulaId]);
         if s > '' then
@@ -1011,6 +1086,7 @@ begin
           until (Length(s) > 0) and (s[1] = '[');
         end;
 
+        {$IFDEF CPUI386}
         if s = '[SOURCE]' then begin
           Code := TStringList.Create;
           try
@@ -1067,18 +1143,27 @@ begin
           Result := (n > 10);
         end;
 
+        {$ELSE}
+        // Never compile [SOURCE] or copy i386 [CODE] into executable memory.
+        if (s <> '[CODE]') or (iDEoption <> Entry^.DE) then Exit(False);
+        repeat LoadNextStr until AtEnd or (s = '[END]');
+        if s <> '[END]' then Exit(False);
+        ThybridIteration(pCodePointer) := Entry^.Apply;
+        bCPmemReserved := False;
+        {$ENDIF}
+
         if Result and (s='[END]') then
         begin
           CFdescription := '';
           n := 0;     //load formula description
           repeat
-            Readln(f, s);
+            ReadLine;
             s := Trim(s);
-          until (Length(s) > 0) or EOF(f);
+          until (Length(s) > 0) or AtEnd;
           if Length(s) > 0 then
           repeat
             CFdescription := CFdescription + s + #13 + #10;
-            if EOF(f) then n := 100 else Readln(f, s);
+            if AtEnd then n := 100 else ReadLine;
             Inc(n);
           until n > 100;
           LastModTime := GetFileModDate(FileName);
@@ -1096,8 +1181,13 @@ begin
       except
         Result := False;
       end;
+      {$IFDEF CPUI386}
       CloseFile(f);
+      {$ENDIF}
   finally
+    {$IFNDEF CPUI386}
+    Lines.Free;
+    {$ENDIF}
     if FreeParseResult then
       ParseResult.Free;
   end;
@@ -1110,16 +1200,18 @@ var s: String;
 begin
     CFdescription := '';
     {$IFNDEF CPUI386}
-    Exit(False);
+    if not NativeFormulaName(CustomFtoStr(CustomFname)) then Exit(False);
     {$ENDIF}
     s := CustomFtoStr(CustomFname) + '.m3f';
     Result := LoadCustomFormula(IncludeTrailingPathDelimiter(IniDirs[3]) + s,
                             lCustomFormula, CustomFname, dOptionVars, False, 0, nil, False);
+    {$IFDEF CPUI386}
     if not Result then
     begin
       Mand3dForm.OutMessage(CustomFtoStr(CustomFname) + ' formula is missing! (Check Ini-dir for formulas)');
       CustomFname[0] := 0;
     end;
+    {$ENDIF}
 end;
 
 function Is4Dtype(Header: TPMandHeader10): LongBool;
@@ -1133,7 +1225,7 @@ begin
     Result := (PCFA.bOptions1 and 3) <> 1;
     if not Result then  //Ipolhybrid
     begin
-      MakeCustomFsFromHeader(Header^);
+      if not MakeCustomFsFromHeader(Header^) then Exit(False);
       Result := (PTCustomFormula(Header.PHCustomF[0]).iDEoption in [4..6]) and
                 (PTCustomFormula(Header.PHCustomF[1]).iDEoption in [4..6]);
       Exit;
@@ -1141,7 +1233,7 @@ begin
     isSingleF(PCFA, n);
     Result := n >= 0;
     if not Result then Exit;
-    MakeCustomFsFromHeader(Header^);
+    if not MakeCustomFsFromHeader(Header^) then Exit(False);
     CheckDEoption(0, PCFA.bHybOpt1 and 7, PCFA, Header.PHCustomF, DEopt);
     Result := DEopt in [4..6];
     if (PCFA.bOptions1 and 3) = 2 then

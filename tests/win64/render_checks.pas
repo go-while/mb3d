@@ -31,8 +31,8 @@ begin
   Addon.Formulas[5].iFnr := 20;
   Check(PortableFormulaError(Addon) = '', 'inactive external slot');
   Addon.Formulas[5].iItCount := 1;
-  PutStringInCustomF(Addon.Formulas[5].CustomFname, 'ABoxMod1');
-  Check(Pos('"ABoxMod1" in slot 6', PortableFormulaError(Addon)) > 0, 'external at end');
+  PutStringInCustomF(Addon.Formulas[5].CustomFname, 'Apollo2D-IFS');
+  Check(Pos('"Apollo2D-IFS" in slot 6', PortableFormulaError(Addon)) > 0, 'external at end');
   Addon.Formulas[5].CustomFname[4] := 10;
   Check(Pos(#10, PortableFormulaError(Addon)) = 0, 'single-line diagnostic');
   Addon.Formulas[5].iItCount := 0;

@@ -31,7 +31,7 @@ This project builds on the work of many talented people:
 
 - Fully ported to **Free Pascal (FPC 3.2.2) / Lazarus 4.4** — Delphi support removed
 - **Headless CLI rendering** for scripting and automation
-- Win32 has the original formula library. The experimental Win64 build currently runs a subset of the built-in formulas.
+- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and selected stock formulas in native Pascal.
 
 ## BUILDING FROM SOURCE
 
@@ -100,10 +100,17 @@ before editing scenes in an experimental build.
 - Win64 supports Integer Power, Real Power, Quaternion, Tricorn, Amazing
   Box, Bulbox, Folding Int Pow and Aexion C. Start with the supplied box or
   `QuatP4hybridJulia.m3p`. The latter combines Quaternion and Integer Power.
-- Use Win32 for external `.m3f` code, the formula compiler, the two test
-  formulas, dIFS and mixed dIFS scenes. Win64 refuses unsupported active
-  slots before loading the scene. Both builds accept up to six slots and
-  parameter ID 44. Neither opens the eight-slot ID 45 format.
+- Try `DEcomb1.m3p`, `MengerTrees.m3p` or `Lenord - The Beanstalk.m3p` for
+  examples using the 22 stock formulas in [NativeFormulas.pas](NativeFormulas.pas).
+  Keep the matching `M3Formulas` files beside the program. Win64 checks each
+  file against its SHA-256 digest using Windows CNG and reads the options
+  from those same bytes. LF and CRLF line endings both work. Even a change
+  in a description requires the original file to be restored.
+- Only native callbacks compiled into the application run on Win64.
+  For other `.m3f` files, the formula compiler, dIFS and the two internal
+  test formulas, use Win32 with trusted input. An unsupported active slot
+  stops the Win64 load. Both builds accept up to six slots and parameter
+  ID 44. Neither opens the eight-slot ID 45 format.
 - Current scene, image, Monte Carlo, animation, tiling and voxel files
   use the Win32 disk header on both builds. Win64 reads animation version
   5. Resave older animations with Win32 first.

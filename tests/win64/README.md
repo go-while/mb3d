@@ -35,13 +35,13 @@ its assembly routines and Lazarus dependencies.
   deterministic stepping. Hybrids, Julia mode, cuts, stereo, tiling and
   smoothed normals are outside this first renderer.
 
-Two additional checks use the application's Lazarus units and Windows
+Further checks use the application's Lazarus units and Windows
 widget set. Build the application first. Use the same compiler, build
 defines, unit paths and target as the application, including its
 `lib/<cpu>-<os>` directory. Compile `orbit_checks.pas` and
 `render_checks.pas` as console programs without the GUI linker option.
 Run each executable from the repository root and check for `PASS` and a
-zero exit status.
+zero exit status. On Win64 also compile `stock_checks.pas` the same way.
 
 - **Orbit** selects the application's actual built-in callbacks. It checks
   all eight built-ins, including integer powers 2 through 8, Julia mode,
@@ -49,6 +49,10 @@ zero exit status.
 - **Render** checks BMP export, the light table and map samples at every alignment.
   On Win64 it allocates above 4 GiB and checks rejected formula slots
   and unsupported modes.
+- **Stock** runs one Win32 reference vector per native callback. It checks
+  the packed options and iteration results and exercises missing, changed,
+  renamed and oversized files, CRLF normalization and invalid hybrids.
+  Leave the unmodified `M3Formulas` directory in place for this check.
 
 ## Application checks
 
@@ -63,7 +67,8 @@ python tests\win64\application_checks.py
 To use Wine on a test host, pass the Wine launcher and the executable name
 as two additional arguments. The script runs the Win64 program with one and
 four workers, compares the visible bytes of the resulting 24-bit BMPs and
-checks the quaternion hybrid. It also checks that an external formula, ID 45
+checks the quaternion hybrid, DEcomb1, MengerTrees and a rotated Amazing
+Surf hybrid. It also checks that an unsupported scene, ID 45
 and an out-of-range dimension fail without producing an image.
 
 For a desktop check, open `M3Parameter/ABoxScale2Start.m3p`, press

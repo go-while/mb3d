@@ -27,15 +27,15 @@ def bitmap(path, width, height):
     return pixels
 
 
-def run(folder, scene, tag, threads=1, width=105, height=77, reject=False):
+def run(folder, scene, tag, threads=1, width=105, height=77, reject=False, scale=1):
     output = Path(folder).name + "\\" + tag + ".bmp"
     path = Path(folder, tag + ".bmp")
     check(not path.exists(), "output already exists")
     check(Path("M3Parameter", scene + ".m3p").is_file(), f"missing scene {scene}")
     cmd = sys.argv[1:] or [r".\Mandelbulb3D64.exe"]
     result = subprocess.run(cmd + ["--render", "M3Parameter\\" + scene + ".m3p",
-                                   "--output", output, "--width", str(width),
-                                   "--height", str(height), "--threads", str(threads)],
+                                   "--output", output, "--width", str(width * scale),
+                                   "--height", str(height * scale), "--threads", str(threads)],
                             timeout=90)
     if reject:
         check(result.returncode == 1 and not path.exists(), f"expected rejection of {tag}")
@@ -51,6 +51,10 @@ if __name__ == "__main__":
         four = run(tmp, "ABoxScale2Start", "four", threads=4)
         check(one == four, "worker count changed ABox colors")
         run(tmp, "QuatP4hybridJulia", "hybrid")
+        # Width and height are the output dimensions. Both files store 2x AA.
+        run(tmp, "DEcomb1", "de-combination", scale=2)
+        run(tmp, "MengerTrees", "menger", scale=2)
+        run(tmp, "Lenord - The Beanstalk", "rotate-then-surf")
         run(tmp, "Test8", "eight-slots", reject=True)
         run(tmp, "ApolloBalloons dIFS", "external", reject=True)
         run(tmp, "ABoxScale2Start", "too-wide", width=30001, reject=True)

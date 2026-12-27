@@ -187,6 +187,10 @@ var dOptionVtmp: array[0..15] of Double;
 begin
     with PHaddon.Formulas[i] do
     begin
+      {$IFNDEF CPUI386}
+      // Inactive slots may not have been checked with the active orbit.
+      if (iFnr >= 20) and ((iOptionCount < 0) or (iOptionCount > 16)) then Exit;
+      {$ENDIF}
       if (iFnr <= InternFormulaMax) and (iFnr >= 0) then
       begin
         SetCFoptionsFromOldF(iFnr, PHCustomF);
@@ -225,6 +229,10 @@ begin
       end
       else
       begin
+        {$IFNDEF CPUI386}
+        // Keep a missing stock slot visible and reject it at render time.
+        if (iFnr >= 20) and ((iItCount <> 0) or ((PHaddon.bOptions1 and 3) = 1)) then Exit;
+        {$ENDIF}
         iItCount := 0;
         iOptionCount := 0;
         iFnr := -1;
@@ -603,7 +611,11 @@ begin
 
       Result.FOVXoff := CalcXoff(@Header) * Width;
       if bPlanarOptic = 2 then Result.FOVXmul := PiM2 / Width else Result.FOVXmul := Result.FOVy / Height;
-      MakeCustomFsFromHeader(Header);
+      if not MakeCustomFsFromHeader(Header) then
+      begin
+        Mand3DForm.OutMessage('Could not reload the scene formulas.');
+        Exit;
+      end;
 
       bIsInterpolHybrid := (PCFA.bOptions1 and 3) = 1;
       if bIsInterpolHybrid then i52 := 1 else i52 := 5;
