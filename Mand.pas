@@ -728,6 +728,9 @@ end;
 
 procedure TriggerRepaint;
 begin
+    // A preview timer can fire while a headless post-effect pumps messages
+    // with no active worker yet. Only the render pipeline owns the CLI image.
+    if HeadlessMode then Exit;
     if (not AFormCreated) or (AnimationForm.AniOption <= 0) then
     begin
       Inc(RepaintCounter);
@@ -2470,13 +2473,16 @@ begin
             if (c = 4) and ((MCalcThreadStats.iAllProcessingOptions and $FFF0) = 0) and
                (MCalcThreadStats.iAllProcessingOptions <> 0) then  //calcambsh only if no more calcs... or repaint seperate also in this function
               RepaintMand3D(True)
-            else if (c < 4) and ((MCalcThreadStats.iAllProcessingOptions and $FFFC) = 0) then
-               RepaintMand3D(True)
+            // Depth of field has already updated the bitmap and cleared
+            // the options. A fresh lighting pass would overwrite that image.
+            else if (c < 4) and (MCalcThreadStats.iAllProcessingOptions <> 0) and
+                    ((MCalcThreadStats.iAllProcessingOptions and $FFFC) = 0) then
+              RepaintMand3D(True)
             else if c > 4 then
               UpdateScaledImageFull;
             // Timer8 owns completion while the final lighting pass is painting.
             // Saving here would capture the image before ambient shadows.
-            if HeadlessMode {$IFNDEF CPUI386}and not isRepainting{$ENDIF} then
+            if HeadlessMode and not isRepainting then
             begin
               SdoAA;
               HeadlessOnRenderComplete(Image1.Picture.Bitmap);

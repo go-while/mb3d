@@ -45,6 +45,31 @@ def run(folder, scene, tag, threads=1, width=105, height=77, reject=False, scale
     return bitmap(path, width, height)
 
 
+def check_effects(folder):
+    # Disable the random ray start and all other automatic passes in each
+    # copy. Compare a completed effect with the same direct image.
+    for scene, tag, option in [
+        ("ABoxScale2Start", "ambient", 149),
+        ("Dainbramage - Hydra", "normals", 331),
+        ("Mandelwerk - Makin seashell", "dof", 181),
+        ("toricaleggs", "reflection", 336),
+    ]:
+        data = bytearray(Path("M3Parameter", scene + ".m3p").read_bytes())
+        check(data[0] <= 44 and data[option] & 1, f"unexpected {tag} fixture")
+        data[16] &= 254
+        data[149] &= 127
+        data[189] = 1
+        for offset in (133, 149, 181, 331, 336):
+            data[offset] &= 254
+        path = Path(folder, tag + ".m3p")
+        path.write_bytes(data)
+        direct = run(folder, scene, tag + "-off", width=96, height=80, source=path)
+        data[option] |= 1
+        path.write_bytes(data)
+        effect = run(folder, scene, tag + "-on", width=96, height=80, source=path)
+        check(effect != direct, f"missing {tag} in saved image")
+
+
 def rejected_slots(folder):
     # The ID 44 addon starts at 840. Change one field at a time in a copy
     # of the active 188-byte height map slot.
@@ -85,6 +110,7 @@ if __name__ == "__main__":
         run(tmp, "Wada basin - Reflect test", "difs-fold", scale=2)
         run(tmp, "dIFS heart shrub otrap", "difs-map", threads=4)
         rejected_slots(tmp)
+        check_effects(tmp)
         run(tmp, "genQuat helix mix", "mixed")
         run(tmp, "Dainbramage - Hydra", "hydra")
         run(tmp, "MutaGenD4B12E71C70D4FD00357_canary~", "sinh", scale=2)
