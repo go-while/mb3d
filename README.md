@@ -84,6 +84,30 @@ Mandelbulb3D.exe --render input.m3p --output result.png [--width 1920] [--height
 
 Supported output formats: PNG, JPG, BMP.
 
+### Win64 geometry preview
+
+The separate console program [MB3DPreview](MB3DPreview.lpr) traces the built-in
+Amazing Box with Pascal math. The Lazarus application above still targets Win32.
+Use FPC 3.2.2 with the x86-64 Windows compiler and units. In a Windows command
+prompt, start in the repository root and run
+
+```bat
+if not exist x64\preview mkdir x64\preview
+fpc -B -Mdelphi -Px86_64 -Twin64 -O2 -dPARAMS_PER_THREAD -dJIT_FORMULA_PREPROCESSING -Fu. -FUx64\preview -FEx64\preview MB3DPreview.lpr
+x64\preview\MB3DPreview.exe M3Parameter\ABoxScale2Start.m3p x64\preview\abox.bmp 512 512
+```
+
+Choose a new BMP name for each run. Omit both dimensions to use the scene size.
+Each dimension must be between 1 and 4,096 pixels. The preview uses the scene's
+camera and palette, a fixed light and a background gradient. It omits the GUI's
+lighting and post-processing passes, so the colors will differ.
+
+The input must be a six-slot parameter file (IDs 20 through 44, add-on version 16)
+with one active Amazing Box in slot zero, analytical distance estimation and a
+standard exterior 3D view. The program reports unsupported settings and returns
+a failing exit status. It never executes external formulas. See the
+[tests and format notes](tests/win64/README.md) for the current limits.
+
 ### Project Files
 
 | File | Description |
