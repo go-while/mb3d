@@ -286,8 +286,10 @@ var i, j: Integer;
 begin
     text := UpperCase(Trim(text));
     ListBoxEx11.Clear;
-    for j := 1 to FGUIFormDropDownButtonCount do
+    // The eleventh list holds the results, the twelfth holds dIFS transforms.
+    for j := 1 to 12 do
     begin
+      if j = 11 then Continue;
       LB := FindComponent('ListBoxEx' + IntToStr(j)) as TListBoxEx;
       if LB <> nil then
       begin
@@ -412,6 +414,7 @@ begin
       LBE.Clear;
       if i = 4 then LBE.Items.Add(' ');
     end;
+    ListBoxEx12.Clear;
     for i := 0 to 6 do AddFormulaName(InternFormulaNames[i], InternFormulasDEfunc[i]);
     AddFormulaName('Aexion C', 0);
     //TESTIFS disable if not wanted
@@ -584,13 +587,14 @@ begin
       if FormsSticky[0] = 0 then
         SetBounds(StrToIntTry(StrFirstWord(IniVal[26]), 844),
                   StrToIntTry(StrLastWord(IniVal[26]), 100), Width, Height);
+      {$IFDEF CPUI386}
       if SupportSSE2 then
+      {$ENDIF}
       begin
         Bevel1.Width := Bevel1.Width + SpeedButtonEx9.Width * 3;
         SpeedButtonEx9.Visible := True;
         SpeedButtonEx10.Visible := True;
         SpeedButtonEx11.Visible := True;
-      //  FGUIFormDropDownButtonCount := 10;
       end;
       MaxLBheight := TabControl1.Height - SpeedButtonEx1.Top - SpeedButtonEx1.Height - 4;
       LoadFormulaNames;

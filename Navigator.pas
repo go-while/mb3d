@@ -799,6 +799,17 @@ begin
       for I := 0 to nThreadCount - 1 do begin
         MCTparas[I]              := getMCTparasFromHeader(NaviHeader, True);
         bGetMCTPverbose       := I = 0;
+        {$IFNDEF CPUI386}
+        if not MCTparas[I].bMCTisValid then
+        begin
+          // The timer would otherwise reuse the invalid state at finer steps.
+          actStepWidth := 0;
+          Timer1.Enabled := False;
+          Mand3DForm.bHideMessages := False;
+          Mand3DForm.OutMessage('Navigator could not prepare the formulas or maps.');
+          Exit;
+        end;
+        {$ENDIF}
         if MCTparas[I].DEoption = 20 then MCTparas[I].iDEAddSteps := 7 else MCTparas[I].iDEAddSteps := 4;
         MakeLightValsFromHeaderLightNavi(@NaviHeader, @NaviLightVals, 1);
         MCTparas[I].ZcMul        := MCTparas[I].ZcMul * 0.00390625;   //because navi uses old light paras

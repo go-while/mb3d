@@ -4,7 +4,7 @@ program render_checks;
 {$apptype console}
 
 uses Interfaces, Windows, Classes, Graphics, SysUtils, TypeDefinitions, Math3D,
-     DivUtils, CustomFormulas, ImageProcess, FileHandling;
+     DivUtils, CustomFormulas, ImageProcess, FileHandling, MB3DMaps;
 
 procedure Check(OK: Boolean; const What: String);
 begin
@@ -122,6 +122,50 @@ begin
   Check(GetTileSize(@H).Y = 1, 'single pixel');
 end;
 
+procedure CheckHeightMapRows;
+const
+  W = 7;
+  H = 5;
+var
+  LM: TLightMap;
+  Lines: TStringList;
+  X, Y, C: Integer;
+  ID: TGUID;
+  Path, Row: String;
+  Pixel: TP3Word;
+begin
+  Check(CreateGUID(ID) = 0, 'height map file name');
+  Path := GetTempDir(False) + GUIDToString(ID) + '.pgm';
+  LM := Default(TLightMap);
+  Lines := TStringList.Create;
+  try
+    Lines.Add('P2');
+    Lines.Add('7 5');
+    Lines.Add('65535');
+    for Y := 0 to H - 1 do
+    begin
+      Row := '';
+      for X := 0 to W - 1 do Row := Row + ' ' + IntToStr(30000 + 100 * Y + X);
+      Lines.Add(Trim(Row));
+    end;
+    Lines.SaveToFile(Path);
+    Check(LoadLightMap(LM, Path, False, False, False, 0), 'load 16-bit PGM');
+    Check((LM.iMapType = 1) and (LM.LMWidth = W) and (LM.LMHeight = H), 'PGM size');
+    Pixel := TP3Word(LM.iLMstart);
+    for Y := 0 to H do
+      for X := 0 to W do
+      begin
+        for C := 0 to 2 do
+          Check(Pixel^[C] = 30000 + 100 * (Y mod H) + X mod W, 'PGM row and wrap pixels');
+        Inc(Pixel);
+      end;
+  finally
+    FreeLightMap(@LM);
+    Lines.Free;
+    DeleteFile(Path);
+  end;
+end;
+
 procedure CheckBitmapExport;
 var
   Source, Saved: Graphics.TBitmap;
@@ -163,6 +207,7 @@ var
   L: TPLightVals;
 begin
   CheckTileLimits;
+  CheckHeightMapRows;
   CheckBitmapExport;
   {$ifdef CPU64}
   CheckSelection;
