@@ -87,12 +87,7 @@ end;
 {$I NativePowers.inc}
 {$I NativeKoch.inc}
 
-// The sample's entire [SOURCE] section is a single assignment. It uses
-// the same file check as the ordinary callbacks and needs no compiler.
-procedure NativeJITTrigExample(var x, y, z, w: Double; It: TPIteration3D);
-begin
-  x := Sinh(x * OptionD(It^.PVar, 16));
-end;
+{$I NativeSources.inc}
 
 // Resolve the packed integer used by the callback. A map channel in a
 // neighboring slot is a color selector and must never cause another load.
@@ -110,7 +105,7 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..102] of TNativeFormula = (
+  Stock: array[0..101] of TNativeFormula = (
     (Name: 'Menger3'; DE: 2; Apply: NativeMenger3;
      Digest: '124A4826E3AF5F7DAA2DF04C0EA809F9BCE3E31DC3A097DEC5B4790889CABC46'),
     (Name: 'SierpHilbert'; DE: 2; Apply: NativeSierpHilbert;
@@ -311,8 +306,6 @@ const
      Digest: '59CE38C714CACA496ED5C8D25694ACD1C7363F1E2F186BC4397BD7B2E3E3AF6C'),
     (Name: 'TrifoxComplexAngles'; DE: 0; Apply: NativeTrifoxComplexAngles;
      Digest: '60AF786F711DA84DF496BE626975C997BE656407057EEC4814566EBA0DA16CC1'),
-    (Name: 'JITTrigExample'; DE: 0; Apply: NativeJITTrigExample;
-     Digest: '929BF1D508B9DC385CDB8A83A202983DE40438F5EEA52CB9EFDA6749A4865F57'),
     (Name: 'logspIFS'; DE: 20; Apply: NativelogspIFS;
      Digest: '2FE7CD3E3BD5EAFD43BCA9BE042E3AF13E2138BAD344B59B16C3ED6E690426A5'),
     (Name: 'Trans-KochIFS'; DE: 21; Apply: NativeTransKochIFS;
@@ -324,6 +317,8 @@ var I: Integer;
 begin
   for I := Low(Stock) to High(Stock) do
     if SameText(Name, Stock[I].Name) then Exit(@Stock[I]);
+  for I := Low(SourceStock) to High(SourceStock) do
+    if SameText(Name, SourceStock[I].Name) then Exit(@SourceStock[I]);
   Result := nil;
 end;
 

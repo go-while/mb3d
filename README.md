@@ -31,7 +31,7 @@ This project builds on the work of many talented people:
 
 - Fully ported to **Free Pascal (FPC 3.2.2) / Lazarus 4.4** — Delphi support removed
 - **Headless CLI rendering** for scripting and automation
-- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 103 stock formulas with native callbacks.
+- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 105 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
 
 ## BUILDING FROM SOURCE
 
@@ -101,7 +101,7 @@ before editing scenes in an experimental build.
   Box, Bulbox, Folding Int Pow and Aexion C. Start with the supplied box or
   `QuatP4hybridJulia.m3p`. The latter combines Quaternion and Integer Power.
 - Try `DEcomb1.m3p`, `MengerTrees.m3p` or `Lenord - The Beanstalk.m3p` for
-  examples using the 103 stock formulas in [NativeFormulas.pas](NativeFormulas.pas).
+  examples using the stock callbacks in [NativeFormulas.pas](NativeFormulas.pas).
   Keep the matching `M3Formulas` files beside the program. Win64 checks each
   file against its SHA-256 digest using Windows CNG and reads the options
   from those same bytes. LF and CRLF line endings both work. Even a change
@@ -118,11 +118,15 @@ before editing scenes in an experimental build.
   `ABoxVSShapes` requires shape 1 through 17. `TrifoxComplexAngles` needs
   positive integer powers for the radius and angle.
 - Only native callbacks compiled into the application run on Win64.
-  For example, the supplied `JITTrigExample` uses a built-in implementation
-  of its single hyperbolic sine expression. No formula source is compiled.
+  Win64 includes native equivalents of 102 binary formulas and all 40
+  supplied Pascal source examples. Three of the source examples are
+  already in `M3Formulas`. To install Edgar Malinovsky's 37 optional formulas,
+  copy the `.m3f` files from `EM_JIT_M3Formulas` into `M3Formulas` before
+  starting Win64. Keep his [credits and notes](EM_JIT_M3Formulas/EM_formulasFULL_readme.txt).
+  The program never compiles a file at runtime.
   The callbacks use Pascal, with one short x87 calculation in `Riemann2`
   to retain precision through the sine operation.
-  For other `.m3f` files, the formula compiler and the two internal
+  For other `.m3f` files and the two internal
   test formulas, use Win32 with trusted input. An unsupported active slot
   stops the Win64 load. Both builds accept up to six slots and parameter
   ID 44. Neither opens the eight-slot ID 45 format.

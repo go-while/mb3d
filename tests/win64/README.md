@@ -53,11 +53,19 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
 - **dIFS** checks both iteration entry points, repeated transforms,
   inside flags, hybrid selection and the winning distance and color.
 - **Stock** compares 71 native callbacks with Win32 reference vectors and
-  checks the supplied `JITTrigExample` expression for 17 inputs. It checks
-  packed options, valid shape and power ranges, and iteration results.
-  It also exercises missing, changed,
-  renamed and oversized files, CRLF normalization and invalid hybrids.
-  Leave the unmodified `M3Formulas` directory in place for this check.
+  all 40 supplied source examples with independent Pascal vectors. It
+  checks `JITTrigExample` against the exponential identity for 17 inputs.
+  Other cases cover packed options, shape and power ranges, iteration
+  results, missing, changed, renamed and oversized files, CRLF normalization
+  and invalid hybrids.
+  Leave the original `M3Formulas` and `EM_JIT_M3Formulas` directories in
+  place for this check.
+
+The normal build uses the checked-in `NativeSources.inc`. To verify it, run
+`python tools/prepare_stock_sources.py` from the checkout with Python 3.8
+or later. The optional `--write` flag regenerates the include after checking
+the pinned source files in `tools/stock_sources.sha256`. Review any change to
+the original code, parameter types or order before changing a digest.
 
 ## Application checks
 
