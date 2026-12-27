@@ -7,7 +7,7 @@ program difs_checks;
   {$fatal The i386 dIFS engine requires register callbacks}
 {$endif}
 
-uses Interfaces, SysUtils, Math, TypeDefinitions, formulas, CustomFormulas, DivUtils, FileHandling;
+uses Interfaces, SysUtils, Math, TypeDefinitions, formulas, CustomFormulas, DivUtils, FileHandling, NativeFormulas;
 
 var
   It: TIteration3Dext;
@@ -106,6 +106,74 @@ begin
     Apply(It.x, It.y, It.z, It.w, @It.C1);
     if IsNaN(Expected) then Check(IsNaN(It.Rout), Name + '.unordered')
     else Check(Abs(It.Rout - Expected) < 1e-12, Name + '.finite');
+  finally
+    FreeCF(@CF);
+  end;
+end;
+
+// Force the lookup path with known channel values. Each projection must
+// call the correct sampler with the render's own maps and the packed ID.
+var
+  Maps: TFormulaMaps;
+  MapCalls: Integer;
+
+function MapSample(Pos: TPVec3D; Number: Integer; Owner: TPFormulaMaps): TVec3D;
+begin
+  Check((Number = 10) and (Owner = @Maps), 'worker map selection');
+  Inc(MapCalls);
+  Result[0] := 0.25;
+  Result[1] := 0.5;
+  Result[2] := 0.75;
+end;
+
+procedure CheckMap(const Name: String; Sphere: Boolean; Expected: Double);
+var
+  CF: TCustomFormula;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  Apply: ThybridIteration;
+  ID: Integer;
+begin
+  IniCustomF(@CF);
+  try
+    PutStringInCustomF(Tag, Name);
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
+    It := Default(TIteration3Dext);
+    It.x := 1;
+    It.Rold := 4;
+    if Name = 'HeightMap2IFS' then
+    begin
+      Values[3] := 0;
+      Values[6] := 0.5;
+      It.x := 0.5;
+    end
+    else
+    begin
+      Values[7] := 0.5;
+      if Name = 'TorusHMVoid' then
+      begin
+        Values[5] := 0.75;
+        Values[6] := 0.25;
+      end;
+    end;
+    FillCustomVBufWithVars(@CF, Values);
+    Check(NativeFormulaMap(CF, ID) and (ID = 10), Name + '.map');
+    It.PVar := CF.pConstPointer16;
+    It.FormulaMaps := @Maps;
+    if Sphere then It.PMapFunc := MapSample else It.PMapFunc2 := MapSample;
+    MapCalls := 0;
+    Apply := ThybridIteration(CF.pCodePointer);
+    Apply(It.x, It.y, It.z, It.w, @It.C1);
+    Check((MapCalls = 1) and (It.Dfree1 = 0.5), Name + '.trap');
+    Check(Abs(It.Rout - Expected) < 1e-12, Name + '.height');
+    if Name = 'HeightMap2IFS' then
+    begin
+      It.x := 0;
+      MapCalls := 0;
+      It.Dfree1 := 0.375;
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 0) and (It.Dfree1 = 0.375), Name + '.origin');
+    end;
   finally
     FreeCF(@CF);
   end;
@@ -279,6 +347,12 @@ var
   Init: Boolean;
 begin
   CheckHybrids;
+  CheckMap('HeightMap2IFS', False, 0.03125);
+  CheckMap('SphereHeightMap', True, 0.125);
+  CheckMap('SphereHMVoid', True, 0.115);
+  CheckMap('CylinderHeightMap', False, 0.125);
+  CheckMap('CylinderHMVoid', False, 0.115);
+  CheckMap('TorusHMVoid', False, 0.075);
   CheckSpiral;
   CheckMinimum('gearIFS', 0, 0, 0, 1.2);
   CheckMinimum('gear2IFS', 0, 0, 0, 0.9);

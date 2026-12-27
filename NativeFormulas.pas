@@ -98,6 +98,12 @@ end;
 function NativeFormulaMap(const Formula: TCustomFormula; out MapNr: Integer): Boolean;
 begin
   if (Formula.pCodePointer = @NativeHeightMapIFS) or
+     (Formula.pCodePointer = @NativeSphereHeightMap) or
+     (Formula.pCodePointer = @NativeCylinderHeightMap) or
+     (Formula.pCodePointer = @NativeCylinderHMVoid) or
+     (Formula.pCodePointer = @NativeTorusHMVoid) or
+     (Formula.pCodePointer = @NativeHeightMap2IFS) or
+     (Formula.pCodePointer = @NativeSphereHMVoid) or
      (Formula.pCodePointer = @NativeMapTranslate) then
     MapNr := OptionI(Formula.pConstPointer16, 12)
   else if Formula.pCodePointer = @NativeABoxMapSFold then
@@ -109,7 +115,19 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..208] of TNativeFormula = (
+  Stock: array[0..214] of TNativeFormula = (
+    (Name: 'SphereHeightMap'; DE: 20; Apply: NativeSphereHeightMap;
+     Digest: '0F2D8CE50C9224C97E27C0458FBB0D9DA4BA25B3573C36BB2CC2FFE7C7A0DA2D'),
+    (Name: 'CylinderHeightMap'; DE: 20; Apply: NativeCylinderHeightMap;
+     Digest: '4039B011B736AA3FDD192AB8BECD17C4BFCB609251DB0F4AD7E9BAD3491B0B57'),
+    (Name: 'CylinderHMVoid'; DE: 20; Apply: NativeCylinderHMVoid;
+     Digest: '3F165F2EE84B20C10034DF3498112223FD0A6E388DFF4D28C43647652126BD58'),
+    (Name: 'TorusHMVoid'; DE: 20; Apply: NativeTorusHMVoid;
+     Digest: 'FBC626DFF80F63FEFF04F80E9C50BE50D72ECF7C3508183F60C8ABA0B7AE847E'),
+    (Name: 'HeightMap2IFS'; DE: 20; Apply: NativeHeightMap2IFS;
+     Digest: '3409D6A8484419F7976FD201F602EC19E12E779F416EF5F2B60F74C7FC7CFC7D'),
+    (Name: 'SphereHMVoid'; DE: 20; Apply: NativeSphereHMVoid;
+     Digest: '21907A43B70F731949AF0DC2324A47177E014F488E3EA3991548C39E982662D7'),
     (Name: 'transform2IFS'; DE: 21; Apply: Nativetransform2IFS;
      Digest: '9B4F0A56E86AE8A8FBB3AD947E0D940440FAAD98279540A43CE8FC5EAE2A4A85'),
     (Name: 'tilingbrickIFS'; DE: 21; Apply: NativetilingbrickIFS;
