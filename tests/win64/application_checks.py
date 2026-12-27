@@ -70,6 +70,30 @@ def check_effects(folder):
         check(effect != direct, f"missing {tag} in saved image")
 
 
+def check_volume(folder):
+    # ID 44 stores the one-based volume light in the low three bits.
+    scene = "KochSurf Sample 6"
+    data = bytearray(Path("M3Parameter", scene + ".m3p").read_bytes())
+    check(data[0] == 44 and data[343] == 0x32, "unexpected volume fixture")
+    for offset in (16, 133, 149, 181, 331, 336):
+        data[offset] &= 254
+    data[149] &= 127
+    path = Path(folder, "volume.m3p")
+
+    def render(light, tag, threads=1, reject=False):
+        data[343] = 0x30 | light
+        path.write_bytes(data)
+        return run(folder, scene, tag, threads=threads, width=200, height=150,
+                   source=path, reject=reject)
+
+    direct = render(0, "no-volume")
+    position = render(2, "positional")
+    check(position == render(2, "positional-four", 4), "volume worker count")
+    check(position != direct, "missing positional light")
+    check(render(1, "directional") != direct, "missing directional light")
+    render(3, "off-light", reject=True)
+
+
 def rejected_slots(folder):
     # The ID 44 addon starts at 840. Change one field at a time in a copy
     # of the active 188-byte height map slot.
@@ -111,6 +135,7 @@ if __name__ == "__main__":
         run(tmp, "dIFS heart shrub otrap", "difs-map", threads=4)
         rejected_slots(tmp)
         check_effects(tmp)
+        check_volume(tmp)
         run(tmp, "genQuat helix mix", "mixed")
         run(tmp, "Dainbramage - Hydra", "hydra")
         run(tmp, "MutaGenD4B12E71C70D4FD00357_canary~", "sinh", scale=2)

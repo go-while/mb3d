@@ -1672,13 +1672,21 @@ begin
       Exit;
     end;
     DisableButtons;
-    if (MHeader.bCalc3D <> 0) and ((MHeader.bVolLightNr and 7) > 0) and
+    if HeadlessMode and (MHeader.bCalc3D <> 0) and ((MHeader.bVolLightNr and 7) > 0) then
+    begin
+      bSRVolLightMapCalculated := False;
+      if ((MHeader.bVolLightNr and 7) > 6) or
+         ((MHeader.Light.Lights[(MHeader.bVolLightNr and 7) - 1].Loption and 3) <> 0) then
+        raise Exception.Create('Selected volume light is unavailable.');
+      if not CalcVolumeMapSync(@MHeader, @HeaderLightVals) then
+        raise Exception.Create('Volume light map calculation failed or was cancelled.');
+      bSRVolLightMapCalculated := True;
+      HeadlessLog(Format('Volume light map ready (%d faces of %d x %d).',
+        [VolumeLightMap.SideCount, VolumeLightMap.CubeSize, VolumeLightMap.CubeSize]));
+    end
+    else if (MHeader.bCalc3D <> 0) and ((MHeader.bVolLightNr and 7) > 0) and
       ((MHeader.Light.Lights[Min(5, (MHeader.bVolLightNr and 7) - 1)].Loption and 3) = 0) then
     begin
-      if HeadlessMode then
-        HeadlessLog('Skipping volume light map (headless)');
-      if not HeadlessMode then
-      begin
       MapCalcWindow.pMap := @VolumeLightMap;
       MapCalcWindow.pHeader := @MHeader;
       MapCalcWindow.PLightVals := @HeaderLightVals;
@@ -1690,7 +1698,6 @@ begin
         Exit;
       end;
       bSRVolLightMapCalculated := True;
-      end;
     end;
     MHeader.iCalcHStime := 0;
     MHeader.iAmbCalcTime := 0;

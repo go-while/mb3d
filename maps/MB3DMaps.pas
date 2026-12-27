@@ -51,6 +51,7 @@ procedure FreeLightMapsInLValsWithRestriction(LVal, LValRestricted: TPLightVals)
 procedure FreeLightMapsInLVals(LVal: TPLightVals);
 procedure MakeSmallLMimage(smallLM, bigLM: TPLightMap);
 function MakeVolumicLightMapThreads(Header: TPMandHeader10; LVals: TPLightVals; PCTS: TPCalcThreadStats): LongBool;
+function CalcVolumeMapSync(Header: TPMandHeader10; LVals: TPLightVals): LongBool;
 function VolLightMapPosPas(vd: TPVec3D): LongBool;
 function VolLightMapPosSSE(vd: TPVec3D): LongBool;
 function GetVolLightMapVecPas(vd: TPSVec): Single;
@@ -269,9 +270,9 @@ begin
     end;
 end;
 
-function MakeVolumicLightMapThreads(Header: TPMandHeader10; LVals: TPLightVals; PCTS: TPCalcThreadStats): LongBool;
-var MCTparas: TMCTparameter;
-    x, ThreadCount, VLnr, VLnrLV: Integer;
+function PrepareVolumeMap(Header: TPMandHeader10; LVals: TPLightVals;
+  PCTS: TPCalcThreadStats; out MCTparas: TMCTparameter): LongBool;
+var x, VLnr, VLnrLV: Integer;
     dTmp, dTmp2: Double;
     sv: TSVec;
     dv: TVec3D;
@@ -341,6 +342,10 @@ begin
           StretchSide1 := CubeSize / (dTmp * 1.75);
           MinDistance := -dTmp * MCTparas.sHSmaxLengthMultiplier;
         end;
+        // Every lookup uses an Integer index within a single face.
+        if (CubeSize < 1) or (Int64(CubeSize) * CubeSize > High(Integer)) or
+           (Int64(CubeSize) * CubeSize * SizeOf(Single) > High(SizeInt)) then
+          Exit(False);
         HalfSize := CubeSize div 2;
         SizeFactor := (CubeSize - 1) * s05;
         CsizeS := CubeSize - 1;
@@ -352,8 +357,16 @@ begin
         Mand3DForm.OutMessage('Error, could not create volumic light map.');
         Result := False;
       end;
-      if not Result then Exit;
+    end;
+end;
 
+function MakeVolumicLightMapThreads(Header: TPMandHeader10; LVals: TPLightVals; PCTS: TPCalcThreadStats): LongBool;
+var MCTparas: TMCTparameter;
+    x, ThreadCount: Integer;
+begin
+    Result := PrepareVolumeMap(Header, LVals, PCTS, MCTparas);
+    if Result then
+    begin
       ThreadCount := Min(Mand3DForm.UpDown3.Position, VolumeLightMap.CubeSize);
       SetLength(CVLMThread, ThreadCount);
       for x := 1 to ThreadCount do
@@ -380,7 +393,7 @@ begin
     end;
 end;
 
-procedure TCalcVolumetricLightMapThread.Execute;
+procedure CalculateVolumeRows(var MCTparas: TMCTparameter; var It3Dext: TIteration3Dext);
 var ps: PSingle;
     bInsideTmp: LongBool;
     x, y, side, HS: Integer;
@@ -484,6 +497,32 @@ begin
     finally
       PCalcThreadStats.CTrecords[iThreadId].isActive := 0;
     end;
+end;
+
+procedure TCalcVolumetricLightMapThread.Execute;
+begin
+    CalculateVolumeRows(MCTparas, It3Dext);
+end;
+
+// The command-line renderer owns no progress window. Finish every face
+// before starting the renderer, without pumping timers while the map is
+// incomplete. Errors propagate to the command-line exception handler.
+function CalcVolumeMapSync(Header: TPMandHeader10; LVals: TPLightVals): LongBool;
+var Params: TMCTparameter;
+    Stats: TCalcThreadStats;
+    It: TIteration3Dext;
+begin
+    MCalcStop := False;
+    Stats := Default(TCalcThreadStats);
+    Stats.pLBcalcStop := @MCalcStop;
+    if not PrepareVolumeMap(Header, LVals, @Stats, Params) then Exit(False);
+    Params.iThreadId := 1;
+    Params.iThreadCount := 1;
+    Stats.iTotalThreadCount := 1;
+    Stats.CTrecords[1].isActive := 1;
+    It := Default(TIteration3Dext);
+    CalculateVolumeRows(Params, It);
+    Result := not MCalcStop;
 end;
 
 procedure MakeSmallLMimage(smallLM, bigLM: TPLightMap);

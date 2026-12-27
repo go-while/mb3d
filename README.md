@@ -152,6 +152,11 @@ Mandelbulb3D.exe --render input.m3p --output result.png [--width 1920] [--height
 
 Supported output formats: PNG, JPG, BMP.
 
+For a scene with volumetric lighting, the command-line renderer builds the
+light map on one thread before starting the requested render workers. The
+selected light must be enabled and directional or positional. If the light
+map cannot be completed, the command exits with an error before saving.
+
 ### Win64 geometry preview
 
 The separate console program [MB3DPreview](MB3DPreview.lpr) traces the built-in

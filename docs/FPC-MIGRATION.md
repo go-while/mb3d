@@ -118,7 +118,7 @@ Build with `-dFPC_DIAG` and run with `--diag` flag to auto-render scenes and exp
 | Feature | Status | Notes |
 |---|---|---|
 | JIT formulas (`.m3f` files) | Untested | ~200+ external formula files contain binary machine code targeting Delphi register calling convention. May need calling convention adapters. |
-| Volume Light Map (headless) | Skipped | `MapCalcWindow` requires GUI. Needs headless-compatible implementation. |
+| Volume Light Map (headless) | Supported | The CLI runs the desktop map calculations synchronously, without the progress window. |
 | Monte Carlo renderer | Untested | Separate rendering pipeline in `CalcMonteCarlo.pas`. |
 | Animation workflow | Untested | `AnimationForm` GUI workflow. |
 | Tiling (Big renders) | Untested | `TilingForm` large-image tiled rendering. |

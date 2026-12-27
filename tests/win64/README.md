@@ -97,7 +97,10 @@ four workers, compares the visible bytes of the resulting 24-bit BMPs and
 checks the quaternion hybrid, DEcomb1, MengerTrees and a rotated Amazing
 Surf hybrid. It renders dIFS with and without a map and a mixed scene.
 Four pairs of small renders check that ambient shadow, normals from depth,
-depth of field and reflections change the saved bitmap.
+depth of field and reflections change the saved bitmap. The volume light
+checks compare directional and positional illumination against the same
+scene with the effect off. They also check worker counts and refusal when
+the selected light is disabled.
 Additional cases cover Hydra, the supplied source example, and a scene
 using the selectable box shapes at 5x antialiasing. An unknown active formula, a missing map,
 ID 45 and an out-of-range dimension must fail without producing an image.
