@@ -64,6 +64,51 @@ begin
   end;
 end;
 
+// CW $027F rounds arithmetic to 53 bits but keeps the x87 exponent range.
+// These ordinary hybrid steps square past the smallest Double, then rescale.
+procedure CheckExponentRange;
+var
+  It: TIteration3Dext;
+  OK1, OK2: Boolean;
+
+  procedure Run(const Name: String; Count: Integer; Scale: Double = 1);
+  var
+    CF: TCustomFormula;
+    Tag: array[0..31] of Byte;
+    Values: array[0..15] of Double;
+    Apply: ThybridIteration;
+    I: Integer;
+  begin
+    IniCustomF(@CF);
+    try
+      PutStringInCustomF(Tag, Name);
+      Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
+      if Name = '_sqr_3D' then Values[0] := Scale;
+      FillCustomVBufWithVars(@CF, Values);
+      It.PVar := CF.pConstPointer16;
+      Apply := ThybridIteration(CF.pCodePointer);
+      for I := 1 to Count do Apply(It.x, It.y, It.z, It.w, @It.C1);
+    finally
+      FreeCF(@CF);
+    end;
+  end;
+
+begin
+  It := Default(TIteration3Dext);
+  It.x := 0.25;
+  Run('_sqr_3D', 8, 0.5);
+  Run('_asdamTrans', 1);
+  OK1 := (It.x = 0.5) and (It.y = 0) and (It.z = 0);
+  It := Default(TIteration3Dext);
+  It.x := 0.5; It.y := 0.5; It.z := 1;
+  It.J1 := It.x; It.J2 := It.y; It.J3 := It.z;
+  Run('_sqr_3D', 8);
+  Run('Benesi2Pow6', 1);
+  OK2 := (It.x = -0.5) and (It.y = 0.5) and (It.z = 0);
+  Check(OK1, '_asdamTrans after repeated squaring');
+  Check(OK2, 'Benesi2Pow6 after repeated squaring');
+end;
+
 // The supplied source example has no Win32 FPC compiler. Compare the
 // native assignment to the exponential identity for sinh instead.
 procedure CheckSourceExample;
@@ -454,6 +499,7 @@ begin
     0.0234396458261479, -0.125, -0.453125, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
   Probe('JIT_IQ_Bulb', 0, 1, 0, 0,
     0.878407624291565, -0.158244620627499, 0.18326161961124, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
+  CheckExponentRange;
   CheckSourceExample;
   CheckOptionRanges;
   Writeln('PASS 180 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');

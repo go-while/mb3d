@@ -74,6 +74,10 @@ arithmetic against the 109 exact binary formulas in
 `ndisasm` on PATH. The tool reads the original instructions as data and
 rejects unknown operations, registers, offsets and stack layouts. Pass
 `--write` to regenerate the include. A normal build needs neither tool.
+The x86-64 arithmetic uses x87 control word 027F during a callback and
+restores the caller's setting on return. The stock check also exercises
+`_asdamTrans` and `Benesi2Pow6` after eight `_sqr_3D` steps. Those orbits
+need the extra exponent range even at 53-bit precision.
 
 ## Application checks
 

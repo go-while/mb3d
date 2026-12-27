@@ -124,8 +124,9 @@ before editing scenes in an experimental build.
   copy the `.m3f` files from `EM_JIT_M3Formulas` into `M3Formulas` before
   starting Win64. Keep his [credits and notes](EM_JIT_M3Formulas/EM_formulasFULL_readme.txt).
   The program never compiles a file at runtime.
-  The callbacks use Pascal, with one short x87 calculation in `Riemann2`
-  to retain precision through the sine operation.
+  The native Pascal callbacks use x87 arithmetic for `Riemann2` and 109
+  straight-line formulas. The latter preserve the Win32 render worker's
+  exponent range through intermediate operations.
   For other `.m3f` files and the two internal
   test formulas, use Win32 with trusted input. An unsupported active slot
   stops the Win64 load. Both builds accept up to six slots and parameter

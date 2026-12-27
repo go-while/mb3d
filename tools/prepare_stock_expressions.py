@@ -122,37 +122,22 @@ def frame(ops):
     return size, saved, body
 
 
-class Value:
-    """Immutable expression dependencies. Formatting happens in creation order."""
-
-    def __init__(self, pattern, inputs, store):
-        self.pattern, self.inputs, self.store = pattern, inputs, store
-        self.uses = 0
-        for x in inputs:
-            x.uses += 1
-
-
-# Win32 offsets are mapped to Pascal fields, never reused as native offsets.
-JULIA = {24: 'It^.J1', 32: 'It^.J2', 40: 'It^.J3', -56: 'ExtIteration(It)^.J4'}
-READ_ONLY = {0: 'It^.C1', 8: 'It^.C2', 16: 'It^.C3', 56: 'It^.Rout'}
+# None of the Win32 register assignments, frame offsets or pointers are
+# usable on Win64. Resolve the access to a named field or local first.
+JULIA = {24: 'J1', 32: 'J2', 40: 'J3', -56: 'J4'}
+READ_ONLY = {0: 'C1', 8: 'C2', 16: 'C3', 56: 'Rout'}
 COORD = {('x', 0): 'x', ('y', 0): 'y', ('z', 0): 'z', ('z', 8): 'w'}
+REG = {'x': 'rcx', 'y': 'rdx', 'z': 'r8', 'w': 'r9'}
 MEMORY = re.compile(r'(qword|dword) \[(e[a-z]{2})([+-]0x[0-9a-f]+)?\]')
-UNARY = {'fabs': 'Abs({})', 'fchs': '(-{})', 'fsqrt': 'Sqrt({})',
-         'fsin': 'Sin({})', 'fcos': 'Cos({})'}
-SYMBOL = {'add': '+', 'sub': '-', 'mul': '*', 'div': '/'}
 
 
 class Formula:
     def __init__(self, slots, size, saved):
         self.slots, self.size, self.saved = slots, size, saved
         self.reg = {'eax': 'x', 'edx': 'y', 'ecx': 'z', 'ebp': 'local'}
-        self.memory, self.outputs = {}, {}
-        self.stack, self.values = [], []
-
-    def expr(self, pattern, *inputs, store=False):
-        value = Value(pattern, inputs, store)
-        self.values.append(value)
-        return value
+        self.params, self.iteration, self.written = False, False, False
+        self.locals, self.coords = set(), set()
+        self.depth, self.lines = 0, []
 
     def move(self, args):
         dst, _, src = args.partition(',')
@@ -174,59 +159,35 @@ class Formula:
         if base == 'params':
             kind = self.slots.get(n)
             require(not write and kind == ('D' if width == 'qword' else 'S'), 'parameter slot')
-            if n < 0:
-                return f'Option{kind}(It^.PVar, {-n})'
-            return f'PDouble(It^.PVar)[{n // 8}]'
+            self.params = True
+            return f'{width} ptr [r10{n:+d}]'
         require(width == 'qword', 'expected Double')
         if base == 'local':
             require(-self.size <= n < 0 and n % 8 == 0, 'local slot')
-            return n
+            require(write or n in self.locals, 'uninitialized local')
+            self.locals.add(n)
+            return f'D{-n // 8}'
+        self.written |= write
         if base == 'iteration':
-            if not write and n in READ_ONLY:
-                return READ_ONLY[n]
-            require(n in JULIA, 'iteration field')
-            return JULIA[n]
+            require(n in JULIA or (not write and n in READ_ONLY), 'iteration field')
+            self.iteration = True
+            if n == -56:
+                return 'qword ptr [rax+TIteration3Dext.J4-TIteration3Dext.C1]'
+            field = JULIA[n] if n in JULIA else READ_ONLY[n]
+            return f'qword ptr [rax+TIteration3D.{field}]'
         require((base, n) in COORD, 'coordinate')
-        return COORD[base, n]
+        key = COORD[base, n]
+        self.coords.add(key)
+        return f'qword ptr [{REG[key]}]'
 
-    def read(self, args):
-        key = self.address(args)
-        if key in self.memory:
-            return self.memory[key]
-        require(isinstance(key, str), 'uninitialized local')
-        return self.expr(key.replace('OptionS(', 'ExpressionSingle('))
-
-    def store(self, args):
-        key = self.address(args, write=True)
-        # FST rounds just the memory copy. The stack still holds the old value.
-        value = self.expr('{}', self.stack[0], store=True)
-        self.memory[key] = value
-        if isinstance(key, str):
-            self.outputs[key] = value
-
-    def binary(self, op, args, index):
-        m = re.fullmatch(r'f(add|sub|mul|div)(r?)(p?)', op)
-        require(m and (not m[2] or m[1] in ('sub', 'div')), 'instruction')
-        pop, to = bool(m[3]), args.startswith('to ')
-        if pop or to:
-            require(index is not None and index > 0 and not (pop and to), 'target')
-            dst, other = index, self.stack[0]
+    def emit(self, op, start=False):
+        # Group a load with the operations on that value, keeping lines short.
+        if start or not self.lines or len(self.lines[-1]) + len(op) > 79:
+            self.lines.append('    ' + op)
         else:
-            dst = 0
-            other = self.read(args) if index is None else self.stack[index]
-        a, b = self.stack[dst], other
-        if m[2]:
-            a, b = b, a
-        if m[1] == 'mul' and a is b:
-            result = self.expr('Sqr({})', a)
-        else:
-            result = self.expr('({} ' + SYMBOL[m[1]] + ' {})', a, b)
-        self.stack[dst] = result
-        if pop:
-            self.stack.pop(0)
+            self.lines[-1] += '; ' + op
 
     def step(self, op, args):
-        st = self.stack
         if op == 'mov':
             self.move(args)
             return
@@ -234,54 +195,69 @@ class Formula:
             return
         target = re.fullmatch(r'(to )?st([0-7])', args)
         i = int(target[2]) if target else None
-        require(i is None or i < len(st), 'stack read')
-        if op == 'fld' and not args.startswith('to '):
-            st.insert(0, self.read(args) if i is None else st[i])
+        require(i is None or i < self.depth, 'stack read')
+        to = bool(target and target[1])
+        if op == 'fld' and not to:
+            arg = f'st({i})' if target else self.address(args)
+            self.emit(f'fld {arg}', start=True)
+            self.depth += 1
         elif op in ('fld1', 'fldz', 'fldpi') and not args:
-            st.insert(0, self.expr({'fld1': '1.0', 'fldz': '0.0', 'fldpi': 'Pi'}[op]))
+            self.emit(op, start=True)
+            self.depth += 1
         else:
-            require(st, 'empty stack')
-            if op in ('fst', 'fstp') and not args.startswith('to '):
-                if i is None:
-                    self.store(args)
-                else:
-                    st[i] = st[0]
-                if op == 'fstp':
-                    st.pop(0)
-            elif op == 'fxch' and i is not None and not target[1]:
-                st[0], st[i] = st[i], st[0]
+            require(self.depth > 0, 'empty stack')
+            if op in ('fst', 'fstp') and not to:
+                arg = f'st({i})' if target else self.address(args, write=True)
+                self.emit(f'{op} {arg}')
+                self.depth -= int(op == 'fstp')
+            elif op == 'fxch' and target and not to:
+                self.emit(f'fxch st({i})', start=True)
             elif op == 'fpatan' and not args:
-                require(len(st) > 1, 'arctangent operands')
-                st[:2] = [self.expr('StockAngle({}, {})', st[1], st[0])]
+                require(self.depth > 1, 'arctangent operands')
+                self.emit(op)
+                self.depth -= 1
             elif op == 'fsincos' and not args:
-                st[:1] = [self.expr('Cos({})', st[0]), self.expr('Sin({})', st[0])]
-            elif op in UNARY and not args:
-                st[0] = self.expr(UNARY[op], st[0])
+                # FSINCOS omits its push for out-of-range arguments.
+                self.emit('fld st(0); fsin; fxch st(1); fcos', start=True)
+                self.depth += 1
+            elif op in ('fabs', 'fchs', 'fsqrt', 'fsin', 'fcos') and not args:
+                self.emit(op)
             else:
-                self.binary(op, args, i)
-        require(len(st) <= 8, 'stack overflow')
+                require(re.fullmatch(r'f(add|mul|subr?|divr?)p?', op), 'instruction')
+                pop = op.endswith('p')
+                if pop or to:
+                    require(target and i > 0 and not (pop and to), 'target')
+                    self.emit(f'{op} st({i}),st(0)')
+                    self.depth -= int(pop)
+                elif target:
+                    self.emit(f'{op} st(0),st({i})')
+                else:
+                    self.emit(f'{op} {self.address(args)}')
+        require(self.depth <= 8, 'stack overflow')
 
     def pascal(self, proc):
-        require(not self.stack and self.outputs, 'unbalanced stack or no output')
-        lines, decl = [], {'D': [], 'T': []}
-        for value in self.values:
-            text = value.pattern.format(*(arg.text for arg in value.inputs))
-            if value.store or (value.inputs and (value.uses > 1 or len(text) > 64)):
-                prefix = 'D' if value.store else 'T'
-                name = prefix + str(len(decl[prefix]) + 1)
-                decl[prefix].append(name)
-                lines.append(f'  {name} := {text};')
-                text = name
-                value.local = name
-            value.text = text
-        # Commit final versions together so an old input can never alias a new one.
-        for key, value in self.outputs.items():
-            lines.append(f'  {key} := {value.local};')
-        header = [f'procedure {proc}(var x, y, z, w: Double; It: TPIteration3D);', 'var']
-        for names in decl.values():
-            for start in range(0, len(names), 12):
-                header.append('  ' + ', '.join(names[start:start + 12]) + ': Double;')
-        return '\n'.join(header + ['begin'] + lines + ['end;', ''])
+        require(self.depth == 0 and self.written, 'unbalanced stack or no output')
+        lines = [f'procedure {proc}(var x, y, z, w: Double; It: TPIteration3D);',
+                 'var SavedCW, TargetCW: Word;']
+        if self.locals:
+            names = [f'D{-n // 8}' for n in sorted(self.locals, reverse=True)]
+            lines.append('    ' + ', '.join(names) + ': Double;')
+        lines.extend(['begin', '  asm', '    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW'])
+        regs = []
+        if self.iteration or self.params:
+            lines.append('    mov rax,It')
+            regs.append('rax')
+        if self.params:
+            lines.append('    mov r10,[rax+TIteration3D.PVar]')
+            regs.append('r10')
+        coords = [key for key in REG if key in self.coords]
+        if coords:
+            lines.append('    ' + '; '.join(f'mov {REG[k]},{k}' for k in coords))
+            regs.extend(REG[k] for k in coords)
+        lines.extend(self.lines)
+        lines.append('    fnclex; fldcw SavedCW')
+        lines.append('  end [' + ','.join(repr(r) for r in regs) + '];')
+        return '\n'.join(lines + ['end;', ''])
 
 
 def translate(folder, filename, digest, de):
@@ -326,15 +302,14 @@ def generate():
     return '\n'.join([
         '// Generated by tools/prepare_stock_expressions.py. See the M3Formulas files',
         '// for each original formula, its parameters and author credits.',
-        '// D variables are stores, T variables hold reused or long expressions.',
-        '// Win64 uses Double for both. Assign the final outputs together.',
-        '',
-        'function ExpressionSingle(P: Pointer; Distance: PtrUInt): Double; inline;',
-        'begin',
-        '  Result := OptionS(P, Distance);',
-        'end;',
+        '// Keep the Win32 worker precision and extended exponent range until',
+        '// an explicit store. D variables are the original Double spills.',
+        '// RCX/RDX/R8/R9 address x/y/z/w. RAX points to It, R10 to its PVar.',
+        '{$push}',
+        '{$asmmode intel}',
         '',
         *procedures,
+        '{$pop}',
         'const',
         f'  StockExpressions: array[0..{len(entries)-1}] of TNativeFormula = (',
         ',\n'.join(entries),
