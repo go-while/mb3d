@@ -47,12 +47,26 @@ begin
   z := OperatorReciprocal(z, It^.PVar, True);
 end;
 
+// Keep the Win32 worker's exponent range until the final store. Even a
+// subnormal orbit can give a normal logarithm or square root after scaling.
+{$push}
+{$asmmode intel}
 function AxisLog(V: Double; P: Pointer): Double;
-var A: Double;
+var
+  SavedCW, TargetCW: Word;
+  SignCopy, Value: Double;
 begin
-  A := V * OptionD(P, 32) + OptionD(P, 16);
-  Result := OptionD(P, 40) * Math.Log2(Abs(A) + Abs(OptionD(P, 24)));
-  if PInt64(@A)^ < 0 then Result := -Result;
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r10,P
+    fld V; fmul qword ptr [r10-32]; fadd qword ptr [r10-16]
+    fst SignCopy
+    fabs; fld qword ptr [r10-24]; fabs; faddp
+    fld qword ptr [r10-40]; fxch st(1); fyl2x
+    fstp Value
+    fnclex; fldcw SavedCW
+  end ['r10'];
+  if PInt64(@SignCopy)^ < 0 then Result := -Value else Result := Value;
 end;
 
 procedure NativeLogX(var x, y, z, w: Double; It: TPIteration3D);
@@ -73,10 +87,21 @@ end;
 // The supplied _SinhX uses the signed log above. Only Y and Z use
 // log2(A + sqrt(A*A + 1)), with a shift applied to the result.
 function AxisSinh(V: Double; P: Pointer): Double;
-var A: Double;
+var
+  SavedCW, TargetCW: Word;
+  Value: Double;
 begin
-  A := V * OptionD(P, 32) + OptionD(P, 16);
-  Result := OptionD(P, 40) * Math.Log2(A + Sqrt(Sqr(A) + 1)) - OptionD(P, 24);
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r10,P
+    fld V; fmul qword ptr [r10-32]; fadd qword ptr [r10-16]
+    fld st(0); fmul st(0),st(0); fld1; faddp; fsqrt; faddp
+    fld qword ptr [r10-40]; fxch st(1); fyl2x
+    fsub qword ptr [r10-24]
+    fstp Value
+    fnclex; fldcw SavedCW
+  end ['r10'];
+  Result := Value;
 end;
 
 procedure NativeSinhY(var x, y, z, w: Double; It: TPIteration3D);
@@ -90,12 +115,25 @@ begin
 end;
 
 function AxisRoot(V: Double; P: Pointer): Double;
-var A: Double;
+var
+  SavedCW, TargetCW: Word;
+  Value: Double;
 begin
-  A := V * OptionD(P, 32) + OptionD(P, 16);
-  Result := Sqrt(Abs(A));
-  if A < 0 then Result := -Result;
-  Result := Result / OptionD(P, 40) + OptionD(P, 24);
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r10,P
+    fld V; fmul qword ptr [r10-32]; fadd qword ptr [r10-16]
+    ftst; fnstsw ax
+    fabs; fsqrt
+    test ah,1
+    jz @positive
+    fchs
+  @positive:
+    fdiv qword ptr [r10-40]; fadd qword ptr [r10-24]
+    fstp Value
+    fnclex; fldcw SavedCW
+  end ['r10','rax'];
+  Result := Value;
 end;
 
 procedure NativeHopSqrtX(var x, y, z, w: Double; It: TPIteration3D);
@@ -113,12 +151,32 @@ begin
   z := AxisRoot(z, It^.PVar);
 end;
 
+// The negative branch multiplies the original signed input by fixSq-A.
+// Its zero has a sign that the next reciprocal transform observes.
 function AxisSquare(V: Double; P: Pointer): Double;
-var A: Double;
+var
+  SavedCW, TargetCW: Word;
+  Value: Double;
 begin
-  A := V * OptionD(P, 32) + OptionD(P, 16);
-  Result := Abs(A) * (A - OptionD(P, 24)) / OptionD(P, 40) - OptionD(P, 16);
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r10,P
+    fld V; fmul qword ptr [r10-32]; fadd qword ptr [r10-16]
+    ftst; fnstsw ax; fld st(0)
+    test ah,1
+    jz @positive
+    fchs; fadd qword ptr [r10-24]
+    jmp @product
+  @positive:
+    fsub qword ptr [r10-24]
+  @product:
+    fmulp; fdiv qword ptr [r10-40]; fsub qword ptr [r10-16]
+    fstp Value
+    fnclex; fldcw SavedCW
+  end ['r10','rax'];
+  Result := Value;
 end;
+{$pop}
 
 procedure NativeNeoSqrX(var x, y, z, w: Double; It: TPIteration3D);
 begin

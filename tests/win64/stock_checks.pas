@@ -69,7 +69,8 @@ end;
 procedure CheckExponentRange;
 var
   It: TIteration3Dext;
-  OK1, OK2: Boolean;
+  OK1, OK2, SignedResult, FiniteLog, FiniteRoot: Boolean;
+  Small: Double;
 
   procedure Run(const Name: String; Count: Integer; Scale: Double = 1);
   var
@@ -84,6 +85,8 @@ var
       PutStringInCustomF(Tag, Name);
       Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
       if Name = '_sqr_3D' then Values[0] := Scale;
+      if Name = '_NeoSqrY' then Values[1] := -1;
+      if (Name = '_SinhX') or (Name = '_HopSqrtX') then Values[2] := 0.125;
       FillCustomVBufWithVars(@CF, Values);
       It.PVar := CF.pConstPointer16;
       Apply := ThybridIteration(CF.pCodePointer);
@@ -105,6 +108,24 @@ begin
   Run('_sqr_3D', 8);
   Run('Benesi2Pow6', 1);
   OK2 := (It.x = -0.5) and (It.y = 0.5) and (It.z = 0);
+  It := Default(TIteration3Dext);
+  It.y := -1;
+  Run('_NeoSqrY', 1);
+  Run('_reciprocalY2', 1);
+  SignedResult := It.y = -2;
+  It := Default(TIteration3Dext);
+  It.x := 7/128;
+  Run('_sqr_3D', 8);
+  Small := It.x;
+  Run('_SinhX', 1);
+  FiniteLog := Abs(It.x + 1076 * 0.367879441) < 1e-12;
+  It.x := Small;
+  Run('_HopSqrtX', 1);
+  // 2^-538 is normal. Comparing the exact bits also rejects zero.
+  FiniteRoot := PQWord(@It.x)^ = (QWord(1023 - 538) shl 52);
+  Check(SignedResult, '_NeoSqrY then _reciprocalY2');
+  Check(FiniteLog, '_SinhX logarithm after repeated squaring');
+  Check(FiniteRoot, '_HopSqrtX root after repeated squaring');
   Check(OK1, '_asdamTrans after repeated squaring');
   Check(OK2, 'Benesi2Pow6 after repeated squaring');
 end;
