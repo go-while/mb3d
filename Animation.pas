@@ -169,7 +169,6 @@ type
     procedure SetScrollButton;
     procedure StartCalc;
     procedure ShowProjectName;
-    procedure EndRendering;
   protected
     procedure WmThreadReady(var Msg: TMessage); message WM_ThreadReady;
   public
@@ -201,6 +200,7 @@ type
     procedure DisableButtons;
     procedure EnableButtons;
     procedure NextSubFrame;
+    procedure EndRendering;
     function LoadAni(FileName: String): Boolean;
     procedure SaveAni(const FileName: String);
     procedure WndProc(var Message: TMessage); override;
