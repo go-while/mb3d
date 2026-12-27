@@ -212,7 +212,7 @@ implementation
 
 uses Mand, Math3D, PaintThread, ImageProcess, HeaderTrafos, Tiling, CommDlg,
   PostProcessForm, DivUtils, CalcMonteCarlo, CustomFormulas, FileHandling,
-  LightAdjust, MB3DMaps, Math, ColorOptionForm, DateUtils;
+  LightAdjust, MB3DMaps, Math, ColorOptionForm, DateUtils, MandFileIO, MandHeaderIO;
 
 {$R *.lfm}
 
@@ -934,20 +934,22 @@ begin
 end;
 
 procedure TMCForm.SaveM3C;
-var f: file;
+var Stream: TFileStream;
+    Disk: TDiskMandHeader10;
+    Addon: THeaderCustomAddon;
 begin
     Screen.Cursor := crHourGlass;
     Application.ProcessMessages;
     try
-      AssignFile(f, ChangeFileExtSave(SaveFName, '.m3c'));
-      Rewrite(f, 1);
-      InsertAuthorsToPara(@MCparas, Authors);
-      BlockWrite(f, MCparas, SizeOf(MCparas));
-      IniHeaderPointers;
-      MCHAddon.bHCAversion := 16;
-      BlockWrite(f, MCHAddon, SizeOf(THeaderCustomAddon));
-      BlockWrite(f, siLightMC[0], SizeOf(TMCrecord) * Length(siLightMC));
-      CloseFile(f);
+      Disk := CurrentDiskHeader(MCparas, Authors);
+      Addon := MCHAddon;
+      Addon.bHCAversion := MandAddonVersion;
+      Stream := TFileStream.Create(ChangeFileExtSave(SaveFName, '.m3c'), fmCreate);
+      try
+        WriteMandMC(Stream, Disk, Addon, siLightMC);
+      finally
+        Stream.Free;
+      end;
     finally
       Screen.Cursor := crDefault;
     end;
@@ -978,7 +980,11 @@ begin
 end;
 
 procedure TMCForm.Button9Click(Sender: TObject);   //open mc
-var f: file;
+var Stream: TFileStream;
+    Disk: TDiskMandHeader10;
+    Addon: THeaderCustomAddon;
+    Pixels: array of TMCrecord;
+    Count: Int64;
 begin
     MCCalcStop := True;
     Inc(MCRepaintCounter);
@@ -990,25 +996,34 @@ begin
     end;
     if OPDmc.Execute then
     begin
-      SetDialogName(SaveDialog3, OPDmc.FileName);
-      SaveFName := OPDmc.FileName;
-      CheckBox5.Enabled := True;
       Screen.Cursor := crHourGlass;
       Application.ProcessMessages;
       try
-        AssignFile(f, ChangeFileExt(OPDmc.FileName, '.m3c'));
-        Reset(f, 1);
-        BlockRead(f, MCparas, SizeOf(MCparas));
-        BlockRead(f, MCHAddon, SizeOf(THeaderCustomAddon));
-        SetLength(siLightMC, MCparas.Width * MCparas.Height);
-        BlockRead(f, siLightMC[0], SizeOf(TMCrecord) * Length(siLightMC));
-        CloseFile(f);
+        Stream := TFileStream.Create(ChangeFileExt(OPDmc.FileName, '.m3c'), fmOpenRead or fmShareDenyWrite);
+        try
+          if not ReadMandScene(Stream, mfMonteCarlo, Disk, Addon) then
+            raise EReadError.Create('Incomplete or unsupported Monte Carlo file');
+          Count := Int64(Disk.Width) * Disk.Height;
+          if Count > High(SizeInt) div SizeOf(TMCrecord) then
+            raise EReadError.Create('Monte Carlo buffer is too large');
+          SetLength(Pixels, Count);
+          ReadMandPixels(Stream, Pixels[0], Count * SizeOf(TMCrecord));
+        finally
+          Stream.Free;
+        end;
+        if not TryDecodeMandHeader(Disk, MCparas) then
+          raise EReadError.Create('Unsupported Monte Carlo header');
+        Authors := DecodeMandAuthors(Disk);
+        MCHAddon := Addon;
+        IniHeaderPointers;
+        siLightMC := Pixels;
+        SetDialogName(SaveDialog3, OPDmc.FileName);
+        SaveFName := OPDmc.FileName;
+        CheckBox5.Enabled := True;
         withZBuffer := False;
         WithZBufferCbx.Checked := False;
       finally
         Screen.Cursor := crDefault;
-        Authors := ExtractAuthorsFromPara(@MCparas);
-        IniHeaderPointers;
       end;
       FitImageSize;
       Label33.Caption := 'Parameters version: ' + ProgramVersionStr(MCparas.sM3dVersion, M3dSubRevision);

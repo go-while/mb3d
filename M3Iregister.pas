@@ -53,7 +53,7 @@ var
 
 implementation
 
-uses FileHandling, Math3D, DivUtils, Types;
+uses FileHandling, Math3D, DivUtils, Types, Math, MandHeaderIO, MandFileIO;
 
 {procedure Register;
 begin
@@ -271,8 +271,11 @@ var FileStream: TFileStream;
 begin
     if not FileExists(Filename) then Exit;
     FileStream := TFileStream.Create(Filename, fmOpenRead);      {[fsmRead]}
-    LoadFromStream(FileStream);
-    FileStream.Free;
+    try
+      LoadFromStream(FileStream);
+    finally
+      FileStream.Free;
+    end;
 end;
 
 procedure TM3IGraphic.LoadFromStream(Stream: TStream);    //only if preview image is contained?
@@ -286,41 +289,38 @@ var {SL5: TsiLight5;
     aspect, sFOV, wid1d: Single;
     SPosX, SPosY, SPosXadd, SPosYadd, SPosYstart: TSVec;
     PaintVGrads: TMatrix3; }
-    MID, Wid, Hei, iAdr, nx, ny, LineSize, xx, yy, YAdr: Integer;   // MandId, Width, Height
+    Wid, Hei, nx, ny, LineSize, xx, yy: Integer;
+    iAdr, YAdr: Int64;
+    Disk: TDiskMandHeader10;
+    Addon: THeaderCustomAddon;
+    Layout: TMandLayout;
     dx, dy: Double;
     pc: PCardinal;
- //   buf: array of Cardinal;
 label lab1;
 begin
     try
       if PixelFormat <> pf32bit then PixelFormat := pf32bit;
-      Stream.Seek(0, soBeginning);
-      Stream.Read(MID, 4);
-      if MID < 20 then goto lab1;
-      Stream.Read(Wid, 4);
-      Stream.Read(Hei, 4);
-      if (Wid < 4) or (Hei < 4) or (Wid > 65000) or (Hei > 65000) then goto lab1;
-      if Wid > Hei * 1.4 then SetSize(152, (Hei * 152) div Wid)
-                         else SetSize((Wid * 210) div Hei, 210);
+      if not ReadMandScene(Stream, mfImage, Disk, Addon, True) or
+         not MandLayout(Disk, mfImage, Layout) then goto lab1;
+      Wid := Layout.Width;
+      Hei := Layout.Height;
+      iAdr := Stream.Position;
+      if (Wid < 4) or (Hei < 4) or (Stream.Size = iAdr) then goto lab1;
+      if Wid > Hei * 1.4 then SetSize(152, Max(2, (Hei * 152) div Wid))
+                         else SetSize(Max(2, (Wid * 210) div Hei), 210);
       LineSize := Wid * 4;
-    //  SetLength(buf, Wid);
       dx := (Wid - 1) / (Width - 1);
       dy := (Hei - 1) / (Height - 1);
-
-      iAdr := SizeOf(TMandHeader10) + Wid * Hei * SizeOf(TsiLight5) + SizeOf(THeaderCustomAddon);
-      if Stream.Size < iAdr + LineSize * Hei then goto lab1;
-
-      Stream.Seek(iAdr, soBeginning);
       for ny := 0 to Height - 1 do
       begin
         pc := ScanLine[ny];
         yy := Round(ny * dy);
-        YAdr := yy * LineSize + iAdr;
+        YAdr := Int64(yy) * LineSize + iAdr;
         for nx := 0 to Width - 1 do
         begin
           xx := Round(nx * dx);
           Stream.Seek(YAdr + xx * 4, soBeginning);
-          Stream.Read(pc^, 4);
+          Stream.ReadBuffer(pc^, 4);
           Inc(pc);
         end;
       end;
@@ -502,46 +502,40 @@ begin
 end;
 
 procedure TM3CGraphic.LoadFromStream(Stream: TStream);
-var MID, Wid, Hei, iAdr, nx, ny, LineSize, xx, yy, YAdr: Integer;
+var Wid, Hei, nx, ny, LineSize, xx, yy: Integer;
+    iAdr, YAdr: Int64;
+    Disk: TDiskMandHeader10;
+    Addon: THeaderCustomAddon;
     dx, dy, pSContrast: Double;
     pc: PCardinal;
     sMC: TMCrecord;
- //   buf: array of Cardinal;
     sv1: TSVec;
-    MCcontrast: Byte;
 label lab1;
 begin
     try
       if PixelFormat <> pf32bit then PixelFormat := pf32bit;
-      Stream.Seek(0, soBeginning);
-      Stream.Read(MID, 4);
-      if MID < 20 then goto lab1;
-      Stream.Read(Wid, 4);
-      Stream.Read(Hei, 4);
-      if (Wid < 4) or (Hei < 4) or (Wid > 65000) or (Hei > 65000) then goto lab1;
-      if Wid > Hei * 1.4 then SetSize(152, (Hei * 152) div Wid)
-                         else SetSize((Wid * 210) div Hei, 210);
-      Stream.Seek(423 {Off(TMandHeader10.MCcontrast)}, soBeginning);
-      Stream.Read(MCcontrast, 1);
-      pSContrast := (Sqr(MCcontrast + 128) * 2.25 / 65536 + 1.75) * 0.25;
+      if not ReadMandScene(Stream, mfMonteCarlo, Disk, Addon) then goto lab1;
+      Wid := Disk.Width;
+      Hei := Disk.Height;
+      if (Wid < 4) or (Hei < 4) then goto lab1;
+      if Wid > Hei * 1.4 then SetSize(152, Max(2, (Hei * 152) div Wid))
+                         else SetSize(Max(2, (Wid * 210) div Hei), 210);
+      pSContrast := (Sqr(Disk.MCcontrast + 128) * 2.25 / 65536 + 1.75) * 0.25;
       LineSize := Wid * SizeOf(TMCrecord);
-    //  SetLength(buf, Wid);
       dx := (Wid - 1) / (Width - 1);
       dy := (Hei - 1) / (Height - 1);
-      iAdr := SizeOf(TMandHeader10) + SizeOf(THeaderCustomAddon);
-      if Stream.Size < iAdr + LineSize * Hei then goto lab1;
-//BlockWrite(f, siLightMC[0], SizeOf(TMCrecord) * Length(siLightMC));
- //     Stream.Seek(iAdr, soBeginning);
+      iAdr := Stream.Position;
       for ny := 0 to Height - 1 do
       begin
         pc := ScanLine[ny];
         yy := Round(ny * dy);
-        YAdr := yy * LineSize + iAdr;
+        YAdr := Int64(yy) * LineSize + iAdr;
         for nx := 0 to Width - 1 do
         begin
           xx := Round(nx * dx);
           Stream.Seek(YAdr + xx * SizeOf(TMCrecord), soBeginning);
-          Stream.Read(sMC, SizeOf(TMCrecord));
+          Stream.ReadBuffer(sMC, SizeOf(TMCrecord));
+          pc^ := 0;
           if sMC.RayCount > 0 then
           begin
             sv1[0] := MCRGBtoDouble(@sMC.Red) * pSContrast;
@@ -567,8 +561,11 @@ var FileStream: TFileStream;
 begin
     if not FileExists(Filename) then exit;
     FileStream := TFileStream.Create(Filename, fmOpenRead);      {[fsmRead]}
-    LoadFromStream(FileStream);
-    FileStream.Free;
+    try
+      LoadFromStream(FileStream);
+    finally
+      FileStream.Free;
+    end;
 end;
 
 

@@ -343,9 +343,9 @@ begin
         x1 := Ecos2 * x2 + Esin2 * z2;  // rotate Y axis
         y1 := y2;
         z1 := Ecos2 * z2 - Esin2 * x2;
-        PDouble(Integer(@hVGrads[0,0]) + i * 24)^ := Ecos3 * x1 + Esin3 * y1;  // rotate Z axis
-        PDouble(Integer(@hVGrads[0,1]) + i * 24)^ := Ecos3 * y1 - Esin3 * x1;
-        PDouble(Integer(@hVGrads[0,2]) + i * 24)^ := z1;
+        hVGrads[i,0] := Ecos3 * x1 + Esin3 * y1;  // rotate Z axis
+        hVGrads[i,1] := Ecos3 * y1 - Esin3 * x1;
+        hVGrads[i,2] := z1;
       end;
     end;
 end;

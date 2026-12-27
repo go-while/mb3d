@@ -5,8 +5,12 @@ unit FileHandling;
 interface
 
 uses Windows, LightAdjust, SysUtils, Graphics, TypeDefinitions,
-     SyncObjs, Classes, Controls, Dialogs, ExtDlgs;
+     SyncObjs, Classes, Controls, Dialogs, ExtDlgs, MandHeaderIO;
 
+function CurrentDiskHeader(const Header: TMandHeader10;
+  const Authors: AuthorStrings): TDiskMandHeader10;
+procedure SaveParameterFile(const FileName: string; const Header: TMandHeader10;
+  const Authors: AuthorStrings);
 procedure LoadFullM3I(var Header: TMandHeader10; Filename: String);
 function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool): Boolean;
 //function LoadParsFromStream(var Para10: TMandHeader10; var Stream: TStream): Boolean;
@@ -93,7 +97,32 @@ implementation
 
 uses Mand, ImageProcess, Clipbrd, DivUtils, Math, CustomFormulas, HeaderTrafos,
      Animation, FormulaGUI, Navigator, AniPreviewWindow, Interpolation, Tiling,
-     Math3D, Forms, MB3DMaps, Undo, ZBuf16BitGen, Types;
+     Math3D, Forms, MB3DMaps, Undo, ZBuf16BitGen, Types, MandFileIO, MandTextIO;
+
+function CurrentDiskHeader(const Header: TMandHeader10;
+  const Authors: AuthorStrings): TDiskMandHeader10;
+begin
+  if not TryBuildMandHeader(Header, Authors, actMandId, M3dVersion, Result) then
+    raise EWriteError.Create('Unsupported Mandelbulb header version');
+end;
+
+procedure SaveParameterFile(const FileName: string; const Header: TMandHeader10;
+  const Authors: AuthorStrings);
+var
+  Disk: TDiskMandHeader10;
+  Addon: THeaderCustomAddon;
+  Stream: TFileStream;
+begin
+  Disk := CurrentDiskHeader(Header, Authors);
+  Addon := PTHeaderCustomAddon(Header.PCFAddon)^;
+  Addon.bHCAversion := MandAddonVersion;
+  Stream := TFileStream.Create(FileName, fmCreate);
+  try
+    WriteMandParams(Stream, Disk, Addon);
+  finally
+    Stream.Free;
+  end;
+end;
 
 function FileIsBigger1(Fname: String): LongBool;
 var F: TSearchRec;
@@ -539,7 +568,6 @@ end;
 procedure StoreHistoryPars(var pars: TMandHeader10);
 var tmpHF: String;
     dt: TDateTime;
-    f: file;
 begin        //todo: store last header+haddon, comparemem of both if changed then save ... +verify every 5 minutes (lighting+postpro changes)
   try
     dt := Now;
@@ -548,20 +576,7 @@ begin        //todo: store last header+haddon, comparemem of both if changed the
     tmpHF := IncludeTrailingPathDelimiter(tmpHF) + TimeToStrHistory(dt);
     if Mand3DForm.Caption <> 'Mandelbulb 3D' then tmpHF := tmpHF + ' ' + ChangeFileExt(Mand3DForm.Caption, '');
     tmpHF := tmpHF + '.m3p';
-    try
-      AssignFile(f, tmpHF);
-      Rewrite(f, 1);
-      InsertAuthorsToPara(@pars, Mand3DForm.Authors);
-      try
-        BlockWrite(f, pars, SizeOf(pars));
-      finally
-        Mand3DForm.IniMHeader;
-      end;
-      PTHeaderCustomAddon(pars.PCFAddon)^.bHCAversion := 16;
-      BlockWrite(f, PTHeaderCustomAddon(pars.PCFAddon)^, SizeOf(THeaderCustomAddon));
-    finally
-      CloseFile(f);
-    end;
+    SaveParameterFile(tmpHF, pars, Mand3DForm.Authors);
     LastHisParSaveTime := Now;
   except
   end;
@@ -933,40 +948,9 @@ begin
 end;
 
 function MakeTextparas(para: TPMandHeader10; Titel: String): AnsiString;
-var PB: PByte;
-    i, n: Integer;
-    p: TP6;
 begin
-    SaveHeaderPointers(para, p);
-    InsertAuthorsToPara(para, Mand3DForm.Authors);
-    try
-      Result := 'Mandelbulb3Dv18{' + #13#10;
-      PB := @para.MandId;
-      for i := 1 to 280 do  //280 * 3 = 840
-      begin
-        Result := Result + ThreeBytesTo4Chars(PB);
-        if (i mod 20) = 0 then Result := Result + #13#10;
-        Inc(PB, 3);
-      end;
-    finally
-      InsertHeaderPointers(para, p);
-    end;
-    PB := PByte(para.PCFAddon);
-    PTHeaderCustomAddon(PB).bHCAversion := 16;  //HaddonVersion
-    if (PTHeaderCustomAddon(PB).bOptions1 and 3) = 1 then n := 1 else
-    begin
-      n := -1;
-      for i := 0 to 5 do
-        if PTHeaderCustomAddon(PB).Formulas[i].iItCount > 0 then n := i;
-    end;
-    PTHeaderCustomAddon(PB).iFCount := n + 1;
-    for i := 1 to ((n + 1) * SizeOf(THAformula) + 10) div 3 do
-    begin
-      Result := Result + ThreeBytesTo4Chars(PB);
-      if (i mod 20) = 0 then Result := Result + #13#10;
-      Inc(PB, 3);
-    end;
-    Result := Result + '}' + #13#10 + '{Titel: ' + Titel + '}' + #13#10;
+    Result := EncodeMandText(CurrentDiskHeader(para^, Mand3DForm.Authors),
+      PTHeaderCustomAddon(para.PCFAddon)^, Titel);
 end;
 
 procedure CopyHeaderAsTextToClipBoard(para: TPMandHeader10; Titel: String);
@@ -974,130 +958,46 @@ begin
     Clipboard.SetTextBuf(PChar(String(MakeTextparas(para, Titel))));
 end;
 
-function AnsiCopy(Text: AnsiString; Offset, Count: Integer): AnsiString;
-var l: Integer;
+// The references in TMandHeader8 begin four bytes later than in
+// TMandHeader10 on Win64. Attach them by field before upgrading.
+function UpgradeLegacy(var Old: TMandHeader8; var Header: TMandHeader10): Boolean;
+var I: Integer;
 begin
-    Result := '';
-    l := Length(Text);
-    if Offset < 1 then Offset := 1 else if Offset > l then Offset := l;
-    if Offset + Count > l + 1 then Count := l - Offset + 1;
-    if Count < 1 then Exit;
-    for l := 0 to Count - 1 do Result := Result + Text[Offset + l];
+    for I := 0 to 5 do Old.PHCustomF[I] := Header.PHCustomF[I];
+    Old.PCFAddon := Header.PCFAddon;
+    Result := ConvertHeaderFromOldParas(Old, True);
+    if not Result then Exit;
+    CopyLegacyParams(Old, Header);
+    ConvertLight8to9(Old.Light, Header.Light);
 end;
 
 function GetHeaderFromText(Text: AnsiString; var para: TMandHeader10; var Titel: String): LongBool;
-var i, c, j, n, nup, l: Integer;
-    ver: Single;
-    PB: PByte;
-    s: AnsiString;
-    tmpHeader8: TMandHeader8;
-    tmpHeader10: TMandHeader10;
+var Data: TMandText;
+    Old: TMandHeader8;
+    Header: TMandHeader10;
 begin
     Result := False;
     Titel := '';
-    n  := 1;
-    while n <= Length(Text) do  //empty chars or 3-dot chars replacement
+    if not TryReadMandText(Text, Data) then Exit;
+    Header := para;
+    Header.PCFAddon := @Data.Addon;
+    if Data.Legacy then
     begin
-      if Text[n] = '}' then Break;
-      if Text[n] = ' ' then Delete(Text, n, 1) else
-      if Ord(Text[n]) = 133 then
-      begin
-        Text[n] := '.';
-        Insert('..', Text, n); //not ansi?
-        Inc(n, 2);
-      end
-      else Inc(n);
-    end;
-    n  := 0;
-    i  := 1;
-    ver := 14;
-    s  := '';
-    l  := Length(Text);
-    while (i <= l) and (Text[i] <> '{') do
-    begin
-      if Text[i] in ['.', '0'..'9'] then s := s + Text[i]
-      else s := '';
-      Inc(i);
-    end;
-    if Length(s) > 0 then if not TryStrToFloat(s, ver) then ver := 13;
-    Inc(i);
-    if (i < 30) and (i < l) then
-    begin
-      if ver < 16 then
-      begin
-        PB := @tmpHeader8.MandId;
-        nup := 703;
-      end else begin
-        PB := @tmpHeader10.MandId;
-        nup := 839;
-      end;
-      repeat
-        while Ord(Text[i]) < 20 do Inc(i);
-        if FourCharsTo3Bytes(AnsiCopy(Text, i, 4), c) then
-        for j := 1 to 3 do
-        begin
-          PB^ := c and $FF;
-          c   := c shr 8;
-          Inc(PB);
-        end;
-        Inc(i, 4);
-        Inc(n, 3);
-        if (ver < 16) and (n > 701) then Dec(PB, 2);
-      until (n > nup) or (l <= i);
-
-      if ver < 16 then
-      begin
-        FastMove(para.sDEcombS, tmpHeader8.PCustomF, 32);
-        Result := ConvertHeaderFromOldParas(tmpHeader8, True);
-        FastMove(tmpHeader8, tmpHeader10, SizeOf(TMandHeader8));
-        ConvertLight8to9(tmpHeader8.Light, tmpHeader10.Light);
-      end
-      else Result := True;
-      with tmpHeader10 do Result := Result and (Width > 0) and (Width < 32768) and
-                                    (Height > 0) and (Height < 32768);
-      if Result then
-      begin
-        Mand3DForm.Authors := ExtractAuthorsFromPara(@tmpHeader10);
-        tmpHeader10.PCFAddon := para.PCFAddon;
-        AssignHeader(@para, @tmpHeader10);
-        if ver > 14 then                            //HAddon: 8 bytes + 6 * 188 bytes
-        begin
-          PB := para.PCFAddon;
-          ResetFormulas(para.PCFAddon);
-          n := 0;
-          while (n < SizeOf(THeaderCustomAddon)) and (l > i) and not (Text[i] in ['}','{']) do
-          begin
-            while (Ord(Text[i]) < 20) and (l > i) do Inc(i);
-            if FourCharsTo3Bytes(AnsiCopy(Text, i, 4), c) then
-            for j := 1 to 3 do
-            begin
-              if n < SizeOf(THeaderCustomAddon) then PB^ := c and $FF;
-              c := c shr 8;
-              Inc(PB);
-              Inc(n);
-            end;
-            Inc(i, 4);
-          end;
-        end;
-        if para.MandId < 20 then UpdateFormulaOptionTo20(PTHeaderCustomAddon(para.PCFAddon));
-        UpdateFormulaOptionAbove20(para);  //must be before iniCFs
-        UpdateLightParasAbove3(para.Light);
-        IniCFsFromHAddon(para.PCFAddon, para.PHCustomF);
-        s := '';
-        Dec(i, 3);
-        while (i <= l) and (Text[i] <> '{') do Inc(i);
-        if i >= l then Exit;
-        if Copy(Text, i, 8) = '{Titel: ' then
-        begin
-          Inc(i, 8);
-          j := i;
-          while (i <= l) and (not (Text[i] in ['}', #10, #13])) do Inc(i);
-          Titel := Copy(Text, j, Min(48, i - j));
-        end;
-        if Titel <> '' then SetSaveDialogNames(Titel);
-      end;
-    end;
-    if Titel = '' then Titel := 'Mandelbulb3D';
+      DecodeLegacyHeader(Data.Old, Old);
+      if not UpgradeLegacy(Old, Header) then Exit;
+    end
+    else if not TryDecodeMandHeader(Data.Disk, Header) then Exit;
+    if (Header.Width < 1) or (Header.Width >= 32768) or
+       (Header.Height < 1) or (Header.Height >= 32768) then Exit;
+    Mand3DForm.Authors := DecodeMandAuthors(Data.Disk);
+    AssignHeader(@para, @Header);
+    if para.MandId < 20 then UpdateFormulaOptionTo20(PTHeaderCustomAddon(para.PCFAddon));
+    UpdateFormulaOptionAbove20(para);
+    UpdateLightParasAbove3(para.Light);
+    IniCFsFromHAddon(para.PCFAddon, para.PHCustomF);
+    Titel := Data.Title;
+    if Titel <> '' then SetSaveDialogNames(Titel) else Titel := 'Mandelbulb3D';
+    Result := True;
 end;
 
 procedure SdoAA;
@@ -1552,6 +1452,7 @@ end;
 
 function ConvertHeaderFromOldParas(var Para8: TMandHeader8; LoadFs: LongBool): LongBool;
 var i, j, Fnr: Integer;
+    Live: TMandHeader10;
     s: AnsiString;
     p: array[0..6] of Pointer;
 const
@@ -1708,7 +1609,12 @@ begin
         else
         begin
           i := PTHeaderCustomAddon(PCFAddon).Formulas[0].iFnr;
-          if i >= 0 then GetHAddOnFromInternFormula(@para8, i, 0); 
+          if i >= 0 then
+          begin
+            Live.PCFAddon := PCFAddon;
+            Live.PHCustomF[0] := PHCustomF[0];
+            GetHAddOnFromInternFormula(@Live, i, 0);
+          end;
           PTHeaderCustomAddon(PCFAddon).Formulas[0].dOptionValue[0] := dPow;
           PTHeaderCustomAddon(PCFAddon).Formulas[0].dOptionValue[1] := dZmul;
           i := (iOptions shr 18) and 7;
@@ -1783,24 +1689,24 @@ begin
       if MandId < 18 then
       begin
         Light.TBpos[1] := 0;
-        PByte(Integer(@Para8)+ 343)^ := 0;  //byRepeatFrom
+        PByte(PByte(@Para8) + 343)^ := 0;  //byRepeatFrom
       end;
       if MandId < 20 then
       begin
         UpdateLightVersion8(Light);
 
-        PByte(Integer(@Para8) + 181)^ := 0;      // bCalcDOF   := 0;
-        PInteger(Integer(@Para8) + 164)^ := 0;   // sDOFZsharp := 0;
-        PSingle(Integer(@Para8) + 168)^ := 5;    // sDOFradius := 5;
-        PSingle(Integer(@Para8) + 172)^ := s05;  // sDOFosize := 0.5
-        PInteger(Integer(@Para8) + 327)^ := 0;   // iCalcHStime := 0;    +323 = iCalcTime
+        PByte(PByte(@Para8) + 181)^ := 0;      // bCalcDOF   := 0;
+        PInteger(PByte(@Para8) + 164)^ := 0;   // sDOFZsharp := 0;
+        PSingle(PByte(@Para8) + 168)^ := 5;    // sDOFradius := 5;
+        PSingle(PByte(@Para8) + 172)^ := s05;  // sDOFosize := 0.5
+        PInteger(PByte(@Para8) + 327)^ := 0;   // iCalcHStime := 0;    +323 = iCalcTime
 
         if bCalculateHardShadow > 0 then bCalculateHardShadow := 5;
         bHScalculated := bHScalculated or bCalculateHardShadow;
-        PByte(Integer(@Para8) + 132)^ := 0;      //bNormalsOnDE := 0;
+        PByte(PByte(@Para8) + 132)^ := 0;      //bNormalsOnDE := 0;
 
         i := Max(2, ((iOptions shr 14) and 15) + 1);  //DEaccuracy   2..16
-        PSingle(Integer(@Para8) + 182)^ := 2.2 / (i + 0.25 * Sqr(i)); //  mZstepDiv
+        PSingle(PByte(@Para8) + 182)^ := 2.2 / (i + 0.25 * Sqr(i)); //  mZstepDiv
         Para8.sDEcolVar := 0;   // =sNaviMinDist
       end;
     end;
@@ -1808,7 +1714,8 @@ begin
 end;
 
 procedure LoadHAddon(var f: file; HA: PTHeaderCustomAddon);
-var i, t: Integer;
+var i, j: Integer;
+    t: Int64;
     HAold: THeaderCustomAddonOld;
 begin
     t := FilePos(f);
@@ -1823,7 +1730,7 @@ begin
         iItCount := HAold.iItCounts[i];
         iFnr := HAold.iFormula[i];
         FastMove(HAold.CustomFname[i], CustomFname, 32);
-        for t := 0 to 15 do dOptionValue[t] := HAold.dOptionValues[i][t];
+        for j := 0 to 15 do dOptionValue[j] := HAold.dOptionValues[i][j];
       end;
     end
     else BlockRead(f, HA^, SizeOf(THeaderCustomAddon));   //read beyond eof
@@ -1956,128 +1863,156 @@ begin
     if Result then M3DBackGroundPic.LMnumber := 66000 else FreeLightMap(@M3DBackGroundPic);
 end;
 
-function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool): Boolean;
-var f: file;
-    d: Double;
-    MId, i: Integer;
-    p: TP6;
+function ReadLegacyScene(Stream: TStream; MId: Integer; Kind: TMandFileKind;
+  var Header: TMandHeader10; var Addon: THeaderCustomAddon): Boolean;
+var d: Double;
+    i, Bytes: Integer;
     MandHeader4: TMandHeader4;
-    para9: TMandHeader9;
-    TileSize: TPoint;
+    Disk: TDiskMandHeader9;
+    Old: TMandHeader8;
+    PixelBytes: Int64;
 begin
-    SaveHeaderPointers(@para10, p);
     Result := False;
+    Old := Default(TMandHeader8);
+    Stream.Position := 0;
+    if MId < 7 then
+    begin
+      MandHeader4 := Default(TMandHeader4);
+      if MId < 4 then Bytes := SizeOf(TMandHeaderOld) else Bytes := SizeOf(MandHeader4);
+      if Stream.Read(MandHeader4, Bytes) <> Bytes then Exit;
+    end else begin
+      Disk := Default(TDiskMandHeader9);
+      Bytes := SizeOf(Disk);
+      if MId = 7 then Dec(Bytes, 124);
+      if Stream.Read(Disk, Bytes) <> Bytes then Exit;
+      DecodeLegacyHeader(Disk, Old);
+    end;
+    if (MId < 5) and (MandHeader4.dZstart > MandHeader4.dZend) then
+    begin
+      MandHeader4.dZstart := - MandHeader4.dZstart;
+      MandHeader4.dZend   := - MandHeader4.dZend;
+      d                   := MandHeader4.dXrot;
+      MandHeader4.dXrot   := MandHeader4.dYrot * Pid180;
+      MandHeader4.dYrot   := d * Pid180;
+      MandHeader4.Light.Cols[7] := MandHeader4.Light.Cols[4];
+      MandHeader4.Light.Cols[8] := MandHeader4.Light.Cols[5];
+      MandHeader4.Light.Cols[9] := MandHeader4.Light.Cols[6];
+    end;
+    if MId < 5 then
+      MandHeader4.dZmid := (MandHeader4.dZstart + MandHeader4.dZend) * 0.5
+    else if (MId = 5) and ((MandHeader4.iOptions and 15) = 10) then
+    begin
+      MandHeader4.dPow := (MandHeader4.iOptions shr 18) and 3;
+      i := (MandHeader4.iOPtions and $38000) shr 1;
+      MandHeader4.iOptions := (MandHeader4.iOptions and $7FFC3FFF) or i;
+    end;
+    if MId < 7 then
+    begin
+      if MId < 6 then MandHeader4.bHScalculated := 1;
+      MandHeader4.Light.TBoptions := MandHeader4.Light.TBoptions or (43 shl 11);
+      Convert4to7paras(MandHeader4, Old);
+    end
+    else if MId < 8 then
+      ConvertFromOldLightParas(Old.Light, 148);
+    if (Old.Width < 1) or (Old.Width >= 32768) or
+       (Old.Height < 1) or (Old.Height >= 32768) then Exit;
+    if Kind = mfImage then
+    begin
+      if (Old.Width > 30000) or (Old.Height > 30000) then Exit;
+      if MId < 18 then Bytes := SizeOf(TSiLight3)
+      else if MId = 18 then Bytes := SizeOf(TSiLight4)
+      else Bytes := SizeOf(TSiLight5);
+      PixelBytes := Int64(Old.Width) * Old.Height * Bytes;
+      if Stream.Size - Stream.Position < PixelBytes then Exit;
+      Stream.Seek(PixelBytes, soCurrent);
+    end;
+    if MId >= 16 then
+    begin
+      if not ReadMandAddon(Stream, Addon, True) then Exit;
+      if (Kind = mfImage) and (Stream.Size <> Stream.Position) and
+         (Stream.Size - Stream.Position < Int64(Old.Width) * Old.Height * SizeOf(Cardinal)) then Exit;
+    end;
+    Result := UpgradeLegacy(Old, Header);
+end;
+
+function LoadParameterStream(Stream: TStream; var Para10: TMandHeader10;
+  const FileName: String; Kind: TMandFileKind; Verbose: LongBool;
+  FullImage: Boolean = False): Boolean;
+var MId: Integer;
+    Tile: TPoint;
+    Disk: TDiskMandHeader10;
+    Header: TMandHeader10;
+    Addon: THeaderCustomAddon;
+begin
+    Result := False;
+    if Verbose then Mand3DForm.OutMessage('Loading: ' + ChangeFileExtSave(ExtractFileName(FileName), ''));
+    if (Stream.Read(MId, 4) <> 4) or (MId < 0) then Exit;
+    if MId > actMandId then
+    begin
+      if Verbose then Mand3DForm.OutMessage('Unsupported parameter ID ' + IntToStr(MId) +
+        '. Only six formula slots are supported.');
+      Exit;
+    end;
+    Header := Para10;
+    Addon := Default(THeaderCustomAddon);
+    Header.PCFAddon := @Addon;
+    Disk := Default(TDiskMandHeader10);
+    if MId < 20 then
+    begin
+      if not ReadLegacyScene(Stream, MId, Kind, Header, Addon) then Exit;
+    end else begin
+      if not ReadMandScene(Stream, Kind, Disk, Addon, True) or
+         not TryDecodeMandHeader(Disk, Header) then Exit;
+    end;
+    if MId < 35 then Header.TilingOptions := 0;
+    if FullImage then
+    begin
+      // Reject an unaddressable buffer before replacing the open scene.
+      Tile := GetTileSize(@Header);
+      if Int64(Tile.X) * Tile.Y * SizeOf(TSiLight5) > High(SizeInt) then
+        raise EReadError.Create('Image light buffer is too large');
+    end;
+    AssignHeader(@Para10, @Header);
+    Result := True;
+    if not Verbose then Exit;
     LastHisParSaveTime := Now;
-    if FileExists(FileName) then
+    Mand3DForm.Authors := DecodeMandAuthors(Disk);
+    if MId >= 20 then LoadBackgroundPicT(@Para10.Light);
+    if MId < 20 then UpdateFormulaOptionTo20(PTHeaderCustomAddon(Para10.PCFAddon));
+    UpdateFormulaOptionAbove20(para10);
+    UpdateLightParasAbove3(para10.Light);
+    IniCFsFromHAddon(PTHeaderCustomAddon(Para10.PCFAddon), Para10.PHCustomF);
+
+    bSRVolLightMapCalculated := False;
+    Mand3DForm.SetEditsFromHeader;
+    Mand3DForm.allPreSetsUp;
+    Mand3DForm.MButtonsUp;
+    Mand3DForm.InternAspect := para10.Width / Max(1, para10.Height);
+    FastMove(Mand3DForm.MHeader.Light, LHPSLight, SizeOf(TLightingParas9));
+    LightAdjustForm.bUserChange := False;
+    LightAdjustForm.CheckBox21.Checked := False;
+    LightAdjustForm.SetLightFromHeader(Para10);
+    StoreUndoLight;
+    if Para10.Light.BGbmp[0] = 0 then LightAdjustForm.Image5.Visible := False else
+      MakeLMPreviewImage(LightAdjustForm.Image5, @M3DBackGroundPic);
+    SetSaveDialogNames(FileName);
+
+    Mand3DForm.Label1.Caption := '';
+end;
+
+function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool): Boolean;
+var Stream: TFileStream;
+    Kind: TMandFileKind;
+begin
+    Result := False;
+    if not FileExists(FileName) then Exit;
+    if SameText(ExtractFileExt(FileName), '.m3i') then Kind := mfImage else Kind := mfParameters;
+    Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
     try
-      if Verbose then Mand3DForm.OutMessage('Loading: ' + ChangeFileExtSave(ExtractFileName(FileName), ''));
-      AssignFile(f, FileName);
-      Reset(f, 1);
-      BlockRead(f, MId, 4);
-      if (MId < 0) or (MId > 250) or (FileSize(f) < 100) then Exit;
-      Seek(f, 0);
-      if MId < 4 then
-      begin
-        BlockRead(f, MandHeader4, SizeOf(TMandHeaderOld));
-        FillChar(MandHeader4.dFOVy, 72, 0);
-      end
-      else if MId < 7 then
-        BlockRead(f, MandHeader4, SizeOf(TMandHeader4))
-      else if MId < 8 then
-        BlockRead(f, Para9, SizeOf(TMandHeader9) - 124)
-      else if MId < 20 then
-        BlockRead(f, Para9, SizeOf(TMandHeader9))
-      else BlockRead(f, Para10, SizeOf(TMandHeader10));
-      if (MId < 5) and (MandHeader4.dZstart > MandHeader4.dZend) then
-      begin
-        MandHeader4.dZstart := - MandHeader4.dZstart;
-        MandHeader4.dZend   := - MandHeader4.dZend;
-        d                   := MandHeader4.dXrot;
-        MandHeader4.dXrot   := MandHeader4.dYrot * Pid180;
-        MandHeader4.dYrot   := d * Pid180;
-        MandHeader4.Light.Cols[7] := MandHeader4.Light.Cols[4];
-        MandHeader4.Light.Cols[8] := MandHeader4.Light.Cols[5];
-        MandHeader4.Light.Cols[9] := MandHeader4.Light.Cols[6];
-      end;
-      if MId < 5 then
-        MandHeader4.dZmid := (MandHeader4.dZstart + MandHeader4.dZend) * 0.5
-      else if (MId = 5) and ((MandHeader4.iOptions and 15) = 10) then
-      begin
-        MandHeader4.dPow := (MandHeader4.iOptions shr 18) and 3;
-        i := (MandHeader4.iOPtions and $38000) shr 1;
-        MandHeader4.iOptions := (MandHeader4.iOptions and $7FFC3FFF) or i;
-      end;
-      if MId < 7 then
-      begin
-        if MId < 6 then MandHeader4.bHScalculated := 1;
-        MandHeader4.Light.TBoptions := MandHeader4.Light.TBoptions or (43 shl 11);
-        Convert4to7paras(MandHeader4, TMandHeader8(Para9));
-      end
-      else if MId < 8 then
-        ConvertFromOldLightParas(Para9.Light, 148);
-
-      para10.MandId := MId;
-      Mand3DForm.Authors := ExtractAuthorsFromPara(@para10);   //if MId > 40
-      InsertHeaderPointers(@para10, p);
-
-      if MId < 20 then
-      begin
-        for i := 0 to 5 do para9.PHCustomF[i] := p[i];
-        Para9.PCFAddon := p[6];
-        Result := ConvertHeaderFromOldParas(TMandHeader8(Para9), True);
-        FastMove(Para9, Para10, SizeOf(TMandHeader9));
-        ConvertLight8to9(Para9.Light, Para10.Light);
-      end
-      else
-      begin
-        Result := True;
-        if Verbose then LoadBackgroundPicT(@Para10.Light);
-      end;
-      if Result and Verbose then  //not verbose only for canload test
-      begin
-        if MId > 15 then       //Load HAddon
-        begin
-          if MId > 17 then
-          begin
-            if MId > 18 then
-            begin
-              if MId < 35 then para10.TilingOptions := 0;
-              TileSize := GetTileSize(@para10);
-              i := TileSize.X * TileSize.Y * SizeOf(TsiLight5);
-            end
-            else
-              i := Para10.Width * Para10.Height * SizeOf(TsiLight4);
-          end
-          else i := Para10.Width * Para10.Height * SizeOf(TsiLight3);
-          if FileSize(f) >= FilePos(f) + i + SizeOf(THeaderCustomAddonOld) then
-            Seek(f, FilePos(f) + i);
-          LoadHAddon(f, PTHeaderCustomAddon(Para10.PCFAddon));
-        end;
-        if MId < 20 then UpdateFormulaOptionTo20(PTHeaderCustomAddon(Para10.PCFAddon));
-        UpdateFormulaOptionAbove20(para10);
-        UpdateLightParasAbove3(para10.Light);
-        IniCFsFromHAddon(PTHeaderCustomAddon(Para10.PCFAddon), Para10.PHCustomF);
-      //  Mand3DForm.HAddOn.bHCAversion := 16;//test
-
-        bSRVolLightMapCalculated := False;
-        Mand3DForm.SetEditsFromHeader;
-        Mand3DForm.allPreSetsUp;
-        Mand3DForm.MButtonsUp;
-        Mand3DForm.InternAspect := para10.Width / Max(1, para10.Height);
-        FastMove(Mand3DForm.MHeader.Light, LHPSLight, SizeOf(TLightingParas9));
-        LightAdjustForm.bUserChange := False;
-        LightAdjustForm.CheckBox21.Checked := False;
-        LightAdjustForm.SetLightFromHeader(Para10);
-        StoreUndoLight;
-        if Para10.Light.BGbmp[0] = 0 then LightAdjustForm.Image5.Visible := False else
-          MakeLMPreviewImage(LightAdjustForm.Image5, @M3DBackGroundPic);
-        SetSaveDialogNames(FileName);
-  //      Mand3DForm.Caption := ExtractFileName(FileName);
-        Mand3DForm.Label1.Caption := '';
-      end;
+      Result := LoadParameterStream(Stream, Para10, FileName, Kind, Verbose);
     finally
-      CloseFile(f);
-    end;  
+      Stream.Free;
+    end;
 end;
 
 {function LoadParsFromStream(var Para10: TMandHeader10; var Stream: TStream): Boolean;
@@ -2196,120 +2131,92 @@ end;
     SIgradient:  Word;    // Smoothed Iteration gradient for coloring
 }
 procedure LoadFullM3I(var Header: TMandHeader10; Filename: String);
-var f: file;
+var Stream: TFileStream;
     MID, i, j: Integer;
+    ColorOffset: Int64;
     SI3: array of TSiLight3;
     SI4: array of TSiLight4;
-    PSI3, PSI4: PInteger;
-    PW: PWord;
     tp: TPoint;
     bTrigRepaint: LongBool;
 begin
   Screen.Cursor := crHourGlass;
   try
     Application.ProcessMessages;
-    Mand3DForm.Timer1.Enabled := False;  //disable startup repaint
-    if LoadParameter(Header, FileName, True) then
-    begin
-      bTrigRepaint := True;
-      SetImageSize;
+    Mand3DForm.Timer1.Enabled := False;
+    if not FileExists(FileName) then Exit;
+    Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+    try
+      if not LoadParameterStream(Stream, Header, FileName, mfImage, True, True) then Exit;
+      // The validated add-on may have either of the historical lengths.
+      ColorOffset := Stream.Position;
+      MID := Header.MandId;
       tp := GetTileSize(@Header);
       j := tp.X * tp.Y;
-      AssignFile(f, FileName);
-      Reset(f, 1);
-      try
-        BlockRead(f, MID, 4);
-        if MID <  4 then Seek(f, 200) else
-        if MID <  7 then Seek(f, 272) else
-        if MID <  8 then Seek(f, 580) else
-        if MID < 20 then Seek(f, SizeOf(TMandHeader9)) else Seek(f, SizeOf(TMandHeader10)); // 840
-        if MID < 19 then SetLength(SI4, j);
-        if MID < 18 then
+      if MID < 4 then Stream.Position := 200
+      else if MID < 7 then Stream.Position := 272
+      else if MID < 8 then Stream.Position := 580
+      else if MID < 20 then Stream.Position := SizeOf(TDiskMandHeader9)
+      else Stream.Position := SizeOf(TDiskMandHeader10);
+      if MID < 19 then SetLength(SI4, j);
+      if MID < 18 then
+      begin
+        SetLength(SI3, j);
+        ReadMandPixels(Stream, SI3[0], Int64(j) * SizeOf(TSiLight3));
+        for i := 0 to j - 1 do
         begin
-          SetLength(SI3, j);
-          BlockRead(f, SI3[0], j * SizeOf(TsiLight3));
-          PSI3 := @SI3[0];
-          PSI4 := @SI4[0];
-          for i := 1 to j do
-          begin
-            PSI4^ := PSI3^;
-            Inc(PSI4);
-            Inc(PSI3);
-            PWord(PSI4)^ := 0;
-            PSI4 := PInteger(Integer(PSI4) + 2);
-            PSI4^ := PSI3^;
-            Inc(PSI4);
-            Inc(PSI3);
-            PSI4^ := PSI3^;
-            Inc(PSI4);
-            Inc(PSI3);
-            PWord(PSI4)^ := 0;
-            PSI4 := PInteger(Integer(PSI4) + 2);
-          end;
-          SetLength(SI3, 0);
-        end
-        else if MID < 19 then BlockRead(f, SI4[0], j * SizeOf(TsiLight4));
-        try
-          SetLength(Mand3DForm.siLight5, j);
-        except
-          Mand3DForm.OutMessage('Not enough memory to load this file.');
+          SI4[i].LightAngleX := SI3[i].LightAngleX;
+          SI4[i].LightAngleY := SI3[i].LightAngleY;
+          SI4[i].Zpos := SI3[i].Zpos;
+          SI4[i].Shadow := SI3[i].Shadow;
+          SI4[i].AmbShadow := SI3[i].AmbShadow;
+          SI4[i].SIgradient := SI3[i].SIgradient;
         end;
-        if Length(Mand3DForm.siLight5) <> j then Exit;
-        Mand3DForm.mSLoffset := tp.X * SizeOf(TsiLight5);
-        if MID > 18 then
-          BlockRead(f, Mand3DForm.siLight5[0], j * SizeOf(TsiLight5))
-        else
-          ConvertSiLight4To5(@SI4[0], @Mand3DForm.siLight5[0], j);
-        if MID < 20 then
+        SetLength(SI3, 0);
+      end
+      else if MID = 18 then ReadMandPixels(Stream, SI4[0], Int64(j) * SizeOf(TSiLight4));
+      SetImageSize;
+      try
+        SetLength(Mand3DForm.siLight5, j);
+      except
+        Mand3DForm.OutMessage('Not enough memory to load this file.');
+        Exit;
+      end;
+      Mand3DForm.mSLoffset := tp.X * SizeOf(TSiLight5);
+      if MID > 18 then
+        ReadMandPixels(Stream, Mand3DForm.siLight5[0], Int64(j) * SizeOf(TSiLight5))
+      else
+        ConvertSiLight4To5(@SI4[0], @Mand3DForm.siLight5[0], j);
+      if MID < 20 then
+      begin
+        for i := 0 to j - 1 do with Mand3DForm.siLight5[i] do
         begin
-   { NormalZ:    SmallInt;  negate
-    RoughZposFine: Word;  // 1 Byte Roughness + 1 Byte LSB Zpos for more precision
-    Zpos:       Word;   }
-          PW := PWord(Integer(@Mand3DForm.siLight5[0]) + 10);  //@shadow
+          AmbShadow := AmbShadow shr 1;
+          NormalZ := -NormalZ;
           if Header.bCalculateHardShadow > 0 then
           begin
-            for i := 1 to j do
-            begin
-              PWord(Integer(PW) + 2)^ := PWord(Integer(PW) + 2)^ shr 1;
-              PSmallint(Integer(PW) - 6)^ := -PSmallint(Integer(PW) - 6)^;
-              if PW^ < 32767 then PW^ := $400 else PW^ := 0;
-              Inc(PW, 9);
-            end;
-          end else begin
-            for i := 1 to j do
-            begin
-              PWord(Integer(PW) + 2)^ := PWord(Integer(PW) + 2)^ shr 1;
-              PSmallint(Integer(PW) - 6)^ := -PSmallint(Integer(PW) - 6)^;
-              if PWord(Integer(PW) - 2)^ > 32767 then PW^ := 100 else
-              PW^ := (32767 - (PW^ and $7FFF)) shr 5;
-              Inc(PW, 9);
-            end;
-          end;
-        end
-        else if (MID = 35) and (Header.bDFogIt > 0) then
-        begin
-          PW := PWord(Integer(@Mand3DForm.siLight5[0]) + 10);  //@shadow
-          for i := 1 to j do
-          begin
-            PW^ := (PW^ and $FC00) or ((PW^ and $3FF) shr 2);
-            Inc(PW, 9);
-          end;
+            if Shadow < 32767 then Shadow := $400 else Shadow := 0;
+          end
+          else if Zpos > 32767 then Shadow := 100
+          else Shadow := (32767 - (Shadow and $7FFF)) shr 5;
         end;
-        Seek(f, FilePos(f) + SizeOf(THeaderCustomAddon));
-        if (Length(fullSizeImage) = j) and (FileSize(f) - FilePos(f) >= j * 4) then
-        begin
-          BlockRead(f, fullSizeImage[0], j * 4);
-          UpdateScaledImage(0, tp.Y);
-          bTrigRepaint := False;
-        end;
-      finally
-        SetLength(SI3, 0);
-        SetLength(SI4, 0);
-        CloseFile(f);
+      end
+      else if (MID = 35) and (Header.bDFogIt > 0) then
+        for i := 0 to j - 1 do with Mand3DForm.siLight5[i] do
+          Shadow := (Shadow and $FC00) or ((Shadow and $3FF) shr 2);
+      bTrigRepaint := True;
+      if (MID >= 16) and (Length(fullSizeImage) = j) and
+         (Stream.Size - ColorOffset >= Int64(j) * SizeOf(Cardinal)) then
+      begin
+        Stream.Position := ColorOffset;
+        ReadMandPixels(Stream, fullSizeImage[0], Int64(j) * SizeOf(Cardinal));
+        UpdateScaledImage(0, tp.Y);
+        bTrigRepaint := False;
       end;
-      LightAdjustForm.MakeHisto;
-      if bTrigRepaint then TriggerRepaint;
-    end;  
+    finally
+      Stream.Free;
+    end;
+    LightAdjustForm.MakeHisto;
+    if bTrigRepaint then TriggerRepaint;
   finally
     Screen.Cursor := crDefault;
   end;

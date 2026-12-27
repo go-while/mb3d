@@ -16,8 +16,6 @@ procedure SaveHeaderPointers(Header: TPMandHeader10; var p6: TP6);
 procedure InsertHeaderPointers(Header: TPMandHeader10; const p6: TP6);
 procedure CPU_Supported;
 function StrToIntTrim(s: String): Integer;
-function ThreeBytesTo4Chars(PB: PByte): AnsiString;
-function FourCharsTo3Bytes(s: AnsiString; var i: Integer): LongBool;
 function StrToFloatK(S: String): Double;
 function NonZero(d: Double): Double;
 function StrLastWord(S: String): String;
@@ -107,8 +105,6 @@ function MaxOfColor(c: Cardinal): Cardinal;
 function TransparencyToColor(I: Cardinal): Cardinal;
 function ColToSVecFlipRB_word(w3: TP3word): TSVec;
 function CPchangeToDPI(i: Integer): Integer;
-function ExtractAuthorsFromPara(para10: TPMandHeader10): AuthorStrings;
-procedure InsertAuthorsToPara(Header: TPMandHeader10; var AStr: AuthorStrings);
 function CheckAuthorValid(const AStr: String): LongBool;
 procedure ConvertNewMCRtoOld(mcrO: TPMCrecord; mcrN: TPMCrecordNew);
 function GetFirstNumberFromFilename(S: String): String;
@@ -128,7 +124,7 @@ var
 
 implementation
 
-uses SysUtils, Math, formulas, Forms, HeaderTrafos, Mand, Graphics, MB3DMaps;
+uses SysUtils, Math, formulas, Forms, HeaderTrafos, Mand, Graphics, MB3DMaps, MandHeaderIO;
 
 {$CODEALIGN PROC=16}
 
@@ -147,82 +143,8 @@ begin
 end;
 
 function CheckAuthorValid(const AStr: String): LongBool;
-var i, l, nv: Integer;
 begin
-    Result := True;
-    l := Length(AStr);
-    if l = 0 then Exit else if l > 16 then
-    begin
-      Result := False;
-      Exit;
-    end;
-    nv := 0;
-    for i := 1 to l do
-      if Ord(AStr[i]) in [32, 48..57, 65..90, 97..122] then Inc(nv);
-    Result := nv > (l div 2);
-end;
-
-function ExtractAuthorsFromPara(para10: TPMandHeader10): AuthorStrings;
-var i, i2, n, bitoffset, byteoffset, bitrest: Integer;
-    p: PByte;
-begin
-    Result[1] := '';
-    if para10.MandId < 41 then
-    begin
-      Result[0] := '?';
-      Exit;
-    end;
-    Result[0] := '';
-    for n := 0 to 1 do
-    begin
-      p := @para10.PHCustomF[0];
-      Inc(p, n * 14);
-      for i := 0 to 15 do
-      begin
-        bitoffset := i * 7;
-        byteoffset := bitoffset div 8;
-        bitrest := bitoffset - byteoffset * 8;
-        i2 := (PInteger(Integer(p) + byteoffset)^ shr bitrest) and $7F;
-        if i2 = 0 then Break;
-        Result[n] := Result[n] + Chr(i2);
-      end;
-    end;
-    if (Result[0] = '') or not CheckAuthorValid(Result[0]) then Result[0] := '?';
-    if not CheckAuthorValid(Result[1]) then Result[1] := '';
-end;
-
-procedure InsertAuthorsToPara(Header: TPMandHeader10; var AStr: AuthorStrings);
-var i2, n, byteindex, ASindex, bitsleft, l: Integer;
-    p: PByte;
-begin
-    Header.MandId := actMandId;
-    Header.sM3dVersion := M3dVersion;
-    for n := 0 to 1 do
-    begin
-      p := @Header.PHCustomF[0];
-      Inc(p, n * 14);
-      l := Length(AStr[n]);
-      ASindex := 1;
-      bitsleft := 0;
-      i2 := 0;
-      for byteindex := 0 to 13 do
-      begin
-        while bitsleft < 8 do
-        begin
-          if ASindex <= l then
-          begin
-            i2 := i2 or (Integer(Ord(AStr[n][ASindex]) and $7F) shl bitsleft);
-            Inc(ASindex);
-            Inc(bitsleft, 7);
-          end
-          else bitsleft := 200;
-        end;
-        p^ := i2 and $FF;
-        Inc(p);
-        i2 := i2 shr 8;
-        Dec(bitsleft, 8);
-      end;
-    end;
+    Result := ValidMandAuthor(AStr);
 end;
 
 function CPchangeToDPI(i: Integer): Integer;
@@ -1408,40 +1330,6 @@ begin
       Inc(i);
     end;
     Result := Copy(Result, 1, i - 1);
-end;
-
-function ThreeBytesTo4Chars(PB: PByte): AnsiString;
-var i, j, c: Integer;
-begin
-    i := Integer(PB^) or (Integer(PByte(Integer(PB) + 1)^) shl 8) +
-         (Integer(PByte(Integer(PB) + 2)^) shl 16);
-    Result := '';
-    for j := 1 to 4 do
-    begin
-      c := i and $3F;                                //0..63 ->
-      if c < 12 then Inc(c, 46) else                 //46..57
-      if c < 38 then Inc(c, 53) else Inc(c, 59);     //65..90  97..122
-      Result := Result + AnsiChar(c);
-      i := i shr 6;
-    end;
-end;
-
-function FourCharsTo3Bytes(s: AnsiString; var i: Integer): LongBool;
-var j, c: Integer;
-begin
-    i := 0;
-    Result := False;
-    if Length(s) < 4 then
-      Exit;
-    for j := 1 to 4 do
-    begin
-      c := Ord(s[j]);
-      if not (c in [46..57, 65..90, 97..122]) then Exit;
-      if c > 96 then Dec(c, 59) else
-      if c > 64 then Dec(c, 53) else Dec(c, 46);
-      i := i + c shl ((j - 1) * 6);
-    end;
-    Result := True;
 end;
 
 function StrToIntTrim(s: String): Integer;

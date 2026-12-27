@@ -554,7 +554,7 @@ uses Math, DivUtils, ImageProcess, ClipBrd, ShellApi, formulas,
      calcBlocky, CalcSR, Tiling, MonteCarloForm, TextBox, ColorPick,
      uMapCalcWindow, FormulaCompiler, MutaGenGUI, VisualThemesGUI,
      MapSequencesGUI, MapSequences, BulbTracer2UI, ScriptUI, HeightMapGenUI,
-     ZBuf16BitGenUI, Types
+     ZBuf16BitGenUI, Types, MandHeaderIO, MandFileIO
      , HeadlessRender
      {$IFDEF FPC_DIAG}, DiagHarness{$ENDIF};
 
@@ -2462,35 +2462,10 @@ begin
     end;
 end;
 
-// http://docs.embarcadero.com/products/rad_studio/delphiAndcpp2009/HelpUpdate2/EN/html/devcommon/delphiioerrors_xml.html
 procedure TMand3DForm.SaveCurrParamAsM3P( const Filename: String; const DoMakeHeader: boolean = True);
-var f: file;
-  procedure CheckIOError(const Part: Integer);
-  var
-    ErrCode: Integer;
-  begin
-    ErrCode := IOResult;
-    if ErrCode <> 0 then
-      raise Exception.Create('IOError<' + IntToStr(Part)+'>: '+IntToStr(ErrCode));
-  end;
 begin
-  if DoMakeHeader then
-    MakeHeader;
-  AssignFile(f, ChangeFileExtSave(Filename, '.m3p'));
-  CheckIOError(1);
-  Rewrite(f, 1);
-  CheckIOError(2);
-  InsertAuthorsToPara(@MHeader, Authors);
-  try
-    BlockWrite(f, MHeader, SizeOf(MHeader));
-  finally
-    IniMHeader; //to get pointers back
-  end;
-  HAddon.bHCAversion := 16;
-  BlockWrite(f, HAddon, SizeOf(THeaderCustomAddon));
-  CheckIOError(2);
-  CloseFile(f);
-  CheckIOError(3);
+  if DoMakeHeader then MakeHeader;
+  SaveParameterFile(ChangeFileExtSave(Filename, '.m3p'), MHeader, Authors);
 end;
 
 procedure TMand3DForm.Button4Click(Sender: TObject);  // save parameter
@@ -2918,27 +2893,25 @@ begin
 end;
 
 procedure TMand3DForm.SaveM3I(FileName: String; bSaveImgBuf: LongBool);
-var f: file;
+var Stream: TFileStream;
+    Disk: TDiskMandHeader10;
+    Addon: THeaderCustomAddon;
 begin
     Screen.Cursor := crHourGlass;
     Application.ProcessMessages;
     try
       MHeader.bImageScale := ImageScale;
       LightAdjustForm.PutLightFInHeader(MHeader);
-      AssignFile(f, ChangeFileExtSave(FileName, '.m3i'));
-      Rewrite(f, 1);
-      InsertAuthorsToPara(@MHeader, Authors);
+      Disk := CurrentDiskHeader(MHeader, Authors);
+      Addon := HAddon;
+      Addon.bHCAversion := MandAddonVersion;
+      Stream := TFileStream.Create(ChangeFileExtSave(FileName, '.m3i'), fmCreate);
       try
-        BlockWrite(f, MHeader, SizeOf(MHeader));
+        if bSaveImgBuf then WriteMandImage(Stream, Disk, Addon, siLight5, fullSizeImage)
+        else WriteMandImage(Stream, Disk, Addon, siLight5, []);
       finally
-        IniMHeader;
+        Stream.Free;
       end;
-      BlockWrite(f, siLight5[0], SizeOf(TsiLight5) * Length(siLight5));
-      HAddon.bHCAversion := 16;
-      BlockWrite(f, HAddon, SizeOf(THeaderCustomAddon));
-      if bSaveImgBuf then
-        BlockWrite(f, fullSizeImage[0], Length(fullSizeImage) * SizeOf(Cardinal));
-      CloseFile(f);
     finally
       Screen.Cursor := crDefault;
     end;
@@ -3196,7 +3169,8 @@ begin
       HeadlessLog('Loading parameters: ' + HeadlessInputFile);
       if not LoadParameter(MHeader, HeadlessInputFile, True) then
       begin
-        HeadlessLog('Error: failed to load parameter file: ' + HeadlessInputFile);
+        HeadlessLog('Error: failed to load parameter file (up to ID ' +
+          IntToStr(actMandId) + ', six formula slots): ' + HeadlessInputFile);
         Halt(1);
       end;
       // Log formula configuration for test diagnostics
@@ -4152,18 +4126,11 @@ begin
 end;
 
 procedure TMand3DForm.SpeedButton29Click(Sender: TObject); //save paras+image
-var f: file;
 begin
     if SaveDialog1.Execute then
     begin
       MakeHeader;
-      AssignFile(f, ChangeFileExt(SaveDialog1.FileName, '.m3p'));
-      Rewrite(f, 1);
-      MHeader.MandId := actMandId;
-      BlockWrite(f, MHeader, SizeOf(MHeader));
-      HAddon.bHCAversion := 16;
-      BlockWrite(f, HAddon, SizeOf(THeaderCustomAddon));
-      CloseFile(f);
+      SaveParameterFile(ChangeFileExt(SaveDialog1.FileName, '.m3p'), MHeader, Authors);
       SaveImageO(2 - SaveDialog1.FilterIndex, SaveDialog1.FileName);
       SetSaveDialogNames(SaveDialog1.FileName);
     end;
