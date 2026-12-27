@@ -68,6 +68,35 @@ begin
   end;
 end;
 
+// FCOM sets carry on an unordered comparison. Both operand orders
+// occur in stock formulas, with different consequences for the orbit.
+procedure CheckMinimum(const Name: String; X: Double; Index, Mode: Integer;
+  Expected: Double);
+var
+  CF: TCustomFormula;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  Apply: ThybridIteration;
+begin
+  IniCustomF(@CF);
+  try
+    PutStringInCustomF(Tag, Name);
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
+    Values[Index] := 0;
+    if Mode <> 0 then Values[12] := Mode;
+    FillCustomVBufWithVars(@CF, Values);
+    It := Default(TIteration3Dext);
+    It.x := X;
+    It.PVar := CF.pConstPointer16;
+    Apply := ThybridIteration(CF.pCodePointer);
+    Apply(It.x, It.y, It.z, It.w, @It.C1);
+    if IsNaN(Expected) then Check(IsNaN(It.Rout), Name + '.unordered')
+    else Check(Abs(It.Rout - Expected) < 1e-12, Name + '.finite');
+  finally
+    FreeCF(@CF);
+  end;
+end;
+
 procedure CheckHybrids;
 var
   Addon: THeaderCustomAddon;
@@ -195,6 +224,12 @@ var
   Init: Boolean;
 begin
   CheckHybrids;
+  CheckMinimum('gearIFS', 0, 0, 0, 1.2);
+  CheckMinimum('gear2IFS', 0, 0, 0, 0.9);
+  CheckMinimum('sliceExIFS', 0, 0, 1, 1);
+  CheckMinimum('sliceExIFS', 0, 0, 2, 1);
+  CheckMinimum('diniIFS', 1, 0, 0, NaN);
+  CheckMinimum('Knots2IFS', 1, 7, 0, NaN);
   {$I surface_checks.inc}
   for Init := False to True do
   begin

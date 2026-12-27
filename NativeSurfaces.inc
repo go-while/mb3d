@@ -5,6 +5,15 @@ begin
   else Result := Low(Integer);
 end;
 
+// The stock FCOM and carry branch keep the incoming value when either
+// operand is unordered. On equality they keep the previous one.
+function SurfaceMin(Incoming, Previous: Double): Double; inline;
+begin
+  if IsNaN(Incoming) or IsNaN(Previous) or (Incoming < Previous) then
+    Result := Incoming
+  else Result := Previous;
+end;
+
 function ShapeAngle(const Pt: TStockShape; Turn: Double): Double; inline;
 var
   SN, CS: Double;
@@ -377,7 +386,7 @@ begin
   // Negate the smaller branch after comparison to keep the sign at zero.
   A := R * Abs(Cos(A)) * OptionD(P, 88);
   D := A + Pt.Z;
-  if A - Pt.Z < D then D := A - Pt.Z;
+  D := SurfaceMin(A - Pt.Z, D);
   D := -D;
   Limit := OptionD(P, 16);
   D := ShapeMax(Abs(Pt.X) - Limit, D);
@@ -691,7 +700,7 @@ begin
   Outer := Abs(R - OptionD(P, 72) + OptionD(P, 92)) - OptionD(P, 92);
   Inner := Abs(R - OptionD(P, 108) + OptionD(P, 116)) - OptionD(P, 116);
   D := ShapeMax(Outer, Cut);
-  if Inner < D then D := Inner;
+  D := SurfaceMin(Inner, D);
   D := ShapeMax(Abs(Pt.Z) - OptionD(P, 100), D);
   FinishSolidIFS(It, Pt, D);
 end;
@@ -709,7 +718,7 @@ begin
   if R < 0 then Angle := Angle - OptionD(P, 108);
   D := ShapeMax(Abs(R) - OptionD(P, 92), SliceDistance(P, Angle));
   Inner := Abs(R) - OptionD(P, 116);
-  if Inner < D then D := Inner;
+  D := SurfaceMin(Inner, D);
   D := ShapeMax(Abs(Pt.Z) - OptionD(P, 100), D);
   FinishSolidIFS(It, Pt, D);
 end;
@@ -800,8 +809,8 @@ begin
   B := Pt.Y * K[1] - Pt.X * K[0];
   A := Abs(A - ShapeSector(A));
   B := Abs(B - ShapeSector(B));
-  if B < A then A := B;
-  if A < D then D := A;
+  A := SurfaceMin(B, A);
+  D := SurfaceMin(A, D);
   D := Sqrt(Sqr(D) + Sqr(Pt.Z)) - OptionD(P, 16);
   FinishSolidIFS(It, Pt, D);
 end;
@@ -827,7 +836,7 @@ begin
   end;
   if (Mode = 1) or (Mode = 2) then
   begin
-    if B < A then A := B;
+    A := SurfaceMin(B, A);
   end
   else A := ShapeMax(B, A);
   T := OptionD(P, 92);
@@ -865,8 +874,7 @@ begin
     B := Sqrt(Sqr(Pt.X + K[1]) + Sqr(Pt.Z)) + S - R;
     B := Abs(Sqrt(Sqr(B) + Sqr(Pt.Y)) - S) - T;
   end;
-  D := A;
-  if B < A then D := B;
+  D := SurfaceMin(B, A);
   FinishSolidIFS(It, Pt, D);
 end;
 
@@ -973,11 +981,11 @@ begin
   D := Sqrt(Sqr(A) + Sqr(Pt.Z)) - S;
   A := Abs(Pt.X) + R * PDouble(P)[0];
   A := Sqrt(Sqr(A) + Sqr(Pt.Y) + Sqr(Pt.Z)) - OptionD(P, 84);
-  if A < D then D := A;
+  D := SurfaceMin(A, D);
   if Pt.Y < 0 then A := Pt.X + R else A := Pt.X - R;
   A := Sqrt(Sqr(A) + Sqr(Pt.Y)) - R;
   A := Sqrt(Sqr(A) + Sqr(Pt.Z)) - S;
-  if A < D then D := A;
+  D := SurfaceMin(A, D);
   FinishSolidIFS(It, Pt, D);
 end;
 
@@ -1012,7 +1020,7 @@ begin
     B := ShapeMax(R - OptionD(P, 72), B);
     B := ShapeMax(OptionD(P, 92) - R, B);
     B := ShapeMax(-Pt.Y, B);
-    if B < D then D := B;
+    D := SurfaceMin(B, D);
     Pt.X := -Pt.X;
     Pt.Y := -Pt.Y;
     H := H + Pitch * Pi;
@@ -1037,8 +1045,8 @@ begin
   if SkipThirdEdge(Wt) then D := K[2] else D := Abs(U - ShapeSector(U));
   if SkipThirdEdge(U) then A := K[2] else A := Abs(V - ShapeSector(V));
   if SkipThirdEdge(V) then B := K[2] else B := Abs(Wt - ShapeSector(Wt));
-  if B < A then A := B;
-  if A < D then D := A;
+  A := SurfaceMin(B, A);
+  D := SurfaceMin(A, D);
   D := Sqrt(Sqr(D) + Sqr(Pt.Z)) - OptionD(P, 16);
   FinishSolidIFS(It, Pt, D);
 end;
@@ -1118,8 +1126,8 @@ begin
   V := Pt.Y * K[2];
   A := HexSegment(U - V, Pt.Y * K[0] + Pt.X * K[2], Period, Shift, Width);
   B := HexSegment(U + V, Pt.Y * K[0] - Pt.X * K[2], Period, Shift, Width);
-  if B < A then A := B;
-  if A < D then D := A;
+  A := SurfaceMin(B, A);
+  D := SurfaceMin(A, D);
   D := Sqrt(Sqr(D) + Sqr(Pt.Z)) - OptionD(P, 16);
   FinishSolidIFS(It, Pt, D);
 end;
@@ -1215,7 +1223,7 @@ begin
     A := Cos(C * OptionI(P, 84)) * OptionD(P, 96) + R - OptionD(P, 16);
     B := Sin(C * OptionI(P, 88)) * OptionD(P, 96) + Pt.Z - OptionD(P, 16);
     C := Sqrt(Sqr(B) + Sqr(A));
-    if C < D then D := C;
+    D := SurfaceMin(C, D);
   end;
   D := D - OptionD(P, 72);
   FinishSolidIFS(It, Pt, D);
