@@ -11,7 +11,7 @@ function CurrentDiskHeader(const Header: TMandHeader10;
   const Authors: AuthorStrings): TDiskMandHeader10;
 procedure SaveParameterFile(const FileName: string; const Header: TMandHeader10;
   const Authors: AuthorStrings);
-procedure LoadFullM3I(var Header: TMandHeader10; Filename: String);
+function LoadFullM3I(var Header: TMandHeader10; Filename: String): Boolean;
 function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool): Boolean;
 //function LoadParsFromStream(var Para10: TMandHeader10; var Stream: TStream): Boolean;
 procedure ConvertFromOldLightParas(var Light8: TLightingParas8; fSize: Integer);
@@ -1995,7 +1995,7 @@ begin
     StoreUndoLight;
     if Para10.Light.BGbmp[0] = 0 then LightAdjustForm.Image5.Visible := False else
       MakeLMPreviewImage(LightAdjustForm.Image5, @M3DBackGroundPic);
-    SetSaveDialogNames(FileName);
+    if not FullImage then SetSaveDialogNames(FileName);
 
     Mand3DForm.Label1.Caption := '';
 end;
@@ -2130,7 +2130,7 @@ end;
     AmbShadow:   Word;
     SIgradient:  Word;    // Smoothed Iteration gradient for coloring
 }
-procedure LoadFullM3I(var Header: TMandHeader10; Filename: String);
+function LoadFullM3I(var Header: TMandHeader10; Filename: String): Boolean;
 var Stream: TFileStream;
     MID, i, j: Integer;
     ColorOffset: Int64;
@@ -2139,14 +2139,19 @@ var Stream: TFileStream;
     tp: TPoint;
     bTrigRepaint: LongBool;
 begin
+  Result := False;
   Screen.Cursor := crHourGlass;
   try
     Application.ProcessMessages;
-    Mand3DForm.Timer1.Enabled := False;
     if not FileExists(FileName) then Exit;
     Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
     try
-      if not LoadParameterStream(Stream, Header, FileName, mfImage, True, True) then Exit;
+      if not LoadParameterStream(Stream, Header, FileName, mfImage, True, True) then
+      begin
+        Mand3DForm.OutMessage('Could not load image ' + FileName);
+        Exit;
+      end;
+      Mand3DForm.Timer1.Enabled := False;
       // The validated add-on may have either of the historical lengths.
       ColorOffset := Stream.Position;
       MID := Header.MandId;
@@ -2217,6 +2222,8 @@ begin
     end;
     LightAdjustForm.MakeHisto;
     if bTrigRepaint then TriggerRepaint;
+    SetSaveDialogNames(FileName);
+    Result := True;
   finally
     Screen.Cursor := crDefault;
   end;

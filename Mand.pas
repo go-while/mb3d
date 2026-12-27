@@ -840,16 +840,16 @@ begin
       s := UpperCase(ExtractFileExt(StrPas(Dateiname)));
       if s = '.M3I' then
       begin
-        LoadFullM3I(MHeader, StrPas(Dateiname));
-        AllPresetsUp;
-       // TriggerRepaint;
+        if LoadFullM3I(MHeader, StrPas(Dateiname)) then AllPresetsUp;
       end
       else if s = '.M3P' then
       begin
-        LoadParameter(MHeader, StrPas(Dateiname), True);
-        AllPresetsUp;
-        OutMessage('Parameters loaded, press "Calculate 3D" to render.');
-        ClearScreen;
+        if LoadParameter(MHeader, StrPas(Dateiname), True) then
+        begin
+          AllPresetsUp;
+          OutMessage('Parameters loaded, press "Calculate 3D" to render.');
+          ClearScreen;
+        end;
       end
       else if s = '.M3A' then
       begin
@@ -2933,13 +2933,7 @@ end;
 
 procedure TMand3DForm.Button9Click(Sender: TObject);  // open full m3i
 begin
-    if OPD.Execute then
-    begin
-      Timer1.Enabled := False;
-      LoadFullM3I(MHeader, OPD.FileName);
-      AllPresetsUp;
-      SetSaveDialogNames(OPD.FileName);
-    end;
+    if OPD.Execute and LoadFullM3I(MHeader, OPD.FileName) then AllPresetsUp;
 end;
 
 procedure TMand3DForm.ButtonAuthorClick(Sender: TObject);
@@ -3208,10 +3202,12 @@ begin
       s := UpperCase(ExtractFileExt(ParamStr(1)));
       if s = '.M3P' then
       begin
-        LoadParameter(MHeader, ParamStr(1), True);
-        AllPresetsUp;
-        OutMessage('Parameters loaded, press "Calculate 3D" to render.');
-        ClearScreen;
+        if LoadParameter(MHeader, ParamStr(1), True) then
+        begin
+          AllPresetsUp;
+          OutMessage('Parameters loaded, press "Calculate 3D" to render.');
+          ClearScreen;
+        end;
         bStartTimer := False;
       end
       else if s = '.M3I' then
@@ -3240,12 +3236,19 @@ begin
           DiagSceneFile := IncludeTrailingPathDelimiter(IniDirs[1]) + DiagSceneFile;
         if FileExists(DiagSceneFile) then
         begin
-          LoadParameter(MHeader, DiagSceneFile, True);
+          if not LoadParameter(MHeader, DiagSceneFile, True) then
+          begin
+            DiagLog('Error loading scene: ' + DiagSceneFile);
+            Halt(1);
+          end;
           AllPresetsUp;
           DiagLog('Loaded scene: ' + DiagSceneFile);
         end
         else
-          DiagLog('WARNING: Scene file not found: ' + DiagCurrentScene);
+        begin
+          DiagLog('Scene file not found: ' + DiagCurrentScene);
+          Halt(1);
+        end;
       end
       else
         DiagLog('Using default scene');

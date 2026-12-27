@@ -580,14 +580,14 @@ end;
 procedure TBulbTracer2Frm.ImportParams(const KeepScaleAndPosition: Boolean = True);
 var i: Integer;
 
-    procedure LoadParamFromFile(const ParamFilename: String);
+    function LoadParamFromFile(const ParamFilename: String): Boolean;
     var
       OldNoSetFocus: Boolean;
     begin
       OldNoSetFocus := Mand3DForm.NoSetFocus;
       try
         Mand3DForm.NoSetFocus := True;
-        LoadParameter( Mand3DForm.MHeader, ParamFilename, True);
+        Result := LoadParameter(Mand3DForm.MHeader, ParamFilename, True);
       finally
         Mand3DForm.NoSetFocus := OldNoSetFocus;
       end;
@@ -595,6 +595,7 @@ var i: Integer;
 
 begin
     CancelPreview;
+    if (FParamSource = psSingleFile) and not LoadParamFromFile(FParamFilename) then Exit;
 
    // OpenGLPreviewCheckbox.Checked := False;
 
@@ -608,7 +609,6 @@ begin
       ShowTitle( 'Imported from Main' );
     end
     else if FParamSource = psSingleFile then begin
-      LoadParamFromFile( FParamFilename );
       Mand3DForm.ParasChanged;
       Mand3DForm.ClearScreen;
       Mand3DForm.MakeHeader;
