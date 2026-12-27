@@ -135,7 +135,8 @@ var
   Pixel: TP3Word;
 begin
   Check(CreateGUID(ID) = 0, 'height map file name');
-  Path := GetTempDir(False) + GUIDToString(ID) + '.pgm';
+  // Longer map names trigger a warning through the application's main form.
+  Path := GetTempDir(False) + Copy(GUIDToString(ID), 2, 18) + '.pgm';
   LM := Default(TLightMap);
   Lines := TStringList.Create;
   try
