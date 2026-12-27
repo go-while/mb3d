@@ -234,10 +234,52 @@ begin
     and (It.J1 = 31) and (It.J2 = 32) and (It.J3 = 33), 'incoming vectors');
 end;
 
+procedure CheckSpiral;
+var
+  Slots: array[0..2] of TCustomFormula;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  D: Double;
+  I: Integer;
+
+  procedure SetFormula(Index: Integer; const Name: String);
+  begin
+    PutStringInCustomF(Tag, Name);
+    Check(LoadCustomFormulaFromHeader(Tag, Slots[Index], Values), 'load ' + Name);
+    if Index = 0 then Values[9] := 1 / 1024;
+    FillCustomVBufWithVars(@Slots[Index], Values);
+    It.fHybrid[Index] := ThybridIteration2(Slots[Index].pCodePointer);
+    It.fHPVar[Index] := Slots[Index].pConstPointer16;
+  end;
+
+begin
+  It := Default(TIteration3Dext);
+  for I := 0 to 2 do IniCustomF(@Slots[I]);
+  try
+    SetFormula(0, 'transformIFS');
+    SetFormula(1, 'transLogSpIFS');
+    SetFormula(2, 'SphereIFS');
+    It.C1 := 1;
+    It.DEoption := 20;
+    It.maxIt := 1;
+    It.EndTo := 2;
+    It.nHybrid[0] := Low(Integer) + 54;
+    It.nHybrid[1] := Low(Integer) + 1;
+    It.nHybrid[2] := 1;
+    // The spiral sees x = 2^-540. Only the intermediate square underflows.
+    D := doHybridIFS3D(@It.C1);
+    Check((It.ItResultI = 1) and not IsNan(D) and not IsInfinite(D)
+      and (Abs(It.x) > 0) and (Abs(It.y) > 0), 'spiral radius');
+  finally
+    for I := 0 to 2 do FreeCF(@Slots[I]);
+  end;
+end;
+
 var
   Init: Boolean;
 begin
   CheckHybrids;
+  CheckSpiral;
   CheckMinimum('gearIFS', 0, 0, 0, 1.2);
   CheckMinimum('gear2IFS', 0, 0, 0, 0.9);
   CheckMinimum('sliceExIFS', 0, 0, 1, 1);

@@ -400,6 +400,10 @@ var
   P: Pointer;
   K: PDouble;
   Radius, LogR, Theta, Bend, Arms, Tight, A, B, Scale: Double;
+  {$if defined(CPUX86_64) and defined(WIN64)}
+  U, V, MulR, InvCircle: Double;
+  SavedCW, TargetCW: Word;
+  {$endif}
 begin
   P := It^.PVar;
   K := P;
@@ -407,9 +411,31 @@ begin
   Bend := OptionI(P, 72);
   Arms := OptionI(P, 76);
   Tight := OptionD(P, 84);
+  {$if defined(CPUX86_64) and defined(WIN64)}
+  // The Win32 spiral stores a copy for the scale update, but takes
+  // log2 before narrowing the radius. Even a finite XY pair can have
+  // a squared norm outside the Double exponent range.
+  U := x;
+  V := y;
+  MulR := OptionD(P, 92);
+  InvCircle := K[0];
+  {$push}
+  {$asmmode intel}
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    fld U; fmul st(0),st(0)
+    fld V; fmul st(0),st(0)
+    faddp st(1),st(0); fsqrt; fmul MulR; fst Radius
+    fld Tight; fxch st(1); fyl2x; fmul InvCircle; fstp LogR
+    fld V; fld U; fpatan; fmul InvCircle; fstp Theta
+    fnclex; fldcw SavedCW
+  end;
+  {$pop}
+  {$else}
   Radius := Sqrt(Sqr(x) + Sqr(y)) * OptionD(P, 92);
   LogR := Tight * Math.Log2(Radius) * K[0];
   Theta := StockAngle(y, x) * K[0];
+  {$endif}
   A := Bend * LogR + Arms * Theta;
   B := Arms * LogR - Bend * Theta;
   x := (NearestIFS(A) - A) * K[1];
