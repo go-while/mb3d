@@ -731,6 +731,9 @@ begin
     // A preview timer can fire while a headless post-effect pumps messages
     // with no active worker yet. Only the render pipeline owns the CLI image.
     if HeadlessMode then Exit;
+    {$IFDEF FPC_DIAG}
+    if DiagIsActive then Exit;
+    {$ENDIF}
     if (not AFormCreated) or (AnimationForm.AniOption <= 0) then
     begin
       Inc(RepaintCounter);
@@ -2480,6 +2483,11 @@ begin
               RepaintMand3D(True)
             else if c > 4 then
               UpdateScaledImageFull;
+            {$IFDEF FPC_DIAG}
+            // A finished effect without a repaint still needs the diagnostic
+            // export in Timer8. Do not start a new lighting pass for it.
+            if DiagIsActive and not isRepainting then Timer8.Enabled := True;
+            {$ENDIF}
             // Timer8 owns completion while the final lighting pass is painting.
             // Saving here would capture the image before ambient shadows.
             if HeadlessMode and not isRepainting then
@@ -3323,6 +3331,7 @@ begin
       DiagLog('Starting 3D render...');
       DiagSetRenderStartTick;
       Timer1.Enabled := False;
+      Timer3.Enabled := False;
       MHeader.bCalc3D := 1;
       MHeader.bStereoMode := 0;
       CalcMand(True);
