@@ -737,6 +737,7 @@ var Stream: TFileStream;
     Disk: TDiskMandHeader10;
     {$IFNDEF CPUI386}
     Reason: String;
+    I, Last: Integer;
     {$ENDIF}
 begin
     Data := Default(TM3Vfile);
@@ -761,7 +762,15 @@ begin
     AttachHeaderPointers;
     {$IFNDEF CPUI386}
     // Older projects can predate trailing options in the stock formula.
-    IniCFsFromHAddon(@M3Vfile.VHAddon, M3Vfile.VHeader.PHCustomF);
+    // Match MakeCustomFsFromHeader. Inactive slots may refer to a missing
+    // file and must survive a save. Interpolation always uses both slots.
+    with M3Vfile.VHAddon do
+    begin
+      if (bOptions1 and 3) = 1 then Last := 1 else Last := High(Formulas);
+      for I := 0 to Last do
+        if (Formulas[I].iFnr >= 20) and ((Last = 1) or (Formulas[I].iItCount > 0)) then
+          Ini1CFfromHAddon(@M3Vfile.VHAddon, @HybridCustoms[I], I);
+    end;
     {$ENDIF}
 end;
 
