@@ -5,7 +5,7 @@ unit DivUtils;
 
 interface
 
-uses FileHandling, TypeDefinitions, Math3D, StdCtrls, Types, Classes, Windows;
+uses FileHandling, TypeDefinitions, Math3D, StdCtrls, Types, Classes, Windows, SIMDConstants;
 
 type
   TRegisters = record
@@ -121,7 +121,7 @@ var
     SupportSSSE3: Boolean = False;
     SupportSSE41: Boolean = False;
     hasSIMDlevel: Integer = 0;
-    SIMDbuf: array[0..511] of Byte;
+    SIMDbuf: TSIMDStorage;
     PAligned16: Pointer;     //for aligned constants to use in SSE2 asm
     HiQCounterMul: Double;
     Fi64: Int64;
@@ -1622,35 +1622,7 @@ Initialization
  // SupportSSE := False; //for testing
   //SupportSSE2 := False; //for testing
 
-  PAligned16 := Pointer((Cardinal(@SIMDbuf[0]) + 127) and $FFFFFFF0);
-  PDouble(Cardinal(PAligned16) - 8)^    := 0.5;          //general SmoothIt calculation
-  PInt64(PAligned16)^                   := $7FFFFFFFFFFFFFFF;  // AND mask for Abs(Double)
-  PInt64(Cardinal(PAligned16) + 8)^     := $7FFFFFFFFFFFFFFF;
-  PDouble(Cardinal(PAligned16) + 16)^   := -2.0;
-  PDouble(Cardinal(PAligned16) + 24)^   := 1e-100;
-  PDouble(Cardinal(PAligned16) + 32)^   := 1.0;          //all for cube
-  PDouble(Cardinal(PAligned16) + 40)^   := 1.0;
-  PDouble(Cardinal(PAligned16) + 48)^   := -1.0;
-  PDouble(Cardinal(PAligned16) + 56)^   := -1.0;
-  PDouble(Cardinal(PAligned16) + 64)^   := 2.0;
-  PDouble(Cardinal(PAligned16) + 72)^   := 2.0;
-  PInt64(Cardinal(PAligned16) + 80)^    := $8000000000000000;  // XOR mask for Inverting(Double)
-  PInt64(Cardinal(PAligned16) + 88)^    := $8000000000000000;
-  PDouble(Cardinal(PAligned16) + 96)^   := -1.0;         // for quats
-  PDouble(Cardinal(PAligned16) + 104)^  := 2.0;
-  PDouble(Cardinal(PAligned16) + 112)^  := 0.5;
-  PDouble(Cardinal(PAligned16) + 120)^  := 3.0;
-  PDouble(Cardinal(PAligned16) + 128)^  := 4.0;
-  PDouble(Cardinal(PAligned16) + 136)^  := 5.0;
-  PDouble(Cardinal(PAligned16) + 144)^  := 6.0;
-  PDouble(Cardinal(PAligned16) + 152)^  := 7.0;
-  PDouble(Cardinal(PAligned16) + 160)^  := 8.0;
-  PDouble(Cardinal(PAligned16) + 168)^  := 10.0;
-  PDouble(Cardinal(PAligned16) + 176)^  := 15.0;
-  PDouble(Cardinal(PAligned16) + 184)^  := 21.0;
-  PDouble(Cardinal(PAligned16) + 192)^  := 28.0;
-  PDouble(Cardinal(PAligned16) + 200)^  := 35.0;
-  PDouble(Cardinal(PAligned16) + 208)^  := 70.0;
+  PAligned16 := InitSIMDConstants(SIMDbuf);
 
   {$IFNDEF DEBUG}
     set8087cw($133F);  // mask floating point errors
