@@ -1307,7 +1307,7 @@ var
     Info: TWin32FileAttributeData;
   begin
     Result := -1;
-    if not GetFileAttributesEx(PChar(AFileName), GetFileExInfoStandard, @Info) then
+    if not GetFileAttributesExW(PWideChar(UTF8Decode(AFileName)), GetFileExInfoStandard, @Info) then
       exit;
     Result := Int64(Info.nFileSizeLow) or Int64(Info.nFileSizeHigh shl 32);
   end;
@@ -1502,7 +1502,8 @@ begin
     end;
     if NetworkRenderCBx.Checked then begin
       // Only reserve a valid scene. Another worker may have claimed it during the load.
-      Reservation := Windows.CreateFile(PChar(Entry.OutputImageFilename), GENERIC_WRITE,
+      // LCL dialog paths are UTF-8, independent of the Windows ANSI code page.
+      Reservation := Windows.CreateFileW(PWideChar(UTF8Decode(Entry.OutputImageFilename)), GENERIC_WRITE,
         0, nil, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
       if Reservation = INVALID_HANDLE_VALUE then begin
         LastError := GetLastError;
