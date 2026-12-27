@@ -694,9 +694,9 @@ begin
           if (v < 5) and (HAddOn.bHCAversion < MandAddonVersion) then
             for y := 0 to 5 do
               with HAddOn.Formulas[y] do
-                if (iItCount <> 0) and (iFnr >= 20) then
+                if iFnr >= 20 then
                 begin
-                  Mand3DForm.OutMessage('Resave this legacy animation with external formulas in Win32 first.');
+                  Mand3DForm.OutMessage('Legacy external formulas have no saved option counts. Keep the original animation.');
                   Exit;
                 end;
           Reason := PortableFormulaError(HAddOn, HeaderParas.MandId < 42);
