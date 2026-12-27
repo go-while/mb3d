@@ -117,15 +117,22 @@ begin
       dOptionValue[4] := I;
       Check((PortableFormulaError(Addon) = '') = (I in [1..17]), 'shape range');
     end;
+    iOptionCount := 4;
+    Check(PortableFormulaError(Addon) = '', 'omitted shape uses default');
+    iOptionCount := 5;
+    Check(PortableFormulaError(Addon) <> '', 'explicit out-of-range shape');
     PutStringInCustomF(CustomFname, 'TrifoxComplexAngles');
     dOptionValue[0] := 3;
     dOptionValue[3] := 2;
     Check(PortableFormulaError(Addon) = '', 'positive powers');
     dOptionValue[3] := 0;
     Check(PortableFormulaError(Addon) <> '', 'zero angle power');
-    dOptionValue[3] := 3;
+    iOptionCount := 3;
+    Check(PortableFormulaError(Addon) = '', 'omitted angle power');
     dOptionValue[0] := -1;
     Check(PortableFormulaError(Addon) <> '', 'negative radius power');
+    iOptionCount := 0;
+    Check(PortableFormulaError(Addon) = '', 'both powers omitted');
   end;
 end;
 

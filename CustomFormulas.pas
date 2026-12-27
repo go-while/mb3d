@@ -183,11 +183,14 @@ begin
         if (iOptionCount < 0) or (iOptionCount > 16) then
           Exit(Format('Invalid option count in formula slot %d.', [I + 1]));
         Name := CustomFtoStr(CustomFname);
-        if SameText(Name, 'ABoxVSShapes') and not ValidStockIndex(dOptionValue[4], 17) then
+        // IniCFsFromHAddon fills omitted options from the verified stock
+        // file. Unused slots need not contain the shape and power defaults.
+        if SameText(Name, 'ABoxVSShapes') and (iOptionCount > 4) and
+           not ValidStockIndex(dOptionValue[4], 17) then
           Exit('ABoxVSShapes requires a shape mode from 1 to 17.');
         if SameText(Name, 'TrifoxComplexAngles') and
-           not (ValidStockIndex(dOptionValue[0], High(Integer)) and
-                ValidStockIndex(dOptionValue[3], High(Integer))) then
+           (((iOptionCount > 0) and not ValidStockIndex(dOptionValue[0], High(Integer))) or
+            ((iOptionCount > 3) and not ValidStockIndex(dOptionValue[3], High(Integer)))) then
           Exit('TrifoxComplexAngles requires positive integer powers.');
         if (Mode = 1) and (DE >= 20) then
           Exit('dIFS cannot be used in an interpolation hybrid.');
