@@ -1506,7 +1506,8 @@ begin
         if i in [2, 3, 8] then
           iOptions := (iOptions and $3FFFF) or ((Integer(i > 3) * 6) shl 18);
       end
-      else ImageScale := Min(10, Max(1, bImageScale));
+      // SetEditsFromHeader applies this scale only after a successful load.
+      else bImageScale := Min(10, Max(1, bImageScale));
       Fnr := iOptions and 31;
       if MandId < 9 then
       begin

@@ -1001,11 +1001,15 @@ var pw: PWord;
     SSAORiteration := 0;
     SaveM3IfileAuto := False;
     if bTilingFormCreated then TilingForm.SaveThisTile := False;
-    if BatchStatus > 0 then BatchStatus := -1;
     if AnimationForm.AniOption > 0 then
     begin
       AnimationForm.bCalcStop := True;
       AnimationForm.EndRendering;
+    end
+    else if BatchStatus <> 0 then
+    begin
+      BatchStatus := -1;
+      BatchForm1.NextFile;  // Release the list without completing the failed item.
     end
     else EnableButtons;
     OutMessage(Reason);
