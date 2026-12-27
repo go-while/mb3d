@@ -1,0 +1,223 @@
+program orbit_checks;
+
+{$mode delphi}
+{$apptype console}
+
+{ Use the application's Lazarus unit paths and defines on both targets.
+  The i386 build exercises the original formula assembly. }
+uses Interfaces, SysUtils, TypeDefinitions, formulas, CustomFormulas;
+
+var
+  CF: TCustomFormula;
+  It: TIteration3Dext;
+
+procedure Check(OK: Boolean; const What: string);
+begin
+  if OK then Exit;
+  WriteLn('FAIL ', What);
+  Halt(1);
+end;
+
+procedure Prepare(Number: Integer; Options: array of Double);
+begin
+  { Parse the built-in formula and pack its options just as for a scene.
+    Keep CF alive while the callback uses its aligned constants. }
+  ParseCFfromOld(Number, @CF, Options);
+  FillCustomVBufWithVars(@CF, Options);
+  It := Default(TIteration3Dext);
+  It.fHybrid[0] := ThybridIteration2(CF.pCodePointer);
+  It.fHPVar[0] := CF.pConstPointer16;
+  It.DEoption := CF.iDEoption;
+  It.nHybrid[0] := 1;
+  It.maxIt := 1;
+  It.RStop := 256;
+  It.LNRStop := Ln(Ln(16.0));
+  It.fHln[0] := 1 / Ln(2.0);
+  It.DoJulia := True;
+  It.Ju1 := 1/16;
+  It.Ju2 := -1/8;
+  It.Ju3 := 3/16;
+  It.Ju4 := -7/16;
+end;
+
+procedure Multiply(var Re, Im: Double; X, Y: Double);
+var
+  T: Double;
+begin
+  T := Re * X - Im * Y;
+  Im := Re * Y + Im * X;
+  Re := T;
+end;
+
+procedure CheckPowers;
+var
+  N: Integer;
+  U, V, A, B, RhoN: Double;
+  Name: string;
+begin
+  { For (3/8, -4/8, 5/16), rho = 5/8 and z/rho = 1/2.
+    Take complex powers of x+iy and 1+i*z/rho independently. The
+    products, including rho^n, are exactly representable through n=8. }
+  U := 1;
+  V := 0;
+  A := 1;
+  B := 0;
+  RhoN := 1;
+  for N := 1 to 8 do
+  begin
+    Multiply(U, V, 3/8, -4/8);
+    Multiply(A, B, 1, 1/2);
+    RhoN := RhoN * (5/8);
+    if N = 1 then Continue;
+    Prepare(0, [N, -1.5]);
+    It.C1 := 3/8;
+    It.C2 := -4/8;
+    It.C3 := 5/16;
+    doHybridPas(@It.C1);
+    Name := 'power ' + IntToStr(N);
+    Check(It.x = U * A + 1/16, Name + ' x');
+    Check(It.y = V * A - 1/8, Name + ' y');
+    Check(It.z = -1.5 * RhoN * B + 3/16, Name + ' z');
+    Check((It.ItResultI = 1) and (It.w = 0), Name + ' state');
+  end;
+end;
+
+procedure CheckQuaternion;
+begin
+  Prepare(2, [-1.5, 5/16]);
+  It.PVar := It.fHPVar[0];
+  It.J1 := It.Ju1;
+  It.J2 := It.Ju2;
+  It.J3 := It.Ju3;
+  It.J4 := It.Ju4;
+  It.x := 1/2;
+  It.y := -1/4;
+  It.z := 3/4;
+  It.w := -1/8;
+  { The callback receives C1, with J4 in the extended record before it.
+    Keep x,y,z,w contiguous for the i386 callbacks. }
+  It.fHybrid[0](It.x, It.y, It.z, It.w, @It.C1);
+  Check((It.x = -21/64) and (It.y = -9/16), 'quaternion x,y');
+  Check(It.z = 27/32, 'quaternion YW multiplier');
+  Check(It.w = -5/8, 'quaternion W add and J4');
+end;
+
+procedure CheckOtherBuiltins;
+  procedure Step(X, Y, Z: Double);
+  begin
+    It.C1 := X;
+    It.C2 := Y;
+    It.C3 := Z;
+    doHybridPas(@It.C1);
+    Check(It.ItResultI = 1, 'single step');
+  end;
+  procedure Position(const Name: string; X, Y, Z: Double);
+  begin
+    { Allow rounding of the trigonometric functions at pi and pi/2. }
+    Check((Abs(It.x-X) < 1E-14) and (Abs(It.y-Y) < 1E-14) and
+      (Abs(It.z-Z) < 1E-14), Name);
+  end;
+begin
+  { For (1/2, 0, 3/8), z^2 = 9/64. Squaring x+i*z gives
+    7/64 + 3/8*i. Julia adds (1/16, -1/8, 3/16). }
+  Prepare(1, [2.0, 1.25]);
+  Step(1/2, 0, 3/8);
+  Position('real power', 11/64, -1/8, 21/32);
+
+  Prepare(3, [-2.0, 3.0]);
+  Step(1/2, -1/8, 3/8);
+  Position('tricorn', 5/32, -1/4, 3/16);
+
+  { The inner Bulbox step divides the square by two and negates Z. }
+  Prepare(5, [2.0, 0.5, 1.0, 2.0, 2.0, 1.9]);
+  Step(1/2, 0, 3/8);
+  Position('bulbox inner', 15/128, -1/8, 0);
+  Step(3.0, 0, 0);
+  Position('bulbox outer', -31/16, -1/8, 3/16);
+
+  { Folding 3/2 to 1/2 must call the power callback in the options. }
+  Prepare(6, [2.0, 1.25, 1.0]);
+  Step(3/2, 0, 3/8);
+  Position('folding power', 11/64, -1/8, 21/32);
+
+  Prepare(9, [2.0, 1.25, 1.0, 0.0, 1.0, 2.0, 0.0, 0.0]);
+  Step(1/2, 0, 3/8);
+  Position('Aexion C', -3/64, -1/2, 3/16);
+  Check((Abs(It.J1+1/(8*Sqrt(10.0))) < 1E-14) and
+    (Abs(It.J2+3/(8*Sqrt(10.0))) < 1E-14) and
+    (Abs(It.J3-Sqrt(10.0)/8) < 1E-14), 'rotated Julia C');
+end;
+
+procedure CheckBoxStep(const Name: string; Scale, X, Y, Z, FX, FY, FZ, Factor: Double);
+const
+  DoubleEpsilon = 1.0 / (Int64(1) shl 52);
+var
+  D, Radius2, Trap: Double;
+begin
+  Prepare(4, [Scale, 0.5, 1.0]);
+  It.C1 := X;
+  It.C2 := Y;
+  It.C3 := Z;
+  D := doHybridPasDE(@It.C1);
+  Check(It.ItResultI = 1, Name + ' count');
+  Check(It.w = Factor, Name + ' signed derivative');
+  FX := FX * Factor + 1/16;
+  FY := FY * Factor - 1/8;
+  FZ := FZ * Factor + 3/16;
+  Check((It.x = FX) and (It.y = FY) and (It.z = FZ), Name + ' Julia result');
+  Radius2 := Sqr(FX) + Sqr(FY) + Sqr(FZ);
+  Trap := Sqr(X) + Sqr(Y) + Sqr(Z);
+  Check((It.Rold = Trap) and (It.Rout = Radius2), Name + ' radii');
+  if Radius2 < Trap then Trap := Radius2;
+  Check(It.OTrap = Trap, Name + ' trap');
+  { The scale is a power of two. Allow two double epsilons for rounding
+    the square root to Double and squaring it again. }
+  Check((D > 0) and (Abs(Sqr(D * Factor) - Radius2) <= Radius2 * 2 * DoubleEpsilon),
+    Name + ' DE');
+end;
+
+procedure CheckBoxScale(S: Integer);
+var
+  Name: string;
+begin
+  Name := 'box scale ' + IntToStr(S);
+  { Explicit folded coordinates give squared radii 3/32, 1/2 and 29/16. }
+  CheckBoxStep(Name + ' inner', S, 15/8, -7/4, 1/8, 1/8, -1/4, 1/8, 4*S);
+  CheckBoxStep(Name + ' inversion', S, 1.5, -2.5, 0, 0.5, 0.5, 0, 2*S);
+  CheckBoxStep(Name + ' outer', S, 3, -1.5, 0.75, -1, -0.5, 0.75, S);
+end;
+
+procedure CheckEscape;
+var
+  D, Smooth: Double;
+begin
+  Prepare(4, [2.0, 0.5, 1.0]);
+  It.DoJulia := False;
+  It.C1 := 6.5;
+  It.CalcSIT := True;
+  It.maxIt := 12;
+  { 6.5 -> -2.5 -> 10.5 -> -10.5 -> 23.5, factors 2,8,2,2.
+    The trap is the first step, and the escaping step contributes to w. }
+  D := doHybridPasDE(@It.C1);
+  Check((It.ItResultI = 4) and (It.x = 23.5) and (It.y = 0) and (It.z = 0),
+    'escape count and position');
+  Check((It.w = 64) and (D = 47/128), 'escape derivative and DE');
+  Check((It.Rold = 110.25) and (It.Rout = 552.25) and (It.OTrap = 6.25),
+    'escape radii and trap');
+  { Interpolate from step three with the stored Single log-log bailout.
+    SmoothItD is also Single, with one ULP of 2^-22 in [2,4). }
+  Smooth := 3 + (It.LNRStop - Ln(Ln(10.5))) / Ln(Ln(23.5) / Ln(10.5));
+  Check(Abs(It.SmoothItD - Smooth) <= 1/4194304, 'escape smooth count');
+end;
+
+begin
+  IniCustomF(@CF);
+  CheckPowers;
+  CheckQuaternion;
+  CheckOtherBuiltins;
+  CheckBoxScale(2);
+  CheckBoxScale(-2);
+  CheckEscape;
+  FreeCF(@CF);
+  WriteLn('PASS all eight built-ins and Amazing Box DE, pointer bytes=', SizeOf(Pointer));
+end.

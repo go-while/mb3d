@@ -6,11 +6,11 @@ FPC and its Win64 units on the search path. The file checks read the bundled
 
 ```bat
 if not exist x64\checks mkdir x64\checks
-for %t in (startup math header file abox) do fpc -B -Mdelphi -Px86_64 -Twin64 -O2 -dPARAMS_PER_THREAD -dJIT_FORMULA_PREPROCESSING -Fu. -FUx64\checks -FEx64\checks tests\win64\%t_checks.pas
-for %t in (startup math header file abox) do x64\checks\%t_checks.exe
+for %t in (startup math header file abox iteration) do fpc -B -Mdelphi -Px86_64 -Twin64 -O2 -dPARAMS_PER_THREAD -dJIT_FORMULA_PREPROCESSING -Fu. -FUx64\checks -FEx64\checks tests\win64\%t_checks.pas
+for %t in (startup math header file abox iteration) do x64\checks\%t_checks.exe
 ```
 
-Check for five successful compilations and five `PASS` lines. Use `%%t` in
+Check for six successful compilations and six `PASS` lines. Use `%%t` in
 a batch file. For the portable code on i386, use a Win32 compiler, replace
 `-Px86_64 -Twin64` with `-Pi386 -Twin32 -dMB3D_PORTABLE_MATH` and use a
 separate output directory. Without that define the i386 application keeps
@@ -25,6 +25,8 @@ its assembly routines and Lazarus dependencies.
   old layouts, clipboard text, image and Monte Carlo offsets. The ID 45
   eight-slot `Test8.m3p` is rejected. A normal GUI save upgrades the version
   and packs the current authors, so its bytes can differ from the input.
+- **Iteration** checks the shared state initializer, callback slots, maps,
+  depth packing and offsets across the signed 32-bit byte boundary.
 - **Amazing Box** loads `ABoxScale2Start.m3p`, checks distance estimates,
   counts 11,714 hits at 128 × 128 and compares four rays with Win32 samples.
   At those points it allows one packed depth unit and two signed normal
@@ -33,6 +35,39 @@ its assembly routines and Lazarus dependencies.
   deterministic stepping. Hybrids, Julia mode, cuts, stereo, tiling and
   smoothed normals are outside this first renderer.
 
-The image and Monte Carlo checks cover storage. They do not measure the
-largest image the Win32 GUI can render. Animation, large-tile project and
-voxel files still have independent serialization paths.
+Two additional checks use the application's Lazarus units and Windows
+widget set. Build the application first. Use the same compiler, build
+defines, unit paths and target as the application, including its
+`lib/<cpu>-<os>` directory. Compile `orbit_checks.pas` and
+`render_checks.pas` as console programs without the GUI linker option.
+Run each executable from the repository root and check for `PASS` and a
+zero exit status.
+
+- **Orbit** selects the application's actual built-in callbacks. It checks
+  all eight built-ins, including integer powers 2 through 8, Julia mode,
+  the Folding Int Pow callback and analytical Amazing Box distances.
+- **Render** checks BMP export, the light table and map samples at every alignment.
+  On Win64 it allocates above 4 GiB and checks rejected formula slots
+  and unsupported modes.
+
+## Application checks
+
+From the root of a disposable build, use Python 3.8 or later with just its
+standard library. Keep the executable, data directories and tests together.
+The application writes its own preferences and startup log.
+
+```bat
+python tests\win64\application_checks.py
+```
+
+To use Wine on a test host, pass the Wine launcher and the executable name
+as two additional arguments. The script runs the Win64 program with one and
+four workers, compares the visible bytes of the resulting 24-bit BMPs and
+checks the quaternion hybrid. It also checks that an external formula, ID 45
+and an out-of-range dimension fail without producing an image.
+
+For a desktop check, open `M3Parameter/ABoxScale2Start.m3p`, press
+**Calculate 3D** and wait for the final repaint. Compare with a Win64
+command-line render at the same size. Save an image with and without its
+color buffer and reopen both. The storage tests alone do not measure the
+largest image the GUI can render.

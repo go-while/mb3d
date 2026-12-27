@@ -1,0 +1,162 @@
+program render_checks;
+
+{$mode delphi}
+{$apptype console}
+
+uses Interfaces, Windows, Classes, Graphics, SysUtils, TypeDefinitions, Math3D,
+     DivUtils, CustomFormulas, ImageProcess, FileHandling;
+
+procedure Check(OK: Boolean; const What: String);
+begin
+  if OK then Exit;
+  Writeln('FAIL ', What);
+  Halt(1);
+end;
+
+{$ifdef CPU64}
+procedure CheckSelection;
+var
+  Addon: THeaderCustomAddon;
+  I: Integer;
+begin
+  Addon := Default(THeaderCustomAddon);
+  Check(PortableFormulaError(Addon) <> '', 'empty orbit');
+  Addon.Formulas[0].iItCount := 1;
+  for I := 0 to 20 do
+  begin
+    Addon.Formulas[0].iFnr := I;
+    Check((PortableFormulaError(Addon) = '') = (I in [0..6,9]), 'slot 1 id '+IntToStr(I));
+  end;
+  Addon.Formulas[0].iFnr := 4;
+  Addon.Formulas[5].iFnr := 20;
+  Check(PortableFormulaError(Addon) = '', 'inactive external slot');
+  Addon.Formulas[5].iItCount := 1;
+  PutStringInCustomF(Addon.Formulas[5].CustomFname, 'ABoxMod1');
+  Check(Pos('"ABoxMod1" in slot 6', PortableFormulaError(Addon)) > 0, 'external at end');
+  Addon.Formulas[5].CustomFname[4] := 10;
+  Check(Pos(#10, PortableFormulaError(Addon)) = 0, 'single-line diagnostic');
+  Addon.Formulas[5].iItCount := 0;
+  Addon.Formulas[1].iFnr := 20;
+  Addon.bOptions1 := 1;
+  Check(PortableFormulaError(Addon) <> '', 'interpolation calls zero-weight slot');
+  Addon.Formulas[1].iFnr := 0;
+  Check(PortableFormulaError(Addon) = '', 'built-in interpolation');
+  Addon.bOptions1 := 2;
+  Check(PortableFormulaError(Addon) <> '', 'empty second orbit');
+  Addon.Formulas[1].iItCount := -1;
+  Check(PortableFormulaError(Addon) <> '', 'uncounted second orbit');
+  Addon.Formulas[1].iItCount := 1;
+  Check(PortableFormulaError(Addon) = '', 'built-in combination');
+  Addon.bOptions3 := 5;
+  Check(PortableFormulaError(Addon) <> '', 'dIFS mix mode');
+end;
+{$endif}
+
+procedure CheckMap(P: PByte);
+const
+  RGB: array[0..2] of Integer = (255, 119, 17);
+var
+  LM: TLightMap;
+  V, N: TSVec;
+  I, J, Kind, Squared: Integer;
+  Expected: Double;
+begin
+  LM := Default(TLightMap);
+  LM.LMWidth := 8;
+  LM.LMHeight := 6;
+  LM.sLMXfactor := LM.LMWidth;
+  LM.sLMYfactor := LM.LMHeight;
+  LM.iLMstart := PtrInt(P);
+  LM.sIntensity := 0.75;
+  for Kind := 0 to 1 do
+  begin
+    LM.iMapType := Kind;
+    for I := 0 to (LM.LMWidth + 1) * (LM.LMHeight + 1) - 1 do
+      if Kind = 0 then PCardinal(P)[I] := $FF7711
+      else for J := 0 to 2 do PWord(P)[3 * I + 2 - J] := RGB[J] * 257;
+    for Squared := 0 to 1 do
+    begin
+      V := GetLightMapPixel(0.94, 0.375, @LM, Squared <> 0, 1);
+      N := GetLightMapPixelNN(0.125, 0.5, @LM, Squared <> 0, 0);
+      for J := 0 to 2 do
+      begin
+        Expected := RGB[J] / 255;
+        if Squared <> 0 then Expected := Sqr(Expected);
+        Expected := Expected * LM.sIntensity;
+        Check(Abs(N[J] - Expected) < 1e-6, 'nearest channel '+IntToStr(J));
+        Check(Abs(V[J] - Expected) < 1e-6, 'spline channel '+IntToStr(J));
+      end;
+    end;
+  end;
+end;
+
+procedure CheckBitmapExport;
+var
+  Source, Saved: Graphics.TBitmap;
+  Path: String;
+  Stream: TFileStream;
+  X, Y: Integer;
+begin
+  Path := SysUtils.GetTempFileName('', 'mb3');
+  Source := Graphics.TBitmap.Create;
+  Saved := Graphics.TBitmap.Create;
+  try
+    Source.PixelFormat := pf32bit;
+    Source.SetSize(7, 5);  // 24-bit rows need padding
+    for Y := 0 to 4 do
+      for X := 0 to 6 do
+        Source.Canvas.Pixels[X,Y] := $123456 + X * $100 + Y;
+    Stream := TFileStream.Create(Path, fmCreate);
+    try
+      SaveBMP2FStream(Path, Source, pf24bit, Stream);
+      Stream.Position := 0;
+      Saved.LoadFromStream(Stream);
+    finally
+      Stream.Free;
+    end;
+    Check((Saved.Width = 7) and (Saved.Height = 5), 'bitmap dimensions');
+    for Y := 0 to 4 do
+      for X := 0 to 6 do
+        Check(Saved.Canvas.Pixels[X,Y] = $123456 + X * $100 + Y, '24-bit bitmap color');
+  finally
+    Saved.Free;
+    Source.Free;
+    SysUtils.DeleteFile(Path);
+  end;
+end;
+
+var
+  Base: Pointer;
+  I: Integer;
+  L: TPLightVals;
+begin
+  CheckBitmapExport;
+  {$ifdef CPU64}
+  CheckSelection;
+  Base := nil;
+  for I := 2 to 64 do
+  begin
+    Base := VirtualAlloc(Pointer(PtrUInt(I) shl 32), 65536,
+      MEM_RESERVE or MEM_COMMIT, PAGE_READWRITE);
+    if Base <> nil then Break;
+  end;
+  {$else}
+  Base := VirtualAlloc(nil, 65536, MEM_RESERVE or MEM_COMMIT, PAGE_READWRITE);
+  {$endif}
+  Check(Base <> nil, 'native test allocation');
+  try
+    for I := 0 to 15 do
+    begin
+      L := TPLightVals(PByte(Base) + I);
+      IniLVal(L);
+      Check((PtrUInt(L.PLValigned) and 15 = 0) and
+        (PtrUInt(L.PLValigned) >= PtrUInt(@L.LColSbuf[0])) and
+        (PtrUInt(L.PLValigned) + SizeOf(TLValigned) <=
+         PtrUInt(@L.LColSbuf[0]) + SizeOf(L.LColSbuf)), 'light table alignment');
+    end;
+    CheckMap(PByte(Base) + 32768);
+    Writeln('PASS light tables and maps at ', IntToHex(PtrUInt(Base), SizeOf(Pointer) * 2));
+  finally
+    VirtualFree(Base, 0, MEM_RELEASE);
+  end;
+end.

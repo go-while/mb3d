@@ -31,7 +31,7 @@ This project builds on the work of many talented people:
 
 - Fully ported to **Free Pascal (FPC 3.2.2) / Lazarus 4.4** — Delphi support removed
 - **Headless CLI rendering** for scripting and automation
-- All original rendering features preserved: 200+ formulas, hybrid chains, post-processing, animation
+- Win32 has the original formula library. The experimental Win64 build currently runs a subset of the built-in formulas.
 
 ## BUILDING FROM SOURCE
 
@@ -44,7 +44,10 @@ Mandelbulb 3D is built with Free Pascal (FPC) and Lazarus.
 | Free Pascal Compiler (FPC) | 3.2.2+ | https://www.freepascal.org/download.html |
 | Lazarus IDE | 4.x+ | https://www.lazarus-ide.org/index.php?page=downloads |
 
-Install both for the **Win32 / i386** target. The project builds as a 32-bit Windows application.
+Install the compiler, units and Lazarus Windows widget set for your target.
+The default build uses **Win32 / i386**. The **Win64 / x86-64** build uses
+the same forms and rendering pipeline with Pascal implementations of the
+CPU-specific routines. Keep the two sets of compiled units separate.
 
 ### Build with FPC / Lazarus
 
@@ -74,6 +77,44 @@ Example with default installation paths on Windows:
 
 Output: `Mandelbulb3D.exe` in the project root directory.
 
+### Experimental Win64 application
+
+Open `Mandelbulb3D.lpi` in the IDE, select the Win64 build mode and build.
+With the Win64 compiler and Lazarus on your Windows path you can also run
+
+```bat
+lazbuild --build-mode=Win64 --cpu=x86_64 --os=win64 Mandelbulb3D.lpi
+Mandelbulb3D64.exe M3Parameter\ABoxScale2Start.m3p
+```
+
+Press **Calculate 3D**. For a command-line render, run
+
+```bat
+Mandelbulb3D64.exe --render M3Parameter\ABoxScale2Start.m3p --output box.png --width 400 --height 400 --threads 4
+```
+
+Use the supplied data directories beside the executable. Run each build in
+a writable directory with its own preferences. Keep a copy of the input
+before editing scenes in an experimental build.
+
+- Win64 supports Integer Power, Real Power, Quaternion, Tricorn, Amazing
+  Box, Bulbox, Folding Int Pow and Aexion C. Start with the supplied box or
+  `QuatP4hybridJulia.m3p`. The latter combines Quaternion and Integer Power.
+- Use Win32 for external `.m3f` code, the formula compiler, the two test
+  formulas, dIFS and mixed dIFS scenes. Win64 refuses unsupported active
+  slots before loading the scene. Both builds accept up to six slots and
+  parameter ID 44. Neither opens the eight-slot ID 45 format.
+- Current scene, image, Monte Carlo, animation, tiling and voxel files
+  use the Win32 disk header on both builds. Win64 reads animation version
+  5. Resave older animations with Win32 first.
+- Untiled image dimensions are limited to 30,000 pixels per axis. The
+  18-byte light record and 4-byte color record alone require 2.64 GB at
+  12,000 by 10,000. Allow extra RAM for bitmaps, shadows, post-processing
+  and the image encoder. Display downscaling still needs the full buffers.
+- Win64 command-line saves wait for the final repaint. Some older Win32
+  command-line renders save before ambient shadows reach the displayed
+  image. Compare the completed desktop image when checking lighting.
+
 ### Headless CLI Rendering
 
 Headless rendering mode for scripting and automation:
@@ -87,7 +128,8 @@ Supported output formats: PNG, JPG, BMP.
 ### Win64 geometry preview
 
 The separate console program [MB3DPreview](MB3DPreview.lpr) traces the built-in
-Amazing Box with Pascal math. The Lazarus application above still targets Win32.
+Amazing Box with simplified shading. It remains a small geometry check
+independent of the Lazarus application.
 Use FPC 3.2.2 with the x86-64 Windows compiler and units. In a Windows command
 prompt, start in the repository root and run
 
