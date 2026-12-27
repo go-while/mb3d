@@ -622,16 +622,15 @@ type
   end;
 
 function TAnimationForm.LoadAni(FileName: String): Boolean;          //Load Ani file
-const MinVersion = {$IFDEF CPUI386}0{$ELSE}5{$ENDIF};
 var i, n, y, HC, v, Options: Integer;
     f: TFileStream;
     Info: TAniDiskHeader;
     Frames: TKeyFrameArray;
     Disk: TDiskMandHeader10;
-    {$IFDEF CPUI386}
     Legacy: TDiskMandHeader9;
     Old: TMandHeader8;
-    {$ELSE}
+    {$IFNDEF CPUI386}
+    Converted: TCustomFormula;
     Reason: String;
     {$ENDIF}
 begin
@@ -646,7 +645,7 @@ begin
       try
         if f.Read(Info, SizeOf(Info)) <> SizeOf(Info) then Exit;
         v := Info.Version;
-        if (v < MinVersion) or (v > 5) then
+        if (v < 0) or (v > 5) then
         begin
           Mand3DForm.OutMessage('Unsupported animation version ' + IntToStr(v) +
             '. For older files, resave as version 5 in Win32.');
@@ -664,23 +663,42 @@ begin
         begin
           if (f.Read(KFcount, 4) <> 4) or (f.Read(KFtime, 4) <> 4) or
              (f.Read(KFsmooth, 4) <> 4) then Exit;
-          {$IFDEF CPUI386}
           if v < 5 then
           begin
             if f.Read(Legacy, SizeOf(Legacy)) <> SizeOf(Legacy) then Exit;
+            Old := Default(TMandHeader8);
             DecodeLegacyHeader(Legacy, Old);
             Old.PCFAddon := @HAddOn;
+            {$IFDEF CPUI386}
             for y := 0 to 5 do Old.PHCustomF[y] := @HybridCustoms[y];
             if not ConvertHeaderFromOldParas(Old, True) then Exit;
+            {$ELSE}
+            // Only v4 has the separate formula block used by IDs 16..19.
+            if (Old.MandId < 0) or (Old.MandId > 19) or ((v = 4) <> (Old.MandId >= 16)) then Exit;
+            // Older built-ins use slot zero to look up their option types.
+            // Keep the open animation's callback storage intact on failure.
+            Converted := Default(TCustomFormula);
+            Old.PHCustomF[0] := @Converted;
+            if not ConvertHeaderFromOldParas(Old, False) then Exit;
+            {$ENDIF}
             CopyLegacyParams(Old, HeaderParas);
             ConvertLight8to9(Old.Light, HeaderParas.Light);
           end
           else
-          {$ENDIF}
           if (f.Read(Disk, SizeOf(Disk)) <> SizeOf(Disk)) or
              not TryDecodeMandHeader(Disk, HeaderParas) then Exit;
           if (v > 3) and not ReadMandAddon(f, HAddOn, True) then Exit;
           {$IFNDEF CPUI386}
+          // The old layout has no option counts. Filling an external
+          // formula's defaults would discard its stored parameters.
+          if (v < 5) and (HAddOn.bHCAversion < MandAddonVersion) then
+            for y := 0 to 5 do
+              with HAddOn.Formulas[y] do
+                if (iItCount <> 0) and (iFnr >= 20) then
+                begin
+                  Mand3DForm.OutMessage('Resave this legacy animation with external formulas in Win32 first.');
+                  Exit;
+                end;
           Reason := PortableFormulaError(HAddOn, HeaderParas.MandId < 42);
           if Reason <> '' then
           begin

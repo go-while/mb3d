@@ -132,8 +132,9 @@ before editing scenes in an experimental build.
   stops the Win64 load. Both builds accept up to six slots and parameter
   ID 44. Neither opens the eight-slot ID 45 format.
 - Current scene, image, Monte Carlo, animation, tiling and voxel files
-  use the Win32 disk header on both builds. Win64 reads animation version
-  5. Resave older animations with Win32 first.
+  use the Win32 disk header on both builds. Win64 writes version 5 animations. It also reads older built-in
+  animations with the Win32 704-byte keyframe header. Resave legacy
+  animations with external formulas in Win32 first.
 - Untiled image dimensions are limited to 30,000 pixels per axis. The
   18-byte light record and 4-byte color record alone require 2.64 GB at
   12,000 by 10,000. Allow extra RAM for bitmaps, shadows, post-processing
