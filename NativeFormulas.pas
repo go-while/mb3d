@@ -89,6 +89,7 @@ end;
 {$I NativeRadial.inc}
 {$I NativeRotations.inc}
 {$I NativeCycles.inc}
+{$I NativeSpatial.inc}
 {$I NativeBoxes.inc}
 {$I NativeBoxVariants.inc}
 {$I NativePowers.inc}
@@ -122,7 +123,25 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..331] of TNativeFormula = (
+  Stock: array[0..340] of TNativeFormula = (
+    (Name: '_BStellahedron_F_Sphere'; DE: -1; Apply: NativeBStellahedronFSphere;
+     Digest: 'E46E3F399D76067CF434E093954392FA1B4711DF5B68704F7406E3F679D42992'),
+    (Name: '_FoldingIcosa'; DE: -1; Apply: NativeFoldingIcosa;
+     Digest: '8A3A9638221E25AFE181C54B01CF9907ADC2826B0F134B3D8AC2900A2AF62569'),
+    (Name: '_FoldingInfy'; DE: -1; Apply: NativeFoldingInfy;
+     Digest: 'ABE48CE7CFCC02E3FDEFE2810F533BBD8158E80C3BF00EEDD183558F10D208F6'),
+    (Name: '_kamtor'; DE: -1; Apply: Nativekamtor;
+     Digest: 'D2724EFCB4688ECD71AE3CDD3971FE3623CE5D81697D68CC52E3BC03B05327CA'),
+    (Name: '_kamtorcut'; DE: -1; Apply: Nativekamtorcut;
+     Digest: 'DD1909604CBDB112EB4B0F11008EBAA18F69AD64958E2604A21EB06295425B66'),
+    (Name: '_FoldingCTetra3d'; DE: -1; Apply: NativeFoldingCTetra3d;
+     Digest: '7C998DBE8561A95AA8F1783D6FF082229458A9D084CCE21B4112D336DF1716B0'),
+    (Name: '_Fold45single'; DE: -1; Apply: NativeFold45single;
+     Digest: '8F09175E5C0C7F5DD09FD32D6491BD23461CF042461BA46C8CD9696F5DD187D8'),
+    (Name: '_Fold45double'; DE: -1; Apply: NativeFold45double;
+     Digest: '4D72D23CD1E7FCDE3BE0914D95F82BD6B7A87FA5C18FC0A598EC90CD17267561'),
+    (Name: '_FoldingTetraKaleid'; DE: -1; Apply: NativeFoldingTetraKaleid;
+     Digest: '8EEE4B1DF47B831C4781C5A64102DDC6BAABB66BE80B6F5D9B1B779FDC36EADF'),
     (Name: 'BT1Pine'; DE: 0; Apply: NativeBT1Pine;
      Digest: '545CD29AC06C21AEEDEF755862268BBCACD23E3A7FDB6C5CD092C181DBD7D031'),
     (Name: 'BT1Pinegon'; DE: 0; Apply: NativeBT1Pinegon;
