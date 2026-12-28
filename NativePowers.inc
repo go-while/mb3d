@@ -303,8 +303,8 @@ begin
     end;
   end;
   Scale := OptionS(P, 20);
-  Math.SinCos(U * Scale, SinU, CosU);
-  Math.SinCos(V * Scale, SinV, CosV);
+  SinCosD(U * Scale, SinU, CosU);
+  SinCosD(V * Scale, SinV, CosV);
   // The stock stack sends the first angle's sine to Z.
   x := CosV * CosU * R + It^.J1;
   z := SinU * R * OptionS(P, 40) + It^.J3;

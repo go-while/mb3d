@@ -210,7 +210,7 @@ begin
   end;
   Angle := K[2] - StockAngle(Extended(Pt.X), Extended(Pt.Y));
   Sector := NearestIFS(Angle * K[0] * Meridians);
-  Math.SinCos(Sector / Meridians * K[1], SinAngle, CosAngle);
+  SinCosD(Sector / Meridians * K[1], SinAngle, CosAngle);
   SN := SinAngle;
   CS := CosAngle;
   Along := Extended(Pt.X) * CS + Extended(Pt.Y) * SN;

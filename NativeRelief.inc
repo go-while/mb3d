@@ -10,7 +10,7 @@ var
     Sector, SN, CS: Double;
   begin
     Sector := NearestIFS((K[2] - StockAngle(A, B)) * K[0] * N);
-    Math.SinCos(Sector / N * K[1], SN, CS);
+    SinCosD(Sector / N * K[1], SN, CS);
     Result := A * CS + B * SN;
   end;
 
@@ -205,7 +205,7 @@ begin
   Limit := Abs(Pt.Z - PDouble(P)[0]) - PDouble(P)[0];
   Pt.Z := -ShellPower(Pt.Z - 1, OptionD(P, 160));
   Skew := OptionD(P, 128);
-  Math.SinCos(ShellPower(Pt.Z, OptionD(P, 152)) * Skew, SN, CS);
+  SinCosD(ShellPower(Pt.Z, OptionD(P, 152)) * Skew, SN, CS);
   A := Pt.X * SN - Pt.Y * CS;
   B := Pt.X * CS + Pt.Y * SN + Pt.Z * OptionD(P, 136);
   D := Sqrt(Sqr(A) + Sqr(B));
@@ -336,7 +336,7 @@ begin
   A := x * Scale;
   B := y * Scale;
   Sector := ShapeSector((K[3] - StockAngle(A, B)) * K[1] * N);
-  Math.SinCos(Sector / N * K[2], SN, CS);
+  SinCosD(Sector / N * K[2], SN, CS);
   C := A * CS - B * SN + OptionD(P, 72);
   A := A * SN + B * CS + OptionD(P, 64);
   B := z * Scale + OptionD(P, 56);

@@ -1388,8 +1388,8 @@ ph1 := ph * F1_Power;
 rpow  := Power(r, F1_Power);
 
 ///calculate sin and cos at once;
-   SinCos(th1, sinth, costh);
-   SinCos(ph1, sinph, cosph);
+   SinCosD(th1, sinth, costh);
+   SinCosD(ph1, sinph, cosph);
 
 // If there is no SinCos function just put () around ph and th
 // and add formula number -> rpow * cos(ph1) * cos(th1);
@@ -1421,8 +1421,8 @@ ph2 := ph * F2_Power;
 rpow  := Power(r, F2_Power);
 
 ///calculate sin and cos at once;
-   SinCos(th2, sinth, costh);
-   SinCos(ph2, sinph, cosph);
+   SinCosD(th2, sinth, costh);
+   SinCosD(ph2, sinph, cosph);
 
 x2  := rpow * cosph * costh ;
 y2  := rpow * cosph * sinth ;

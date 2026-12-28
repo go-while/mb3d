@@ -317,6 +317,53 @@ begin
     and (It.J1 = 31) and (It.J2 = 32) and (It.J3 = 33), 'incoming vectors');
 end;
 
+{$push}
+{$asmmode intel}
+procedure CheckLargeAngles(const Name: String);
+var
+  CF: TCustomFormula;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  D: Double;
+  Before, After: Word;
+begin
+  IniCustomF(@CF);
+  try
+    PutStringInCustomF(Tag, Name);
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
+    FillCustomVBufWithVars(@CF, Values);
+    // A real camera sample from the 96 x 72 dIFS comparison. The
+    // default scale crosses the x87 angle boundary during this orbit.
+    It := Default(TIteration3Dext);
+    PQWord(@It.C1)^ := QWord($BFC118B4003D7ED4);
+    PQWord(@It.C2)^ := QWord($3FF341271AFB2B08);
+    PQWord(@It.C3)^ := QWord($BFF99EE22C4A0CFC);
+    It.iStartFrom := 1; It.iRepeatFrom := 1; It.EndTo := 1;
+    It.DEoption := 20; It.maxIt := 80;
+    It.RStopD := 0.01; It.Rold := 0.01;
+    It.fHybrid[1] := ThybridIteration2(CF.pCodePointer);
+    It.fHPVar[1] := CF.pConstPointer16;
+    It.nHybrid[1] := 15;
+    asm
+      fnclex
+      fnstsw Before
+    end;
+    D := doHybridIFS3D(@It.C1);
+    asm fnstsw After end;
+    Check((((Before xor After) and $3800) = 0) and ((After and $40) = 0),
+      Name + '.x87 stack');
+    Check(not IsNaN(D) and not IsInfinite(D), Name + '.distance');
+    if Name = 'wavespIFS' then
+      Check((It.ItResultI = 40) and (D < -2000000), Name + '.sine limit')
+    else
+      Check((It.ItResultI = 1) and (D > 0) and (It.VaryScale > 1e23),
+        Name + '.angle limit');
+  finally
+    FreeCF(@CF);
+  end;
+end;
+{$pop}
+
 procedure CheckSpiral;
 var
   Slots: array[0..2] of TCustomFormula;
@@ -369,6 +416,9 @@ begin
   CheckMap('CylinderHMVoid', False, 0.115);
   CheckMap('TorusHMVoid', False, 0.075);
   CheckSpiral;
+  CheckLargeAngles('sliceExIFS');
+  CheckLargeAngles('gyroidIFS');
+  CheckLargeAngles('wavespIFS');
   CheckMinimum('gearIFS', 0, 0, 0, 1.2);
   CheckMinimum('gear2IFS', 0, 0, 0, 0.9);
   CheckMinimum('sliceExIFS', 0, 0, 1, 1);

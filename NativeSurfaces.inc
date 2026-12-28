@@ -18,7 +18,7 @@ function ShapeAngle(const Pt: TStockShape; Turn: Double): Double; inline;
 var
   SN, CS: Double;
 begin
-  Math.SinCos(Turn, SN, CS);
+  SinCosD(Turn, SN, CS);
   Result := StockAngle(Pt.X * SN - Pt.Y * CS, Pt.X * CS + Pt.Y * SN);
 end;
 
@@ -229,19 +229,40 @@ procedure NativewavespIFS(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
   Pt: TStockShape;
-  Radius, Angle, D: Double;
+  A, B, C, Exponent, Turns, Height, D: Double;
+  UseLog: Integer;
+  TargetCW, SavedCW: Word;
 begin
   P := It^.PVar;
   Pt := StockShapePoint(x, y, z, It, 32, 64, 76);
-  Radius := Log2(Sqr(Pt.X) + Sqr(Pt.Y)) * OptionD(P, 84);
-  if OptionI(P, 88) = 0 then
-  begin
-    // The original FPREM cannot reduce a non-finite exponent.
-    if IsInfinite(Radius) then Radius := NaN
-    else Radius := Power(2, Radius);
+  A := Pt.X;
+  B := Pt.Y;
+  C := Pt.Z;
+  Exponent := OptionD(P, 84);
+  UseLog := OptionI(P, 88);
+  Turns := OptionD(P, 16);
+  Height := OptionD(P, 72);
+  // Preserve the FPREM and F2XM1 split and keep the angle in x87
+  // registers until FSIN. A scalar Sin can reduce large angles where
+  // the original single-result instruction leaves its operand intact.
+  {$push}
+  {$asmmode intel}
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    fld A; fmul st(0),st(0)
+    fld B; fmul st(0),st(0)
+    faddp st(1),st(0)
+    fld Exponent; fxch st(1); fabs; fyl2x
+    cmp UseLog,0
+    jne @@angle
+    fld1; fld st(1); fprem; f2xm1
+    faddp st(1),st(0); fscale; fxch st(1); fstp st(0)
+  @@angle:
+    fld B; fld A; fpatan; fmul Turns
+    faddp st(1),st(0); fsin; fabs; fmul Height; fadd C; fchs
+    fstp D; fnclex; fldcw SavedCW
   end;
-  Angle := StockAngle(Pt.Y, Pt.X) * OptionD(P, 16) + Radius;
-  D := -(Abs(Sin(Angle)) * OptionD(P, 72) + Pt.Z);
+  {$pop}
   FinishSolidIFS(It, Pt, D);
 end;
 
@@ -453,7 +474,7 @@ procedure NativegyroidIFS(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
   Pt: TStockShape;
-  A, B, C, Density, Limit, D: Double;
+  A, B, C, Density, Limit, D, SA, CA, SB, CB, SC, CC: Double;
 begin
   P := It^.PVar;
   Pt := StockShapePoint(x, y, z, It, 32, 64, 76);
@@ -462,9 +483,12 @@ begin
   A := Pt.X * Density;
   B := Pt.Y * Density;
   C := Pt.Z * Density;
-  D := Cos(A) * Sin(B);
-  A := Sin(A) * Cos(C);
-  B := Cos(B) * Sin(C);
+  SinCosD(A, SA, CA);
+  SinCosD(B, SB, CB);
+  SinCosD(C, SC, CC);
+  D := CA * SB;
+  A := SA * CC;
+  B := CB * SC;
   It^.Dfree1 := Abs((D - A - B) * OptionD(P, 120));
   D := D + A + B;
   Limit := ShapeMax(Abs(Pt.X), ShapeMax(Abs(Pt.Y), Abs(Pt.Z))) - OptionD(P, 16);

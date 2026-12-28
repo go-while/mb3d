@@ -258,7 +258,7 @@ begin
     Side := Round(Index)
   else Side := Low(Integer);
   Sector := Side;
-  Math.SinCos(-Sector / Order * K[0] + Shift * K[1], SN, CS);
+  SinCosD(-Sector / Order * K[0] + Shift * K[1], SN, CS);
   A := y * CS + x * SN;
   if not Odd(Side) then A := -A;
   B := Sqrt(Sqr(Extended(y)) + Sqr(Extended(x))) / Order * K[0];
@@ -438,7 +438,7 @@ var
     Radial := Radius - Offset;
     Phase := Angle;
     Delta := Radial;
-    Math.SinCos(Phase, SN, CS);
+    SinCosD(Phase, SN, CS);
     B := CS * SavedRadius - ROffset;
     A := SN * SavedRadius - ROffset;
     D := Sqr(Extended(C)) - ROffset + Sqr(Delta);

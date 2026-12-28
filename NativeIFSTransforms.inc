@@ -44,7 +44,7 @@ var
 begin
   Order := OptionI(P, OrderAt);
   Sector := NearestIFS(Angle * PDouble(P)[0] * Order);
-  Math.SinCos(Sector / Order * PDouble(P)[1], SN, CS);
+  SinCosD(Sector / Order * PDouble(P)[1], SN, CS);
   NewY := y * CS + x * SN;
   // The parity check uses a 32-bit FIST, which returns an even value on overflow.
   if Symmetric and not ((Sector >= Low(Integer)) and (Sector <= High(Integer)) and

@@ -328,13 +328,25 @@ begin
     for i := 0 to 2 do V[i] := t[i];
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64)}
+const X87AngleLimit = 9223372036854775808.0;
+{$endif}
+
 procedure BuildViewVectorDFOV(var xa, ya: Double; v: TPVec3D);
 {$if defined(CPUX86_64) and defined(WIN64)}
-var XArg, YArg, XX, YY, ZZ: Double;
+var XArg, YArg, XX, YY, ZZ, SX, CX, SY, CY: Double;
 begin
     // As on i386, normalize before storing each component as Double.
     XArg := xa;
     YArg := ya;
+    if (Abs(XArg) >= X87AngleLimit) or (Abs(YArg) >= X87AngleLimit) then
+    begin
+        SinCosD(XArg, SX, CX);
+        SinCosD(YArg, SY, CY);
+        v^ := MakeVec(-SY, SX, CX * CY);
+        NormaliseVectorVar(v^);
+        Exit;
+    end;
     {$push}
     {$asmmode intel}
     asm
@@ -624,7 +636,22 @@ begin
 end;
 
 procedure SinCosD(const a: Double; var Sin, Cos: Double);
+{$if defined(CPUX86_64) and defined(WIN64)}
+var Angle: Double;
+{$endif}
 begin
+    {$if defined(CPUX86_64) and defined(WIN64)}
+    // FPC 3.2.2 uses FSINCOS and pops two values. At |a| >= 2^63 the
+    // instruction leaves only its argument. Win64 scalar calls reduce
+    // large finite angles without disturbing the caller's x87 stack.
+    if Abs(a) >= X87AngleLimit then
+    begin
+        Angle := a;
+        Sin := System.Sin(Angle);
+        Cos := System.Cos(Angle);
+        Exit;
+    end;
+    {$endif}
     Math.SinCos(a, Sin, Cos);
 end;
 

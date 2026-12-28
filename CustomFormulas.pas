@@ -534,6 +534,50 @@ begin
     SetLength(CF.VarBuffer, 0);
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64)}
+// Win32 converts degrees in the x87 register before rounding the two
+// results to Double. The precision at option setup can differ from the
+// precision in a render worker. Keep the caller's control word in effect.
+procedure PackDoubleAngle(Degrees: Double; var S, C: Double);
+var
+    Scale, A, B: Double;
+    Status: Word;
+begin
+    if IsNan(Degrees) or IsInfinite(Degrees) then
+    begin
+        S := NaN;
+        C := NaN;
+        Exit;
+    end;
+    Scale := Pid180;
+    {$push}{$asmmode intel}
+    asm
+        fld Degrees
+        fmul Scale
+        fsincos
+        fnstsw ax
+        mov Status, ax
+        test ah, 4
+        jnz @Angle
+        fstp B
+      @Angle:
+        fstp A
+    end ['rax'];
+    {$pop}
+    if Status and $0400 <> 0 then
+    begin
+        // C2 set. FSINCOS left only the unreduced angle on the stack.
+        S := System.Sin(A);
+        C := System.Cos(A);
+    end
+    else
+    begin
+        S := A;
+        C := B;
+    end;
+end;
+{$endif}
+
 procedure FillCustomVBufWithVars(CF1: PTCustomFormula; dOptionValues: array of Double);
 var i, j, l: Integer;
     p, ps: PSingle;
@@ -570,10 +614,15 @@ begin
                PInteger(p)^ := Round(dOptionValues[i]);
              end;
           3: begin
+               {$if defined(CPUX86_64) and defined(WIN64)}
+               Dec(p, 4);
+               PackDoubleAngle(dOptionValues[i], PDouble(PByte(p) + 8)^, PDouble(p)^);
+               {$else}
                Dec(p, 2);
                PDouble(p)^ := Sin(dOptionValues[i] * Pid180);
                Dec(p, 2);
                PDouble(p)^ := Cos(dOptionValues[i] * Pid180);
+               {$endif}
              end;
           4: begin
                Dec(p);

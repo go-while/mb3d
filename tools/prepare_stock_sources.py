@@ -67,6 +67,8 @@ def callback(name, text):
 
     lines = [f"procedure Stock_{name}(var x, y, z, w: Double; PIteration3D: TPIteration3D);"]
     declarations, rest = re.split(r"(?im)^\s*begin\s*$", body, maxsplit=1)
+    # Use the same guarded Win64 pair as the handwritten native formulas.
+    rest = re.sub(r"(?i)(?<![\w.])SinCos(?=\s*\()", "SinCosD", rest)
     declarations = declarations.strip()
     if locals_:
         if not declarations:

@@ -204,7 +204,7 @@ begin
     Iter := ShortInt(It^.ItResultI and $FF);
     if (Iter = IterOption(60)) or (Iter >= IterOption(64)) then
     begin
-      Math.SinCos(Extended(OptionD(P, 56)), Sine, Cosine);
+      SinCosD(Extended(OptionD(P, 56)), Sine, Cosine);
       CS := Cosine;
       SN := Sine;
       C := Sine * z + Extended(y) * CS;

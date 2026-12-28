@@ -231,7 +231,54 @@ begin
   CheckS(S, V[0], V[1], V[2], 0, 'single spherical view');
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64)}
+{$push}
+{$asmmode intel}
+procedure CheckLargeAngles;
+const
+  Inputs: array[0..4] of QWord = (
+    $43DFFFFFFFFFFFFF, $43E0000000000000, QWord($C3E0000000000000),
+    $43E0000000000001, $7FEFFFFFFFFFFFFF);
+var
+  I: Integer;
+  A, S, C, Zero: Double;
+  V: TVec3D;
+  Before, After: Word;
 begin
+  Zero := 0;
+  for I := Low(Inputs) to High(Inputs) do
+  begin
+    Move(Inputs[I], A, SizeOf(A));
+    S := A;
+    asm
+      fnclex
+      fnstsw Before
+    end;
+    SinCosD(S, S, C);
+    asm fnstsw After end;
+    Check((((Before xor After) and $3800) = 0) and ((After and $40) = 0),
+      'SinCosD x87 stack');
+    Check(Abs(Sqr(S) + Sqr(C) - 1) < 1e-12, 'SinCosD range');
+    if I > 0 then
+    begin
+      Check((S = Sin(A)) and (C = Cos(A)), 'SinCosD large angle');
+      BuildViewVectorDFOV(A, Zero, @V);
+      CheckD(V, 0, S, C, 'large vertical view angle');
+      BuildViewVectorDFOV(Zero, A, @V);
+      CheckD(V, -S, 0, C, 'large horizontal view angle');
+      asm fnstsw After end;
+      Check((((Before xor After) and $3800) = 0) and ((After and $40) = 0),
+        'BuildViewVectorDFOV x87 stack');
+    end;
+  end;
+end;
+{$pop}
+{$endif}
+
+begin
+  {$if defined(CPUX86_64) and defined(WIN64)}
+  CheckLargeAngles;
+  {$endif}
   CheckLanes;
   ChangeMathFuncsToSSE2;
   CheckWeights;

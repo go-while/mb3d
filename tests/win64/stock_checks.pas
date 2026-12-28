@@ -305,6 +305,50 @@ end;
 
 // The supplied source example has no Win32 FPC compiler. Compare the
 // native assignment to the exponential identity for sinh instead.
+procedure CheckPackedDegrees;
+var
+  CF: TCustomFormula;
+  Data: array[0..4] of QWord;
+  Input: array[0..0] of Double;
+  Saved: Word;
+  S, C: Double;
+
+  procedure Pack(Mode: Word; Degrees: Double);
+  begin
+    Set8087CW(Mode);
+    FillChar(Data, SizeOf(Data), $CD);
+    Input[0] := Degrees;
+    FillCustomVBufWithVars(@CF, Input);
+    Check((Get8087CW = Mode) and (Data[0] = QWord($CDCDCDCDCDCDCDCD)) and
+      (Data[4] = Data[0]) and (Data[3] = $3FE0000000000000), 'packed angle bounds');
+    Move(Data[2], S, SizeOf(S));
+    Move(Data[1], C, SizeOf(C));
+  end;
+
+begin
+  IniCustomF(@CF);
+  Saved := Get8087CW;
+  try
+    CF.iCFOptionCount := 1;
+    CF.byOptionTypes[0] := 3;
+    CF.pConstPointer16 := @Data[4];
+    // Sin and cos as stored by the i386 option writer at each precision.
+    Pack($137F, 30);
+    Check((Data[2] = $3FE0000000000000) and (Data[1] = $3FEBB67AE8584CAA),
+      'startup packed angle');
+    Pack($027F, 90);
+    Check((Data[2] = $3FF0000000000000) and (Data[1] = $3C91A60000000000),
+      'worker packed angle');
+    Pack($137F, MaxDouble);
+    Check(Abs(Sqr(S) + Sqr(C) - 1) < 1E-12, 'unreduced packed angle');
+    Pack($027F, Infinity);
+    Check(IsNan(S) and IsNan(C), 'infinite packed angle');
+  finally
+    Set8087CW(Saved);
+    FreeCF(@CF);
+  end;
+end;
+
 procedure CheckSixAngles;
 var
   Angles: array[0..5] of Double;
@@ -1198,6 +1242,7 @@ begin
   Probe('JIT_IQ_Bulb', 0, 1, 0, 0,
     0.878407624291565, -0.158244620627499, 0.18326161961124, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
   CheckExponentRange;
+  CheckPackedDegrees;
   CheckSixAngles;
   CheckCountChanges;
   CheckSourceExample;

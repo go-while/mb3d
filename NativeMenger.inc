@@ -212,7 +212,7 @@ begin
   y := y + ShiftY;
   Sector := Round((ArcTan2(y, x) + Shift) / FullTurn * Order);
   if (Sector < Low(Integer)) or (Sector > High(Integer)) then Sector := Low(Integer);
-  Math.SinCos(-Sector / Order * FullTurn + Shift, SN, CS);
+  SinCosD(-Sector / Order * FullTurn + Shift, SN, CS);
   FoldY := x * SN + y * CS;
   x := y * SN - x * CS - ShiftX;
   if (Variation and 2) <> 0 then FoldY := Abs(FoldY)

@@ -427,9 +427,9 @@ begin
   P := It^.PVar;
   VaryBoxPoint(x, y, z, It, 40);
   F := OptionD(P, 64);
-  Math.SinCos(x * F, SX, CX);
-  Math.SinCos(y * F, SY, CY);
-  Math.SinCos(z * F, SZ, CZ);
+  SinCosD(x * F, SX, CX);
+  SinCosD(y * F, SY, CY);
+  SinCosD(z * F, SZ, CZ);
   R := Sqrt(Sqr(z) + Sqr(y) + Sqr(x));
   First := (CX * SY + CY * SZ + CZ * SX) * OptionD(P, 56);
   Second := (CX + CY + CZ) * OptionD(P, 72);

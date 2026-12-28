@@ -76,7 +76,7 @@ begin
   Best := PDouble(P)^;
   for I := 1 to Count do
   begin
-    Math.SinCos(Angle, SN, CS);
+    SinCosD(Angle, SN, CS);
     A := CS * OptionD(P, 32);
     B := SN * OptionD(P, 24);
     D := Sqrt(Sqr(Pt.Y - A) + Sqr(Pt.Z - B));
@@ -116,7 +116,7 @@ procedure ShapeFoldSinCos(Angle: Extended; out SN, CS: Double); inline;
 var
   S, C: Extended;
 begin
-  Math.SinCos(Angle, S, C);
+  SinCosD(Angle, S, C);
   SN := S;
   CS := C;
 end;

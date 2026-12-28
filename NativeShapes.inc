@@ -80,7 +80,7 @@ begin
   // The stock twist tests the Single's bits and exchanges the rotated axes.
   if OptionI(P, 92) <> 0 then
   begin
-    Math.SinCos(Extended(Pt.Z) * OptionS(P, 92), SN, CS);
+    SinCosD(Extended(Pt.Z) * OptionS(P, 92), SN, CS);
     A := Pt.X * SN + Pt.Y * CS;
     Pt.Y := Pt.X * CS - Pt.Y * SN;
     Pt.X := A;

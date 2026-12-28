@@ -115,7 +115,7 @@ begin
   if OptionI(P, 64) = 1 then Height := It^.J3 else Height := z;
   Angle := Radius * OptionD(P, 60) + Height * OptionD(P, 52)
     + Extended(OptionD(P, 76)) * PDouble(P)^;
-  Math.SinCos(Angle, SN, CS);
+  SinCosD(Angle, SN, CS);
   A := x;
   x := CS * A + SN * y;
   y := CS * y - SN * A;
@@ -132,7 +132,7 @@ procedure NativeInvCylindrical(var x, y, z, w: Double; It: TPIteration3D);
 var
   SN, CS: Extended;
 begin
-  Math.SinCos(Extended(y), SN, CS);
+  SinCosD(Extended(y), SN, CS);
   y := SN * x;
   x := CS * x;
 end;
@@ -176,7 +176,7 @@ begin
     else Side := Low(Integer);
     Sector := Side;
   end;
-  Math.SinCos(-Sector / Order * K[0] + Shift * K[1], SN, CS);
+  SinCosD(-Sector / Order * K[0] + Shift * K[1], SN, CS);
   // FSUBRP in all three formulas reverses the usual X component.
   A := y * SN - x * CS;
   if Kind = poNgon then
