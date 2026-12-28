@@ -181,6 +181,9 @@ var
   R: TRect;
   Saved: Integer;
   Caption: WideString;
+  PS: TPaintStruct;
+  Wnd: HWND;
+  DC: HDC;
 begin
   if ((Current <> 0) or (Wine and (FRole = trSlider))) and
      not (csDestroying in FControl.ComponentState) then
@@ -191,7 +194,22 @@ begin
           FControl.Invalidate;
         end;
       LM_PAINT:
-        if (Msg.WParam <> 0) and ((FRole in [trPanel, trSlider, trTabs]) or CanThemeButton(FControl)) then
+        // Non-buffered Win32 buttons receive WM_PAINT with no DC. In that
+        // case ButtonWndProc delegates BeginPaint/EndPaint to the control.
+        if (Msg.WParam = 0) and (FRole = trButton) and
+           (TControl(FControl) is TWinControl) and CanThemeButton(FControl) then
+        begin
+          Wnd := TWinControl(TControl(FControl)).Handle;
+          DC := Windows.BeginPaint(Wnd, PS);
+          try
+            if DC <> 0 then Draw(DC);
+          finally
+            Windows.EndPaint(Wnd, PS);
+          end;
+          Msg.Result := 0;
+          Exit;
+        end
+        else if (Msg.WParam <> 0) and ((FRole in [trPanel, trSlider, trTabs]) or CanThemeButton(FControl)) then
         begin
           if FRole = trPanel then
           begin
