@@ -409,11 +409,17 @@ begin
   Addon.Formulas[3].iItCount := 1;
   Check(PortableFormulaError(Addon) <> '', 'disabled interior Lyapunov target');
   Addon.Formulas[3].iItCount := 0;
+  Addon.Formulas[2].iItCount := 1;
+  // F2 and F3 are both counted. Move just the second write across the split.
   Addon.bOptions1 := 2;
-  Addon.bHybOpt2 := 1;
+  Addon.bHybOpt2 := 2;
+  Addon.Formulas[0].iOptionCount := 3;
+  Addon.Formulas[0].dOptionValue[1] := 2;
+  Addon.Formulas[0].dOptionValue[2] := 2;
+  Check(PortableFormulaError(Addon) = '', 'Lyapunov targets in first DE part');
+  Addon.Formulas[0].dOptionValue[2] := 3;
   Check(PortableFormulaError(Addon) <> '', 'Lyapunov target across DE parts');
   Addon.bOptions1 := 0;
-  Addon.Formulas[2].iItCount := 1;
   Check(PortableFormulaError(Addon) = '', 'active Lyapunov targets');
   Addon.bOptions1 := 1;
   Check(PortableFormulaError(Addon) <> '', 'selector in interpolation');
