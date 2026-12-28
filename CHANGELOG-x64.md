@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restore mouse-wheel scrolling over Navigator formula names, values and sliders. Clamp the list to the last three available options when switching formulas.
 - Draw slider tracks directly on Wine, including with system colors. Restore the dots marking active formulas and lights.
 - Expand Prefs → Themes to style buttons, checkboxes, radio buttons, tabs, text fields and slider tracks as well as window backgrounds. Add Glossy, Carbon, Graphite and a live palette preview. Choose Default (System) to restore system colors.
 - Move the dIFS iteration loop out of the callback cleanup code. The renderer still restores the active formula slot if a callback fails.

@@ -1357,6 +1357,11 @@ begin
     tmpBMPc.PixelFormat := pf32Bit;
     tmpBMPc.SetSize(240, 240);
     Panel1.DoubleBuffered := True;
+    // LCL routes the wheel to the control under the pointer. Handle it before
+    // the trackbars and spin buttons can adjust a formula value.
+    Panel5.AddHandlerOnMouseWheel(FormMouseWheel);
+    for i := 0 to Panel5.ControlCount - 1 do
+      Panel5.Controls[i].AddHandlerOnMouseWheel(FormMouseWheel);
     FNaviFormCreated := True;
     NaviSizeCmb.ItemIndex := NaviSizeCmb.Items.IndexOf(IniVal[36]);
 end;
@@ -1629,6 +1634,16 @@ begin
       Handled := True;
       Exit;
     end;
+    // LCL wheel coordinates are relative to the sender, including child controls.
+    MousePos := TControl(Sender).ClientToScreen(MousePos);
+    if Panel5.IsVisible and PtInRect(Panel5.ClientRect, Panel5.ScreenToClient(MousePos)) then
+    begin
+      Handled := True;
+      // Keep the same option under the thumb throughout a drag.
+      if bUserChange and not (ssLeft in Shift) then
+        ScrollBar1.Position := FSubIndexTop - Sign(WheelDelta);
+      Exit;
+    end;
     C := ControlAtPos(ScreenToClient(MousePos), False, True);
     if C <> nil then
     begin
@@ -1649,16 +1664,6 @@ begin
             NaviHeader.hVgrads := M;
           end;
           SpeedButton9.Click;  //w/z   step forward
-        end;
-      end
-      else if (Image4.Visible or Image5.Visible) and (C = Panel3) then
-      begin
-        C := Panel3.ControlAtPos(Panel3.ScreenToClient(MousePos), False, True);
-        if C = Panel5 then
-        begin
-          if WheelDelta > 0 then ScrollBar1.Position := Max(0, ScrollBar1.Position - 1)
-          else ScrollBar1.Position := Min(ScrollBar1.Max, ScrollBar1.Position + 1);
-          Panel5.SetFocus;
         end;
       end;
     end;
@@ -1907,8 +1912,8 @@ end;
 
 procedure TFNavigator.CheckFormulaImageVis;
 begin
-    Image4.Visible := FSubIndexTop > 0;
-    Image5.Visible := NaviHAddOn.Formulas[Max(0, Min(5, StrToInt(Label49.Caption) - 1))].iOptionCount > FSubIndexTop + 3;
+    Image4.Visible := not ScrollBar1.Visible and (FSubIndexTop > 0);
+    Image5.Visible := not ScrollBar1.Visible and (FSubIndexTop < ScrollBar1.Max);
 end;
 
 procedure TFNavigator.UpdateFormulaLabels(Findex: TPoint);
@@ -1939,8 +1944,8 @@ begin
             LV.Caption := IntToStr(Round(AdjustSliderValues[3 + i]));
         end;
       end;
-      CheckFormulaImageVis;
     end;
+    CheckFormulaImageVis;
     CheckFocus;
 end;
 
@@ -2186,7 +2191,7 @@ begin  //send julia values to main
 end;
 
 procedure TFNavigator.SpeedButton26Click(Sender: TObject); //also as general update
-var i: Integer;
+var i, LastTop: Integer;
 begin          //reset value ..from focused slider
     if FocusedSlider > 2 then FocusedSlider := 0;
     if Sender = SpeedButton26 then
@@ -2196,6 +2201,14 @@ begin          //reset value ..from focused slider
       FocusedSlider := 0;
       FSubIndexTop := 0;
     end; 
+    // Three rows are visible. Keep wheel and scrollbar in sync even when the
+    // bar is hidden or the newly imported formula has fewer options.
+    with NaviHAddon.Formulas[FormulaIndex(0).X] do
+      if ((NaviHAddon.bOptions1 and 3) <> 1) and (iItCount <= 0) then LastTop := 0
+      else LastTop := Max(0, Min(Length(dOptionValue), iOptionCount) - 3);
+    FSubIndexTop := Min(FSubIndexTop, LastTop);
+    ScrollBar1.SetParams(FSubIndexTop, 0, LastTop);
+    if LastTop = 0 then ScrollBar1.Visible := False;
     CurrentFindex := FormulaIndex(FocusedSlider);
     Label44.Caption := CopyFormulaNameFromMain(CurrentFindex.X); //Fname
     if (NaviHAddon.bOptions1 and 3) = 1 then
@@ -2316,48 +2329,25 @@ procedure TFNavigator.FormMouseMove(Sender: TObject; Shift: TShiftState; X,
   Y: Integer);
 var MPos: TPoint;
     b: Boolean;
-    i: Integer;
 begin
-    if Panel5.Visible then
+    if Panel5.IsVisible then
     begin
       GetCursorPos(MPos);
-      Mpos := Panel5.ScreenToClient(Mpos);
-      b := (Mpos.Y >= ScrollBar1.Top) and
-           (Mpos.Y <= ScrollBar1.Top + ScrollBar1.Height) and
-           (Mpos.X >= Panel5.Width - ScrollBar1.Width) and (Mpos.X <= Panel5.Width);
-      b := b and (Image4.Visible or Image5.Visible);
-      if b and not ScrollBar1.Visible then
+      b := (ScrollBar1.Max > 0) and PtInRect(ScrollBar1.BoundsRect, Panel5.ScreenToClient(MPos));
+      if b <> ScrollBar1.Visible then
       begin
-        bUserChange := False;
-        i := Max(0, Min(15, NaviHAddon.Formulas[CurrentFindex.X].iOptionCount));
-        ScrollBar1.Max := Max(FSubIndexTop, i - 2);
-        ScrollBar1.Min := 0;
-        ScrollBar1.Position := FSubIndexTop;
-        bUserChange := True;
-        Image4.Visible := False;
-        Image5.Visible := False;
-        ScrollBar1.Visible := True;
-      end
-      else if ScrollBar1.Visible then
-      begin
-        ScrollBar1.Visible := False;
+        ScrollBar1.Visible := b;
         CheckFormulaImageVis;
       end;
     end;
 end;
 
 procedure TFNavigator.ScrollBar1Change(Sender: TObject);
-var i: Integer;
-begin  //mov FSubIndexTop
-    if bUserChange then
+begin
+    if bUserChange and (ScrollBar1.Position <> FSubIndexTop) then
     begin
-      i := Max(0, Min(15, NaviHAddon.Formulas[CurrentFindex.X].iOptionCount));
-      i := Max(0, Min(i - 2, ScrollBar1.Position));
-      if i <> FSubIndexTop then
-      begin
-        FSubIndexTop := i;
-        SpeedButton26Click(Sender);
-      end;
+      FSubIndexTop := ScrollBar1.Position;
+      SpeedButton26Click(Sender);
     end;
 end;
 

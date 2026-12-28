@@ -199,7 +199,8 @@ recorded from the Win32 renderer. It skips the faulty `murl2_fast` file.
 
 Use a disposable source copy and a clean, writable application directory.
 The check saves an INI, takes screenshots of the application and changes
-the light angle. Use a private, unobstructed desktop at 1600 × 1200 or
+the light angle. It also sends mouse-wheel input to Navigator, so leave
+the pointer alone during the check. Use a private, unobstructed desktop at 1600 × 1200 or
 larger, with no existing MB3D preferences in the test profile.
 
 In the copy of `Mandelbulb3D.lpr`, add `Windows, Types, Graphics, Controls,`
