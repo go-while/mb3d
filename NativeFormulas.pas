@@ -88,6 +88,7 @@ end;
 {$I NativeQuaternions.inc}
 {$I NativeRadial.inc}
 {$I NativeRotations.inc}
+{$I NativeCycles.inc}
 {$I NativeBoxes.inc}
 {$I NativeBoxVariants.inc}
 {$I NativePowers.inc}
@@ -121,7 +122,25 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..322] of TNativeFormula = (
+  Stock: array[0..331] of TNativeFormula = (
+    (Name: 'BT1Pine'; DE: 0; Apply: NativeBT1Pine;
+     Digest: '545CD29AC06C21AEEDEF755862268BBCACD23E3A7FDB6C5CD092C181DBD7D031'),
+    (Name: 'BT1Pinegon'; DE: 0; Apply: NativeBT1Pinegon;
+     Digest: 'E5A172FDD829A4E30DF4DB67604F0200D9267578FB7D4CB763D6011C55F0A5D1'),
+    (Name: 'TalisTpx'; DE: 0; Apply: NativeTalisTpx;
+     Digest: '4CF2C27E75F3577B0770C5C457D3648E829BBDA218C6B9350390FAC221EF50CE'),
+    (Name: 'TgladTetra2'; DE: 0; Apply: NativeTgladTetra2;
+     Digest: '1CB30986CE5FF6D96A542E64405ABEB157937F8398EF0F2FAB365310A0D32CE6'),
+    (Name: 'BT1Pinehedron'; DE: 0; Apply: NativeBT1Pinehedron;
+     Digest: 'EAD8D1125A40513BBC3F0A508C984852139588549DCA5D591B9191FFA9F9706E'),
+    (Name: 'TgladDihed2'; DE: 0; Apply: NativeTgladDihed2;
+     Digest: '036708BA5D8ABCF1D8FA4EAA98332BC8136DDCE1CAF7276F0630945A77C20F54'),
+    (Name: 'TgladDihed'; DE: 0; Apply: NativeTgladDihed;
+     Digest: '131DF2693EB3B693F9D7151929D44B7EA11F8DF95D399E10C89B8C4AC21BA883'),
+    (Name: 'BulboxP-2'; DE: 0; Apply: NativeBulboxP2;
+     Digest: 'A7418A28B44577AB9CA8FA1C60E22D19D1FE2F8AA4737D9445682898FE43E0D0'),
+    (Name: 'Ikenagabulb'; DE: 0; Apply: NativeIkenagabulb;
+     Digest: 'A7CB9142BF61E2049AC561C29A288397B48BAFDBC7418420D2CB3285FCF77574'),
     (Name: '_RotateRnd'; DE: -1; Apply: NativeRotateRnd;
      Digest: '6F8A024B25A11D5FE5212BF6530E9907364F0E3605751F219C6A6A13260B3009'),
     (Name: '_TranslateRnd'; DE: -1; Apply: NativeTranslateRnd;

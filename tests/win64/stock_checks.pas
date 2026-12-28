@@ -87,6 +87,11 @@ var
       PutStringInCustomF(Tag, Name);
       Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
       if Name = '_sqr_3D' then Values[0] := Scale;
+      if Pos('Tglad', Name) = 1 then
+      begin
+        Values[0] := 3;
+        Values[1] := 5;
+      end;
       if Name = 'ABoxVaryScale4d' then
       begin
         Values[2] := 0;
@@ -103,6 +108,16 @@ var
     finally
       FreeCF(@CF);
     end;
+  end;
+
+  procedure CheckProjection(const Name: String);
+  begin
+    It := Default(TIteration3Dext);
+    It.x := 15/64; It.y := -1/8; It.z := -29/64;
+    It.J1 := 7/8; It.J2 := -5/32; It.J3 := 3/16;
+    Run(Name, 1);
+    Check((It.x = It.J1) and (It.y = It.J2) and (It.z = It.J3),
+      Name + ' direction after repeated powers');
   end;
 
 begin
@@ -181,6 +196,11 @@ begin
   Run('ManowarBulb', 3);
   Check((It.x = 0.5) and (It.y = 0) and (It.z = -0.75),
     'ManowarBulb previous point');
+  // The third projection needs a direction even when the squared
+  // radius is below the smallest Double.
+  CheckProjection('TgladDihed');
+  CheckProjection('TgladDihed2');
+  CheckProjection('TgladTetra2');
   Check(SignedResult, '_NeoSqrY then _reciprocalY2');
   Check(FiniteLog, '_SinhX logarithm after repeated squaring');
   Check(FiniteRoot, '_HopSqrtX root after repeated squaring');
@@ -974,6 +994,24 @@ begin
     0.8768710072140166, -0.15809376921631077, 0.1823372361895963, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
   Probe('_IntPowRotateC', -1, 10, 3, 0,
     0.234375, -0.125, -0.453125, 1.125, -0.01311699288107506, 0.08279286730336034, 0.9045267260404392, -0.8125, -0.4375);
+  Probe('BT1Pine', 0, 6, 3, 0,
+    1.7717121024180553, -0.4830173159876018, -0.2965940186734478, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('BT1Pinegon', 0, 12, 4, 0,
+    1.7717121024180553, 0.4830173159876018, 0.2965940186734478, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('TalisTpx', 0, 8, 0, 0,
+    0.8782706481942479, -0.15887943400544782, 0.1784819004769377, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('TgladTetra2', 0, 2, 7, 0,
+    1.1052826313528954, -0.03161737665883252, 0.27436650568534127, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('BT1Pinehedron', 0, 13, 4, 0,
+    1.7717121024180553, 0.4830173159876018, 0.2965940186734478, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('TgladDihed2', 0, 2, 7, 0,
+    0.6832047150754139, -0.0023588281175834225, 0.06243502964039188, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('TgladDihed', 0, 2, 7, 0,
+    1.0800055692315658, -0.09086441758578259, 0.3601459183128626, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('BulboxP-2', 0, 10, 0, 0,
+    2.847877717200584, 1.3142178637519881, -6.138220103375363, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('Ikenagabulb', 0, 6, 1, 0,
+    -0.8716549440060789, 0.3729320755223636, -0.3558278607876063, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
   {$I expression_checks.inc}
   // Source examples use results from the original Pascal procedures.
   IniDirs[3] := 'EM_JIT_M3Formulas';
@@ -1063,5 +1101,5 @@ begin
   CheckCountChanges;
   CheckSourceExample;
   CheckOptionRanges;
-  Writeln('PASS 323 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
+  Writeln('PASS 332 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
 end.
