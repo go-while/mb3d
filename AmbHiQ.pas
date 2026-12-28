@@ -1,6 +1,7 @@
 unit AmbHiQ;     //24bit SSAO
 
 {$mode delphi}
+{$ifdef CPUX86_64}{$asmmode intel}{$endif}
 {$if defined(CPUI386) or defined(CPU386)}
   {$define MB3D_AMBIENT_ASM}
   {$asmmode intel}
@@ -1344,6 +1345,58 @@ begin
     Result := Integer(Cardinal(QWord(Cardinal(Seed)) * $343FD + $269EC3));
 end;
 
+{$ifdef CPUX86_64}
+// The SSE path uses approximate reciprocals and rounds only after clamping.
+// Keep the two falloff curves in the same single-precision operation order.
+function AmbientAngle(Delta: Integer; Radius2, Scale, Threshold: Single;
+  Squared: Boolean): Integer;
+var
+  Value: Integer;
+begin
+  asm
+    mov eax, Delta
+    cvtsi2ss xmm0, eax
+    rsqrtss xmm4, Radius2
+    mulss xmm0, xmm4
+    movaps xmm5, xmm0
+    cmp Squared, 0
+    je @Linear
+    mulss xmm0, xmm0
+    jmp @Denominator
+  @Linear:
+    movd eax, xmm0
+    and eax, $7fffffff
+    movd xmm0, eax
+  @Denominator:
+    mulss xmm5, Scale
+    addss xmm0, Threshold
+    mulss xmm5, Threshold
+    rcpss xmm0, xmm0
+    mulss xmm5, xmm0
+    mov eax, 32767
+    cvtsi2ss xmm3, eax
+    minss xmm5, xmm3
+    mov eax, -32768
+    cvtsi2ss xmm3, eax
+    maxss xmm5, xmm3
+    cvtss2si eax, xmm5
+    mov Value, eax
+  end;
+  Result := Value;
+end;
+{$endif}
+
+const
+  // Win32 SSE extracts X after shifting 10 bits, then shifts 6 more for Y.
+  // Keep the original non-SSE offsets on other targets.
+  {$ifdef CPUX86_64}
+  AmbientXShift = 10;
+  AmbientYShift = 16;
+  {$else}
+  AmbientXShift = 16;
+  AmbientYShift = 10;
+  {$endif}
+
 procedure TAmbHiQCalcR.Execute;
 var xy: array[0..1] of Integer;
     x2, y2, apos, iStep, seed, zp, iand, acount: Integer;
@@ -1540,12 +1593,16 @@ begin
             begin
               for iDir := 0 to 31 do     //22sek ambsh artifacts testfile    26-27sek with border reflection d2
               begin
+{$ifdef CPUX86_64}
+                // The SSE loop advances PS while counting iDir down from 31.
+                psm := @AngMaxArr^[apos][31 - iDir];
+{$endif}
                 sx := PS[0] * sMinRad[0] - ssub[0];
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
          Lab2:  seed := NextAmbientSeed(seed);
-                x2 := Round(sx) + ((seed shr 16) and iand);
-                y2 := Round(sy) + ((seed shr 10) and iand);
+                x2 := Round(sx) + ((seed shr AmbientXShift) and iand);
+                y2 := Round(sy) + ((seed shr AmbientYShift) and iand);
                 st := Sqr(x2) + Sqr(y2);
                 if st = 0 then goto Lab3;
                 x2 := x2 + xy[0];
@@ -1570,15 +1627,20 @@ begin
                   y2 := MH2 - y2;
                   if y2 < HHi then goto Lab1;
                 end;
+{$ifdef CPUX86_64}
+                it := AmbientAngle(PATL^[y2 * MWidth + x2] - zp, st, sit, sZRT, False);
+                if psm^ < it then psm^ := it;
+{$else}
                 st := (PATL^[y2 * MWidth + x2] - zp) / Sqrt(st);
                 it := Round(st * sZRT * sit / (sZRT + Abs(st)));
                 if psm^ < it then if it >= 32767 then psm^ := 32767 else psm^ := it;
+{$endif}
          Lab3:  sx := sx + PS[0] * sstep[0];
                 sy := sy + PS[1] * sstep[0];
                 Inc(sc);
                 if sc < StepCount then goto lab2;
          Lab1:  Inc(PS);
-                Inc(psm);
+                {$ifndef CPUX86_64}Inc(psm);{$endif}
               end;
             end;
             if bSummUp then
@@ -1794,12 +1856,16 @@ begin
             begin
               for iDir := 0 to 31 do     //22sek ambsh artifacts testfile    26-27sek with border reflection d2
               begin
+{$ifdef CPUX86_64}
+                // The SSE loop advances PS while counting iDir down from 31.
+                psm := @AngMaxArr^[apos][31 - iDir];
+{$endif}
                 sx := PS[0] * sMinRad[0] - ssub[0];
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
          Lab2:  seed := NextAmbientSeed(seed);
-                x2 := Round(sx) + ((seed shr 16) and iand);
-                y2 := Round(sy) + ((seed shr 10) and iand);
+                x2 := Round(sx) + ((seed shr AmbientXShift) and iand);
+                y2 := Round(sy) + ((seed shr AmbientYShift) and iand);
                 st := Sqr(x2) + Sqr(y2);
                 if st = 0 then goto Lab3;
                 x2 := x2 + xy[0];
@@ -1824,15 +1890,20 @@ begin
                   y2 := MH2 - y2;
                   if y2 < HHi then goto Lab1;
                 end;
+{$ifdef CPUX86_64}
+                it := AmbientAngle(PATL^[y2 * MWidth + x2] - zp, st, sit, sZRT, False);
+                if psm^ < it then psm^ := it;
+{$else}
                 st := (PATL^[y2 * MWidth + x2] - zp) / Sqrt(st);
                 it := Round(st * sZRT * sit / (sZRT + Abs(st)));
                 if psm^ < it then if it >= 32767 then psm^ := 32767 else psm^ := it;
+{$endif}
          Lab3:  sx := sx + PS[0] * sstep[0];
                 sy := sy + PS[1] * sstep[0];
                 Inc(sc);
                 if sc < StepCount then goto lab2;
          Lab1:  Inc(PS);
-                Inc(psm);
+                {$ifndef CPUX86_64}Inc(psm);{$endif}
               end;
             end;
             if bSummUp then
@@ -2146,8 +2217,8 @@ begin
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
          lab2:  seed := NextAmbientSeed(seed);
-                x2 := Round(sx) + ((seed shr 16) and iand);
-                y2 := Round(sy) + ((seed shr 10) and iand);
+                x2 := Round(sx) + ((seed shr AmbientXShift) and iand);
+                y2 := Round(sy) + ((seed shr AmbientYShift) and iand);
                 st := Sqr(x2) + Sqr(y2);
                 if st = 0 then goto Lab3;
                 x2 := x2 + xy[0];
@@ -2176,9 +2247,14 @@ begin
                 st2 := st * sit + 32768;
                 it := Round(st2 * Abs(st) * sit * 0.0002 * sZRT / (st * st + sZRT)) - 32768;  }
 
+{$ifdef CPUX86_64}
+                it := AmbientAngle(PATL^[y2 * MWidth + x2] - zp, st, sit, sZRT, True);
+                if PSI[31 - iDir] < it then PSI[31 - iDir] := it;
+{$else}
                 st := (PATL^[y2 * MWidth + x2] - zp) / Sqrt(st);
                 it := Round(st * sit * sZRT / (st * st + sZRT));
                 if PSI[iDir] < it then PSI[iDir] := Min(32767, it);
+{$endif}
           Lab3: sx := sx + PS[0] * sstep[0];
                 sy := sy + PS[1] * sstep[0];
                 Inc(sc);
@@ -2396,8 +2472,8 @@ begin
                 sy := PS[1] * sMinRad[0] - ssub[0];
                 sc := 0;
          lab2:  seed := NextAmbientSeed(seed);
-                x2 := Round(sx) + ((seed shr 16) and iand);
-                y2 := Round(sy) + ((seed shr 10) and iand);
+                x2 := Round(sx) + ((seed shr AmbientXShift) and iand);
+                y2 := Round(sy) + ((seed shr AmbientYShift) and iand);
                 st := Sqr(x2) + Sqr(y2);
                 if st = 0 then goto Lab3;
                 x2 := x2 + xy[0];
@@ -2426,9 +2502,14 @@ begin
                 st2 := st * sit + 32768;
                 it := Round(st2 * Abs(st) * sit * 0.0002 * sZRT / (st * st + sZRT)) - 32768;  }
 
+{$ifdef CPUX86_64}
+                it := AmbientAngle(PATL^[y2 * MWidth + x2] - zp, st, sit, sZRT, True);
+                if PSI[31 - iDir] < it then PSI[31 - iDir] := it;
+{$else}
                 st := (PATL^[y2 * MWidth + x2] - zp) / Sqrt(st);
                 it := Round(st * sit * sZRT / (st * st + sZRT));
                 if PSI[iDir] < it then PSI[iDir] := Min(32767, it);
+{$endif}
           Lab3: sx := sx + PS[0] * sstep[0];
                 sy := sy + PS[1] * sstep[0];
                 Inc(sc);

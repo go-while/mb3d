@@ -38,7 +38,7 @@ its assembly routines and Lazarus dependencies.
 Further checks use the application's Lazarus units and Windows
 widget set. Build the application first. Use the same compiler, build
 defines, unit paths and target as the application, including its
-`lib/<cpu>-<os>` directory. Compile `orbit_checks.pas` and
+`lib/<cpu>-<os>` directory. Compile `orbit_checks.pas`, `ambient_checks.pas` and
 `render_checks.pas` as console programs without the GUI linker option.
 Run each executable from the repository root and check for `PASS` and a
 zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`.
@@ -46,6 +46,9 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
 - **Orbit** selects the application's actual built-in callbacks. It checks
   all eight built-ins, including integer powers 2 through 8, Julia mode,
   the Folding Int Pow callback and analytical Amazing Box distances.
+- **Ambient** checks all four randomized high-quality ambient shadow workers.
+  It fixes the per-thread random seed and checks the Win32 SSE direction
+  masks at two radii in flat and panoramic views.
 - **Render** checks BMP export, one-bit voxel PNG depth and orientation,
   ASCII and binary PGM samples and wrap pixels, the light table and map
   samples at every alignment. Raw PGM covers 8-bit and 16-bit heights,
