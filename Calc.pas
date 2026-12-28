@@ -2181,6 +2181,19 @@ begin
     end;
 end;
 
+{ At a reflected hit the signed dIFS distance can start inside the
+  surface. A backward step increases the remaining distance and can
+  feed a negative value back through the last-distance bound. Treat an
+  unusable step as occlusion, without widening valid subpixel steps. }
+function AdvanceShadowDistance(var Remaining: Double; Step: Double): Boolean; inline;
+var Previous: Double;
+begin
+  Previous := Remaining;
+  Remaining := Previous - Step;
+  Result := (Remaining < Previous) and not IsInfinite(Remaining);
+  if not Result then Remaining := Previous;
+end;
+
 procedure CalcHSsoft(PMCT: PMCTparameter; hsPsiLight: TPsiLight5; y: Integer);
 var itmp, iHSnr: Integer;
     bisPosLight: LongBool;
@@ -2256,7 +2269,11 @@ begin
         repeat
           RLastDE := dTmp;
           RLastStepWidth := MinCS(dTmp * sZstepDiv * RStepFactorDiff, MaxCS(msDEstop, 0.4) * mctMH04ZSD);
-          dT1 := dT1 - RLastStepWidth;
+          if not AdvanceShadowDistance(dT1, RLastStepWidth) then
+          begin
+            ZRsoft := 0;
+            Break;
+          end;
           mAddVecWeight(@pIt3Dext.C1, @HSVec, -RLastStepWidth);
           ZZ2 := ZZ2 + RLastStepWidth * ZZ2mul;
           msDEstop := DEstop * (1 + Abs(ZZ2) * mctDEstopFactor);
@@ -2356,7 +2373,7 @@ begin
             RLastDE := dTmp;
             dTmp := MinCS(dTmp * sZstepDiv * RStepFactorDiff, MaxCS(msDEstop, 0.4) * mctMH04ZSD);
             RLastStepWidth := dTmp;
-            dT1 := dT1 - dTmp;
+            if not AdvanceShadowDistance(dT1, dTmp) then Break;
             mAddVecWeight(@pIt3Dext.C1, @HSvecs[itmp2], -dTmp);
             ZZ2 := ZZ2 + dTmp * ZZ2mul;
             msDEstop := DEstop * (1 + Abs(ZZ2) * mctDEstopFactor);

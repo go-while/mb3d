@@ -53,6 +53,9 @@ It verifies their identity, distance estimator type and height map lookup.
 - **Orbit** selects the application's actual built-in callbacks. It checks
   all eight built-ins, including integer powers 2 through 8, Julia mode,
   the Folding Int Pow callback and analytical Amazing Box distances.
+  It also checks hard and soft shadows on reflected surfaces. A signed
+  distance inside the surface must stop the ray while a small positive
+  step must keep its original length.
 - **Ambient** checks all four randomized high-quality ambient shadow workers.
   It fixes the per-thread random seed and checks the Win32 SSE direction
   masks at two radii in flat and panoramic views.

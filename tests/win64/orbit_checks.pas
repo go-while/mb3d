@@ -414,6 +414,77 @@ begin
   Check(Abs(It.SmoothItD - Smooth) <= 1/4194304, 'escape smooth count');
 end;
 
+var
+  ShadowCalls: Integer;
+  InitialDE, FirstMove: Double;
+
+function ShadowSample(I: TPIteration3Dext; MCT: Pointer): Double;
+begin
+  Inc(ShadowCalls);
+  Check(ShadowCalls <= 64, 'shadow failed to advance');
+  I^.ItResultI := 1;
+  if ShadowCalls = 1 then Exit(InitialDE);
+  if ShadowCalls = 2 then FirstMove := -I^.C3;
+  Result := 100;
+end;
+
+procedure CheckShadowStep(Soft: Boolean; Distance, Cap: Double; Blocked: Boolean);
+var
+  M: TMCTparameter;
+  I: TIteration3Dext;
+  L: TLightVals;
+  P: TSiLight5;
+  K: Integer;
+begin
+  M := Default(TMCTparameter);
+  L := Default(TLightVals);
+  I := Default(TIteration3Dext);
+  P := Default(TSiLight5);
+  M.PLvals := @L;
+  M.pIt3Dext := @I;
+  M.CalcDE := ShadowSample;
+  for K := 0 to 2 do M.VGrads[K,K] := 1;
+  M.iMandWidth := 8;
+  M.iMandHeight := 6;
+  M.StepWidth := 1;
+  M.mVgradsFOV[2] := 1;
+  M.HSvecs[0][2] := 1;
+  M.sHSmaxLengthMultiplier := 1;
+  M.SoftShadowRadius := 1;
+  M.DEstop := 0.5;
+  M.sZstepDiv := 1;
+  M.mctMH04ZSD := Cap;
+  M.MaxItsResult := 4;
+  M.calcHardShadow := 7;
+  if Soft then M.calcHardShadow := M.calcHardShadow or 256;
+  P.Shadow := 123;
+  InitialDE := Distance;
+  ShadowCalls := 0;
+  FirstMove := 0;
+  CalcHS(@M, @P, 2);
+  Check((I.C3 = 0) and (P.Shadow and $3FF = 123), 'shadow origin and fog');
+  if Soft then
+    Check((P.Shadow and $FC00 = 0) = Blocked, 'soft shadow visibility')
+  else
+    Check((P.Shadow and $400 <> 0) = Blocked, 'hard shadow visibility');
+  if Blocked then Check(ShadowCalls = 1, 'shadow retried an invalid step')
+  else Check(FirstMove = Distance, 'positive shadow step changed');
+end;
+
+procedure CheckReflectionShadows;
+var Soft: Boolean;
+begin
+  for Soft := False to True do
+  begin
+    CheckShadowStep(Soft, -0.5, 8, True);
+    CheckShadowStep(Soft, 0, 8, True);
+    CheckShadowStep(Soft, 1e-30, 8, True);
+    CheckShadowStep(Soft, 1, 0, True);
+    CheckShadowStep(Soft, 0.03125, 8, False);
+    CheckShadowStep(Soft, 1, 8, False);
+  end;
+end;
+
 begin
   IniCustomF(@CF);
   CheckBuiltinRange;
@@ -426,6 +497,7 @@ begin
   CheckEscape;
   CheckSmoothLimits;
   CheckLightFields;
+  CheckReflectionShadows;
   FreeCF(@CF);
   WriteLn('PASS all eight built-ins and Amazing Box DE, pointer bytes=', SizeOf(Pointer));
 end.
