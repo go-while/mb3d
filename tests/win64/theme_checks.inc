@@ -155,6 +155,9 @@ begin
     with VisualThemesFrm do
     begin
       Original := Mand3DForm.Color;
+      // Keep auxiliary windows separate while moving the main form.
+      FormsSticky[0] := 0;
+      FormsSticky[1] := 0;
       EditColor := FormulaGUIForm.Edit1.Color;
       LightAdjustForm.Show;
       LightAdjustForm.Left := 10;
@@ -190,6 +193,9 @@ begin
             Left := 1190;
             Mand3DForm.Left := 300;
             Mand3DForm.Top := 40;
+            Pump;
+            LightAdjustForm.Left := 10;
+            LightAdjustForm.Top := 40;
             FormulaGUIForm.Left := 1190;
             FormulaGUIForm.Top := 270;
             Snapshot(Mand3DForm, 'glossy');

@@ -34,7 +34,7 @@ begin
      and (Control.Font.Color <> clBtnText) then Exit;
   if Control.ClassType = TSpeedButton then
     with TSpeedButton(Control) do
-      Exit(not Flat and (Images = nil) and ((Glyph = nil) or Glyph.Empty));
+      Exit((Images = nil) and ((Glyph = nil) or Glyph.Empty));
   if TWinControl(Control).HandleAllocated then
   begin
     Style := Windows.GetWindowLong(TWinControl(Control).Handle, GWL_STYLE);

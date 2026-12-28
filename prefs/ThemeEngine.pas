@@ -100,7 +100,7 @@ begin
     FControl.Invalidate;
     Exit;
   end;
-  if (FRole in [trField, trLabel, trPanel]) and
+  if (FRole in [trField, trLabel]) and
      ((FInk = clWindowText) or (FInk = clBtnText) or (FInk = clDefault)) and
      (FControl.ParentFont or (FControl.Font.Color = FAppliedInk)) then
   begin
