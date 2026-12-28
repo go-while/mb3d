@@ -47,14 +47,15 @@ end;
 
 procedure TMapCalcWindow.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 begin
-    if not bStopDone then MCalcStop := True;
+    CanClose := bStopDone or not Timer1.Enabled;
+    if not CanClose then MCalcStop := True;
 end;
 
 procedure TMapCalcWindow.FormShow(Sender: TObject);
 begin
     bStopDone := False;
     ProgressBar1.Position := 0;
-    MCalcStop := not MakeVolumicLightMapThreads(pHeader, PLightVals, @VLMThreadStats);
+    if not MakeVolumicLightMapThreads(pHeader, PLightVals, @VLMThreadStats) then MCalcStop := True;
     ProgressBar1.Max := VolumeLightMap.CubeSize;
     Timer1.Enabled := True;
     LastUpdate := GetTickCount;
