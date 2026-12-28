@@ -961,6 +961,7 @@ var
     Slots: array[0..7] of THAformula;
   end;
   I, Last, FirstRepeat, N, Target: Integer;
+  Total: Int64;
   Tail: THeaderCustomAddon;
   Layout: TMandLayout;
 begin
@@ -983,6 +984,7 @@ begin
     Exit('Invalid eight-slot hybrid range.');
   N := 0;
   Target := 0;
+  Total := 0;
   for I := 0 to High(Raw.Slots) do
     with Raw.Slots[I] do
     begin
@@ -992,6 +994,9 @@ begin
       if N >= Length(Addon.Formulas) then Exit('More than six active formulas.');
       if (iFnr >= 20) and SameText(Copy(CustomFtoStr(CustomFname), 1, 5), '_Cond') then
         Exit('Cannot compact count switches that address numbered slots.');
+      // GetMCTparasFromHeader adds the counts into signed 32-bit weights.
+      Inc(Total, iItCount);
+      if Total > High(Integer) then Exit('Eight-slot iteration total exceeds 2147483647.');
       Addon.Formulas[N] := Raw.Slots[I];
       // A repeat on a hole resumes at the following enabled slot.
       if I < FirstRepeat then Inc(Target);
@@ -1003,6 +1008,8 @@ begin
   Addon.bHybOpt1 := (N - 1) or (Target shl 4);
   Addon.bHybOpt2 := $111;
   CheckHybridOptions(@Addon);
+  Result := PortableFormulaError(Addon, False, True);
+  if (Result <> '') or (Target = 0) then Exit;
   // Avoid silently moving a transform-only repeat back to a counted slot.
   Tail := Addon;
   for I := 0 to Target - 1 do Tail.Formulas[I].iItCount := 0;
@@ -2115,7 +2122,8 @@ begin
          not TryDecodeMandHeader(Disk, Header) then Exit;
     end;
     {$IFNDEF CPUI386}
-    if not AcceptFormulas(Header, Verbose) then Exit;
+    // ReadCompactParams has checked the complete loop and its repeating part.
+    if not Compact8 and not AcceptFormulas(Header, Verbose) then Exit;
     {$ENDIF}
     if MId < 35 then Header.TilingOptions := 0;
     if FullImage then

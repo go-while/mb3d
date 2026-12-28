@@ -32,7 +32,8 @@ function isIntType(ftype: Integer): LongBool;
 function isAngleType(ftype: Integer): LongBool;
 procedure CheckHybridOptions(pHCA: PTHeaderCustomAddon);
 {$IFNDEF CPUI386}
-function PortableFormulaError(const Addon: THeaderCustomAddon; Before42: Boolean = False): String;
+function PortableFormulaError(const Addon: THeaderCustomAddon; Before42: Boolean = False;
+  Compact8: Boolean = False): String;
 {$ENDIF}
 
 
@@ -184,7 +185,7 @@ end;
 // Check the decoded slots before the legacy name aliases or the GUI can
 // discard a missing formula. Interpolation calls both functions even when
 // a weight is zero. In other modes the counts control which slots run.
-function PortableFormulaError(const Addon: THeaderCustomAddon; Before42: Boolean): String;
+function PortableFormulaError(const Addon: THeaderCustomAddon; Before42, Compact8: Boolean): String;
 var
   I, J, Mode, Last, Split, DE, Part: Integer;
   Used, Shapes, Orbits: array[0..1] of Boolean;
@@ -254,6 +255,10 @@ begin
         Exit(Format('Win64 does not support formula %s in slot %d. Open this scene in Win32.',
           [Name, I + 1]));
       end;
+      // A transform does not advance maxIt. Bound each run in an imported
+      // loop, including any prefix that executes before the repeat point.
+      if Compact8 and ((DE < 0) or (DE > 20)) and (iItCount > 100) then
+        Exit('Eight-slot import allows at most 100 calls per transform slot.');
       if DE >= 20 then Shapes[Part] := True else Orbits[Part] := True;
       if Shapes[Part] and Orbits[Part] then
         Exit('Separate dIFS from other formulas using a DE combination.');

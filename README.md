@@ -144,8 +144,10 @@ before editing scenes in an experimental build.
   This reads a 2,360-byte ID 45 parameter file with a version 16 add-on.
   It keeps slots 1 and 8 in order, skipping disabled slots in a temporary
   rendering copy. Only alternating hybrids with at most six active formulas
-  and a counted formula in the repeating section qualify. Count switches
-  depend on slot numbers and are refused. The desktop and the ordinary
+  and a counted formula in the repeating section qualify. The sum of
+  active counts must fit in a signed 32-bit integer. Each uncounted
+  transform can run at most 100 times per visit. The importer refuses
+  count switches because they depend on slot numbers. The desktop and the ordinary
   loaders still reject ID 45. There is no eight-slot editor or writer.
 - Current scene, image, Monte Carlo, animation, tiling and voxel files
   use the Win32 disk header on both builds. Win64 writes version 5 animations.

@@ -75,6 +75,32 @@ def rejections(folder, data):
     bad[F8:] = stock(b"_addC", 1, 1, 1)
     compact(folder, "uncounted-tail", bad, reject=True)
 
+    # The renderer accumulates weights in a signed Integer. The upper
+    # boundary is legal and finishes at the normal iteration limit.
+    bad = data.copy()
+    for off in (F1, F8):
+        struct.pack_into("<ii", bad, off, 1 << 30, 6)
+    compact(folder, "sum-overflow", bad, reject=True)
+    struct.pack_into("<i", bad, F1, (1 << 30) - 1)
+    compact(folder, "sum-limit", bad)
+
+    # A transform before the repeat point also runs without advancing
+    # the counter. Cover both ordinary transforms and dIFS operators.
+    for name in (b"_addC", b"transLogSpIFS"):
+        bad = data.copy()
+        bad[853] = 0x77
+        bad[F1:F1 + SLOT] = stock(name)
+        bad[F8:] = data[F1:F1 + SLOT] if name == b"_addC" else stock(b"SphereIFS")
+        struct.pack_into("<i", bad, F1, 101)
+        compact(folder, "too-many-" + name.decode(), bad, reject=True)
+
+    # A large counted slot keeps the 100 allowed transforms off the hot path.
+    good = data.copy()
+    struct.pack_into("<i", good, F1, 1000)
+    good[F1 + SLOT:F1 + 2 * SLOT] = stock(b"_addC")
+    struct.pack_into("<i", good, F1 + SLOT, 100)
+    compact(folder, "transform-limit", good)
+
 
 def exercise(folder):
     path = Path("M3Parameter/Test8.m3p")
