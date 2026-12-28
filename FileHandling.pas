@@ -91,7 +91,7 @@ const
 
 implementation
 
-uses Mand, ImageProcess, Clipbrd, DivUtils, Math, CustomFormulas, HeaderTrafos,
+uses ZStream, PasZLib, Mand, ImageProcess, Clipbrd, DivUtils, Math, CustomFormulas, HeaderTrafos,
      Animation, FormulaGUI, Navigator, AniPreviewWindow, Interpolation, Tiling,
      Math3D, Forms, MB3DMaps, Undo, ZBuf16BitGen, Types;
 
@@ -1225,36 +1225,82 @@ begin
 end;
 
 procedure Save1bitPNG(FileName: String; bmp: TBitmap);
+const
+  Signature: array[0..7] of Byte = (137, 80, 78, 71, 13, 10, 26, 10);
 var
-    pal: PLogPalette;
-    hpal: HPALETTE;
-    png: TPortableNetworkGraphic;
-    tmpBMP: TBitmap;
-    i: Integer;
-begin
-    png := TPortableNetworkGraphic.Create;
-    tmpBMP := TBitmap.Create;
-    try
-      tmpBMP.Assign(bmp);
-      GetMem(pal, sizeof(TLogPalette) + sizeof(TPaletteEntry));
-      pal.palVersion := $300;
-      pal.palNumEntries := 2;
-      for i := 0 to 1 do
-      begin
-        pal.palPalEntry[i].peRed := i * 255;
-        pal.palPalEntry[i].peGreen := i * 255;
-        pal.palPalEntry[i].peBlue := i * 255;
-      end;
-      hpal := CreatePalette(pal^);
-      if hpal <> 0 then tmpBMP.Palette := hpal;
-      tmpBMP.PixelFormat := pf1bit;
-      png.Assign(tmpBMP);
-      png.SaveToFile(ChangeFileExtSave(FileName, '.png'));
-    finally
-      png.Free;
-      tmpBMP.Free;
-      FreeMem(pal);
+  Header: packed record
+    Width, Height: Cardinal;
+    Depth, ColorType, Compression, Filter, Interlace: Byte;
+  end;
+  Output: TFileStream;
+  Data: TMemoryStream;
+  Encoder: ZStream.TCompressionStream;
+  Row: array of Byte;
+  Pixel: PCardinal;
+  X, Y, I: Integer;
+
+  procedure WriteChunk(const Kind: AnsiString; Buf: PByte; Count: Integer);
+  var
+    N, Checksum: Cardinal;
+  begin
+    N := NtoBE(Cardinal(Count));
+    Output.WriteBuffer(N, SizeOf(N));
+    Output.WriteBuffer(Kind[1], 4);
+    Checksum := PasZLib.crc32(0, PChar(@Kind[1]), 4);
+    if Count > 0 then
+    begin
+      Output.WriteBuffer(Buf^, Count);
+      Checksum := PasZLib.crc32(Checksum, PChar(Buf), Count);
     end;
+    Checksum := NtoBE(Checksum);
+    Output.WriteBuffer(Checksum, SizeOf(Checksum));
+  end;
+
+begin
+  if (bmp.PixelFormat <> pf32bit) or (bmp.Width < 1) or (bmp.Height < 1) then
+    raise EWriteError.Create('Expected a nonempty 32-bit voxel bitmap');
+  FillChar(Header, SizeOf(Header), 0);
+  Header.Width := NtoBE(Cardinal(bmp.Width));
+  Header.Height := NtoBE(Cardinal(bmp.Height));
+  Header.Depth := 1;  // grayscale, no alpha
+  SetLength(Row, 1 + (bmp.Width + 7) div 8);
+  Data := TMemoryStream.Create;
+  try
+    Encoder := ZStream.TCompressionStream.Create(ZStream.clDefault, Data);
+    try
+      for Y := 0 to bmp.Height - 1 do
+      begin
+        FillChar(Row[0], Length(Row), 0);  // filter byte and trailing padding
+        Pixel := bmp.ScanLine[Y];
+        for X := 0 to bmp.Width - 1 do
+        begin
+          // PaintVoxRows supplies black or white. Ignore the reserved byte.
+          if (Pixel^ and $FFFFFF) <> 0 then
+          begin
+            I := 1 + (X shr 3);
+            Row[I] := Row[I] or ($80 shr (X and 7));
+          end;
+          Inc(Pixel);
+        end;
+        Encoder.WriteBuffer(Row[0], Length(Row));
+      end;
+    finally
+      Encoder.Free;
+    end;
+    if Data.Size > High(Integer) then
+      raise EWriteError.Create('Compressed voxel image exceeds PNG chunk limit');
+    Output := TFileStream.Create(ChangeFileExtSave(FileName, '.png'), fmCreate);
+    try
+      Output.WriteBuffer(Signature, SizeOf(Signature));
+      WriteChunk('IHDR', PByte(@Header), SizeOf(Header));
+      WriteChunk('IDAT', Data.Memory, Integer(Data.Size));
+      WriteChunk('IEND', nil, 0);
+    finally
+      Output.Free;
+    end;
+  finally
+    Data.Free;
+  end;
 end;
 
 function CalcJpegSize(BMP: TBitmap; comp: Integer): Integer;
