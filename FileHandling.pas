@@ -1149,14 +1149,28 @@ begin
     end;
 end;
 
+// LCL discards the pixel data when changing the depth of a populated
+// bitmap. Allocate the destination in the requested format before copying.
+procedure CopyForBMP(Dest, Source: TBitmap; Format: TPixelFormat);
+var Bounds: TRect;
+begin
+    if Source.PixelFormat = Format then
+      Dest.Assign(Source)
+    else
+    begin
+      Dest.PixelFormat := Format;
+      Dest.SetSize(Source.Width, Source.Height);
+      Bounds := Types.Rect(0, 0, Source.Width, Source.Height);
+      Dest.Canvas.CopyRect(Bounds, Source.Canvas, Bounds);
+    end;
+end;
+
 procedure SaveBMP(FileName: String; bmp: TBitmap; pf: TPixelFormat);
 var tmpBMP: TBitmap;
 begin
     tmpBMP := TBitmap.Create;
     try
-      tmpBMP.Assign(bmp);
-      tmpBMP.PixelFormat := pf;
-   //   if pf = pf8Bit then Make8bitGreyscalePalette(tmpBMP);
+      CopyForBMP(tmpBMP, bmp, pf);
       tmpBMP.SaveToFile(ChangeFileExtSave(FileName, '.bmp'));
    //   if pf <> pf8Bit then SetSaveDialogNames(FileName);
     finally
@@ -1169,8 +1183,7 @@ var tmpBMP: TBitmap;
 begin
     tmpBMP := TBitmap.Create;
     try
-      tmpBMP.Assign(bmp);
-      tmpBMP.PixelFormat := pf;
+      CopyForBMP(tmpBMP, bmp, pf);
       tmpBMP.SaveToStream(FS);
     finally
       tmpBMP.Free;
