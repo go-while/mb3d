@@ -80,24 +80,24 @@ end;
 
 procedure TVisualThemesFrm.PalettePreviewPaint(Sender: TObject);
 var
-  Colors: TThemeColors;
+  PreviewColors: TThemeColors;
   Swatches: array[0..5] of TColor;
   I, W, H: Integer;
 begin
   if StylesCmb.ItemIndex < 0 then Exit;
-  Colors := GetThemeColors(StylesCmb.ItemIndex);
-  Swatches[0] := Colors.Field;
-  Swatches[1] := Colors.Surface;
-  Swatches[2] := Colors.Panel;
-  Swatches[3] := Colors.Accent;
-  Swatches[4] := Colors.Muted;
-  Swatches[5] := Colors.Text;
+  PreviewColors := GetThemeColors(StylesCmb.ItemIndex);
+  Swatches[0] := PreviewColors.Field;
+  Swatches[1] := PreviewColors.Surface;
+  Swatches[2] := PreviewColors.Panel;
+  Swatches[3] := PreviewColors.Accent;
+  Swatches[4] := PreviewColors.Muted;
+  Swatches[5] := PreviewColors.Text;
 
   W := PalettePreview.ClientWidth - 2;
   H := PalettePreview.ClientHeight - 2;
   with PalettePreview.Canvas do
   begin
-    Brush.Color := Colors.Border;
+    Brush.Color := PreviewColors.Border;
     FillRect(PalettePreview.ClientRect);
     for I := Low(Swatches) to High(Swatches) do
     begin

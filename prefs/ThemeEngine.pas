@@ -13,7 +13,7 @@ uses
   LMessages, ThemeColors, ThemeButtons, ThemeTracks;
 
 type
-  TThemeRole = (trIgnore, trSurface, trPanel, trField, trButton, trSlider);
+  TThemeRole = (trIgnore, trSurface, trPanel, trField, trLabel, trButton, trSlider);
   TAccessControl = class(TControl);
 
   // Owned by the control, so a destroyed form cannot leave a stale reference.
@@ -23,8 +23,8 @@ type
     FControl: TAccessControl;
     FRole: TThemeRole;
     FPrevious: TWndMethod;
-    FColor, FApplied: TColor;
-    FInherited, FHot: Boolean;
+    FColor, FApplied, FInk, FAppliedInk: TColor;
+    FInherited, FParentFont, FHot: Boolean;
     FLastPosition: Integer;
     procedure DispatchControl(var Msg: TLMessage);
     procedure Draw(DC: HDC);
@@ -37,6 +37,7 @@ type
 var
   Current: Integer;
   Palette: TThemeColors;
+  Wine: Boolean;
 
 function RoleFor(C: TControl): TThemeRole;
 begin
@@ -45,7 +46,9 @@ begin
   if CanThemeButton(C) then Exit(trButton);
   // Only neutral surfaces and plain edits. Leave rendered images, swatches,
   // editor syntax, status colors and custom controls alone.
-  if C.ClassType = TEdit then
+  if C.ClassType = TLabel then Exit(trLabel);
+  if (C.ClassType = TEdit) or (C.ClassType = TListBox) or
+     ((C.ClassType = TComboBox) and not Assigned(TComboBox(C).OnDrawItem)) then
   begin
     if (C.Color = clWindow) or (C.Color = clDefault) then Result := trField;
     Exit;
@@ -53,6 +56,7 @@ begin
   if (C.Color <> clBtnFace) and (C.Color <> clDefault) then Exit;
   if C is TForm then Result := trSurface
   else if (C.ClassType = TPanel) or (C.ClassType = TTabControl) or
+          (C.ClassType = TGroupBox) or (C.ClassType = TRadioGroup) or
           (C.ClassType = TTabSheet) then Result := trPanel;
 end;
 
@@ -64,6 +68,9 @@ begin
   FColor := C.Color;
   FApplied := FColor;
   FInherited := FControl.ParentColor;
+  FParentFont := FControl.ParentFont;
+  FInk := FControl.Font.Color;
+  FAppliedInk := FInk;
   if FRole in [trButton, trSlider] then
   begin
     FPrevious := FControl.WindowProc;
@@ -85,6 +92,19 @@ begin
     FControl.Invalidate;
     Exit;
   end;
+  if (FRole in [trField, trLabel, trPanel]) and
+     ((FInk = clWindowText) or (FInk = clBtnText) or (FInk = clDefault)) and
+     (FControl.ParentFont or (FControl.Font.Color = FAppliedInk)) then
+  begin
+    if Current = 0 then
+    begin
+      FControl.Font.Color := FInk;
+      FControl.ParentFont := FParentFont;
+    end
+    else FControl.Font.Color := Palette.Text;
+    FAppliedInk := FControl.Font.Color;
+  end;
+  if FRole = trLabel then Exit;
   // A control may have been recolored by application logic since preview.
   if not FControl.ParentColor and (FControl.Color <> FApplied) then Exit;
   if Current = 0 then
@@ -113,7 +133,8 @@ procedure TThemeBinding.DispatchControl(var Msg: TLMessage);
 var
   Track: TTrackBar;
 begin
-  if (Current <> 0) and not (csDestroying in FControl.ComponentState) then
+  if ((Current <> 0) or (Wine and (FRole = trSlider))) and
+     not (csDestroying in FControl.ComponentState) then
     case Msg.Msg of
       CM_MOUSEENTER, CM_MOUSELEAVE:
         begin
@@ -156,7 +177,7 @@ begin
       if not Capture then TThemeBinding(C.Components[I]).Apply;
       Exit;
     end;
-  if Capture and (Current <> 0) then
+  if Capture and ((Current <> 0) or (Wine and (C is TTrackBar))) then
   begin
     Role := RoleFor(C);
     if Role <> trIgnore then TThemeBinding.Bind(C, Role);
@@ -170,8 +191,15 @@ var
   Capture: Boolean;
 begin
   if (Index < 0) or (Index >= ThemeCount) then Index := 0;
-  if (Index = 0) and (Current = 0) then Exit;
+  Wine := GetProcAddress(GetModuleHandle('ntdll.dll'), 'wine_get_version') <> nil;
+  if (Index = 0) and (Current = 0) and not Wine then Exit;
   Palette := GetThemeColors(Index);
+  if Wine and (Index = 0) then
+  begin
+    // A native track may be white on white, even with classic styles.
+    Palette.Border := clGrayText;
+    Palette.Accent := clHighlight;
+  end;
   Current := Index;
   // Capture before the first parent change propagates to its children.
   for Capture := True downto False do

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Expand Prefs → Themes to style buttons, checkboxes, radio buttons, text fields and slider tracks as well as window backgrounds. Add Graphite and a live palette preview. Choose Default (System) to keep native drawing.
+- Draw slider tracks directly on Wine, including with system colors. Restore the dots marking active formulas and lights.
+- Expand Prefs → Themes to style buttons, checkboxes, radio buttons, text fields and slider tracks as well as window backgrounds. Add Glossy, Carbon, Graphite and a live palette preview. Choose Default (System) to restore system colors.
 - Move the dIFS iteration loop out of the callback cleanup code. The renderer still restores the active formula slot if a callback fails.
 - Use SSE2 on Win64 to calculate two coordinates together in Amazing Box DE and two rows together in forward stock rotations. No AVX support is required. The build defines `MB3D_PORTABLE_FOLD` and `MB3D_PORTABLE_ROTATE` select the original Pascal paths independently.
 - Keep the original upstream history in `CHANGELOG.txt` and the Win64 changes in `CHANGELOG-x64.md`. Both files ship in the ZIP. GitHub release notes come from the newest x64 release entry.

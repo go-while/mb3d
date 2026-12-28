@@ -12,7 +12,7 @@ type
   end;
 
 const
-  ThemeCount = 6;
+  ThemeCount = 8;
 
 function ThemeName(Index: Integer): string;
 function GetThemeColors(Index: Integer): TThemeColors;
@@ -22,9 +22,9 @@ implementation
 // These names are also the persisted VisualTheme values from the INI file.
 const
   Names: array[0..ThemeCount - 1] of string =
-    ('Default (System)', 'Ocean', 'Meadow', 'Sandstone', 'Lavender', 'Graphite');
-  // LCL colors are BGR. Use light surfaces for contrast with the existing
-  // dark status labels, formula warnings and native tabs.
+    ('Default (System)', 'Ocean', 'Meadow', 'Sandstone', 'Lavender', 'Graphite',
+     'Glossy', 'Carbon');
+  // LCL colors are BGR. The last two schemes have light ink on dark surfaces.
   Schemes: array[0..ThemeCount - 1] of TThemeColors = (
     (Surface: clBtnFace; Panel: clBtnFace; Field: clWindow; Text: clWindowText;
      Muted: clGrayText; Border: clBtnShadow; Accent: clHighlight; Hover: clBtnHighlight;
@@ -48,7 +48,15 @@ const
     // Graphite
     (Surface: $00E4DDD7; Panel: $00F5F1EE; Field: $00FDFBFA; Text: $0038271C;
      Muted: $00766152; Border: $00978374; Accent: $00664735; Hover: $00F0E0D4;
-     Pressed: $00DFC5B3; OnAccent: clWhite));
+     Pressed: $00DFC5B3; OnAccent: clWhite),
+    // Glossy
+    (Surface: $00262626; Panel: $00313131; Field: $00191919; Text: $00F2F2F2;
+     Muted: $00B7B7B7; Border: $007D7D7D; Accent: $00CCDB36; Hover: $005C5944;
+     Pressed: $0067622B; OnAccent: $001A1A1A),
+    // Carbon
+    (Surface: $00323232; Panel: $00393939; Field: $001B1B1B; Text: $00EFEFEF;
+     Muted: $00B8B8B8; Border: $00828282; Accent: $00FFB565; Hover: $005E5044;
+     Pressed: $00785B3B; OnAccent: $00141414));
 
 function ThemeName(Index: Integer): string;
 begin

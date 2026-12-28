@@ -115,7 +115,18 @@ begin
     begin
       Canvas.Pen.Color := Edge;
       Canvas.Brush.Color := Face;
-      Canvas.RoundRect(0, 0, R.Right, R.Bottom, Px(6), Px(6));
+      if (Colors.OnAccent <> clWhite) and (R.Right > 4) and (R.Bottom > 4) then
+      begin
+        Canvas.Pen.Color := Colors.Field;
+        if Hot or Focused then Canvas.Pen.Color := Colors.Accent;
+        Canvas.Rectangle(R);
+        Box := R;
+        Types.InflateRect(Box, -1, -1);
+        if Down or Toggled then Canvas.GradientFill(Box, Colors.Field, Face, gdVertical)
+        else if Enabled then
+          Canvas.GradientFill(Box, Face + $00161616, Face - $00080808, gdVertical);
+      end
+      else Canvas.RoundRect(0, 0, R.Right, R.Bottom, Px(6), Px(6));
       Windows.InflateRect(Focus, -Px(3), -Px(3));
       Flags := DT_CENTER;
       if Down then Windows.OffsetRect(R, Px(1), Px(1));

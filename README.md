@@ -36,7 +36,7 @@ This project builds on the work of many talented people:
 ### Desktop themes
 
 Open **Prefs → Themes** and select Ocean, Meadow, Sandstone, Lavender or
-Graphite. The preview affects open application windows. **Save** keeps
+Graphite, or try the dark Glossy and Carbon themes. The preview affects open application windows. **Save** keeps
 the choice on restart. **Cancel** or closing the dialog restores the last
 saved choice. Select **Use system colors** and save to return to the
 original controls.

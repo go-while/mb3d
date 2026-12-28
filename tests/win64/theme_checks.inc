@@ -78,18 +78,31 @@ begin
       Left := 410;
       Top := 60;
       Pump;
-      Check(StylesCmb.Items.Count = 6, 'system and five themes');
+      Check(StylesCmb.Items.Count = 8, 'system and seven themes');
       Check(SaveAndExitBtn.Top + SaveAndExitBtn.Height <= ClientHeight, 'dialog fits');
       if FileExists('restart.flag') then
         Check((IniVal[35] = 'Ocean') and (StylesCmb.ItemIndex = 1) and
               (Original = $00F2EADC), 'restored Ocean after restart')
-      else if StylesCmb.Items.Count >= 6 then
+      else if StylesCmb.Items.Count >= 8 then
       begin
         Snapshot(LightAdjustForm, 'system');
-        for I := 5 downto 1 do
+        FormulaGUIForm.Show;
+        FormulaGUIForm.Left := 840;
+        FormulaGUIForm.Top := 40;
+        Pump;
+        Check(Pos(#$E2#$80#$A2, FormulaGUIForm.TabControl1.Tabs[0]) > 0, 'active formula dot');
+        Check(Pos(#$E2#$80#$A2, LightAdjustForm.TabControl1.Tabs[0]) > 0, 'enabled light dot');
+        for I := 7 downto 1 do
         begin
           Choose(I);
           Check(Mand3DForm.Color <> Original, StylesCmb.Text + ' changes the main window');
+          if I = 6 then
+          begin
+            Snapshot(Mand3DForm, 'glossy');
+            Snapshot(FormulaGUIForm, 'formula');
+            Snapshot(LightAdjustForm, 'darklighting');
+            Snapshot(VisualThemesFrm, 'darkchooser');
+          end;
         end;
         SetCursorPos(4, 4);
         Snapshot(VisualThemesFrm, 'chooser');
