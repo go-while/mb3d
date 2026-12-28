@@ -65,7 +65,7 @@ procedure SetDialogDirectory(OpenPicDialog: TOpenPictureDialog; FDir: String);  
 function MakeTextparas(para: TPMandHeader10; Titel: String): AnsiString;
 
 var IniVal: array[0..37] of String = ('81','5','20','5','30','30','60','50','10', '3','0','0:0','','0','1','1','0','','',
-      'No','No','Auto','','No','65 100','779 671','844 100','844 100','844 100','-1','No','Yes','','','0','Glossy' (*'Windows'*), '100%' , '');
+      'No','No','Auto','','No','65 100','779 671','844 100','844 100','844 100','-1','No','Yes','','','0','Default (System)', '100%' , '');
     IniDirs: array[0..12] of String = ('','','','','','','','','','','','',''); //M3Idir, M3Pdir, BMPdir, FormulaDir, M3Adir, AniOut, BGpic, Lightparas, BigRenders, LightMaps, voxel, M3C, Meshes
     IniHigherVersion: array of String;
     IniFileDate: TDateTime;
@@ -661,7 +661,6 @@ begin
       IniVal[22] := IniDirs[10]; //voxel folder
       IniVal[32] := IniDirs[11]; //m3c folder
       IniVal[37] := IniDirs[12]; //meshes folder
-      IniVal[35] := 'Default (System)'; { TStyleManager not available in LCL }
       Rewrite(f);
       for i := 0 to 6 do Writeln(f, IniDirs[i]);
       for i := 0 to IniMax do

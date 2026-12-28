@@ -1793,8 +1793,6 @@ begin
     OutMessage('');
 
     LoadIni;
-    { TStyleManager.TrySetStyle not available in LCL - native OS themes are used }
-    // if IniVal[35] <> '' then TStyleManager.TrySetStyle(IniVal[35]);
 
     OPD := TOpenPictureDialogM3D.Create(Self);
     OPD.Filter := 'M3D Image + Parameter (*.m3i)|*.m3i';
@@ -3189,6 +3187,8 @@ end;
 procedure TMand3DForm.FirstShowUpdate;  //after light+formula windows were made
 var i: Integer;
 begin
+    if not HeadlessMode and Assigned(VisualThemesFrm) then
+      VisualThemesFrm.ApplySavedTheme;
     Label3.Caption := 'M3D Version ' + ProgramVersionStr(M3dVersion, M3dSubRevision);
     RadioGroup2.Hint := 'Panorama mode:' + #13#10 +
                         '- The FOV is choosen automatically' + #13#10 +
