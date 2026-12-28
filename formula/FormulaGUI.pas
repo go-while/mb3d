@@ -687,7 +687,7 @@ begin
     begin
       if not StrToFloatKtry((Sender as TEdit).Text,
         Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].dOptionValue[(Sender as TEdit).Tag]) then
-        (Sender as TEdit).Font.Color := clMaroon
+        (Sender as TEdit).Font.Color := InvalidEditInk(Sender as TEdit)
       else
         (Sender as TEdit).Font.Color := clWindowText;
     end

@@ -50,6 +50,7 @@ function Zdistance(LiPos: TPVec3D; Header: TPMandHeader10): Double;
 procedure CalcXYposOfPosLight(pos3: TPVec3D; Header: TPMandHeader10; var X, Y: Double);
 function SameCustomFNames(PA1, PA2: PTHeaderCustomAddon; AltNr: Integer): Boolean;
 function StrToIntTry(s: String; default: Integer): Integer;
+function InvalidEditInk(E: TEdit): LongInt;
 function EditToInt(var E: TEdit; var i: Integer): Boolean;
 procedure FastMove(const Source; var Dest; count: SizeInt);
 //function MakeViewVecFromHeader(const x, y: Double; Header: TPMandHeader10): TVec3D;
@@ -1158,12 +1159,22 @@ begin
     Result := UpperCase(Copy(s, 1, n));
 end;
 
+function InvalidEditInk(E: TEdit): LongInt;
+var Bg: COLORREF;
+begin
+    if E.Color = clDefault then Bg := ColorToRGB(clWindow)
+    else Bg := ColorToRGB(E.Color);
+    if 299 * GetRValue(Bg) + 587 * GetGValue(Bg) + 114 * GetBValue(Bg) < 112000 then
+      Result := $008080FF
+    else Result := clMaroon;
+end;
+
 function EditToInt(var E: TEdit; var i: Integer): Boolean;
 var c: Integer;
 begin
     Val(Trim(E.Text), i, c);
     Result := c = 0;
-    if Result then E.Font.Color := clWindowText else E.Font.Color := clMaroon;
+    if Result then E.Font.Color := clWindowText else E.Font.Color := InvalidEditInk(E);
 end;
 
 function StrToIntTry(s: String; default: Integer): Integer;
