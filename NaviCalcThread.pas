@@ -141,7 +141,7 @@ begin
     begin
       for ib := 1 to Npix do
       begin
-        SL^ := iL1;
+        SL^ := Cardinal(iL1) or $FF000000;
         Inc(SL);
       end;
       Inc(SL, SLwidMNpix);
