@@ -1453,6 +1453,7 @@ var
   I: Integer;
   BatchEntry: TBatchEntry;
 begin
+  if Timer1.Enabled then Exit;
   FBatchMaxRayCount := StrToIntTry(BatchMaxRayCountEdit.Text, 20);
   FCurrBatchWorkList.Clear;
   for I := 0 to FBatchEntries.Count - 1  do begin
