@@ -83,6 +83,7 @@ end;
 {$I NativeMaps.inc}
 {$I NativeOperators.inc}
 {$I NativePolyhedra.inc}
+{$I NativePolyFolds.inc}
 {$I Native4D.inc}
 {$I NativeBoxes.inc}
 {$I NativeBoxVariants.inc}
@@ -116,7 +117,27 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..225] of TNativeFormula = (
+  Stock: array[0..235] of TNativeFormula = (
+    (Name: 'HalfOctIFS'; DE: 2; Apply: NativeHalfOctIFS;
+     Digest: 'B96077C7A0CE291ABA52493681EAD7D4771563C05FF5DC8D5B137A690E5537AF'),
+    (Name: 'Sierpinski3'; DE: 2; Apply: NativeSierpinski3;
+     Digest: 'E8D02C59F5A6E65D8DD30736E9A4A213BA1CBE238B26CF784357862B30B8A4BF'),
+    (Name: 'OctaFullIFS'; DE: 2; Apply: NativeOctaFullIFS;
+     Digest: '6F3B3B40BB5DB11D69756ECF6441936AA3AE6F27C3A6DFDFDB58B160047ED97A'),
+    (Name: 'MengerKoch'; DE: 2; Apply: NativeMengerKoch;
+     Digest: 'B0DD48C9CF013B3A6B830FDB09373B53E104F595421D0A0D5741ACCB32E7052E'),
+    (Name: 'JCube3'; DE: 2; Apply: NativeJCube3;
+     Digest: '8BF77532CD52576E1A7D0C7EE98B8E96FBE3CA6C886DFB1944D435ED2D4F0501'),
+    (Name: 'CrossBiFold'; DE: 2; Apply: NativeCrossBiFold;
+     Digest: 'B074DC838895BEFBAF2AD48A4CB52300E2E0C7D941C104D2FE6A3EF8EA5FBEF9'),
+    (Name: 'OctKoch'; DE: 2; Apply: NativeOctKoch;
+     Digest: '17622613FEDE6BA2BCEB67A026AE413A3BBD482E02E86C34F7E80E08827864A7'),
+    (Name: 'SierpinskiFull'; DE: 2; Apply: NativeSierpinskiFull;
+     Digest: 'AA8B1F1F8974A8FE1935D26C1098493DFDAB0266E659C6FFCD4C2CD9895B4364'),
+    (Name: 'MengerSmt'; DE: 2; Apply: NativeMengerSmt;
+     Digest: '7E2BAC73FD752B5F997CC6932DB1F76764B6B7CAB6784C1AAFB38C8809BC41F9'),
+    (Name: 'DodecahedronIFSex'; DE: 2; Apply: NativeDodecahedronIFSex;
+     Digest: '06428D3AB975DD203CD812C1E3EC245F73B9A3416E1EC4A0AA37200E1EE49506'),
     (Name: 'discoballIFS'; DE: 20; Apply: NativediscoballIFS;
      Digest: 'F34D095ECB396DF0F4929301E809131A0E71DF91CA54FE5C740108DA10A702D4'),
     (Name: 'foldcut8-IFS'; DE: 20; Apply: Nativefoldcut8IFS;
