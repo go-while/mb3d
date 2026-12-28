@@ -15,7 +15,9 @@ procedure CheckThemeUI;
 var
   LogFile: TextFile;
   Failures, I, OldPos, ShortRail: Integer;
-  Original, EditColor: TColor;
+  Original, EditColor, SavedColor: TColor;
+  SavedNumber: string;
+  SavedUserChange: Boolean;
   P: TPoint;
   DC: HDC;
 
@@ -169,6 +171,20 @@ begin
       FormsSticky[0] := 0;
       FormsSticky[1] := 0;
       EditColor := FormulaGUIForm.Edit1.Color;
+      with FormulaGUIForm.Edit1 do
+      begin
+        SavedColor := Color;
+        SavedNumber := Text;
+        SavedUserChange := FormulaGUIForm.bUserChange;
+        FormulaGUIForm.bUserChange := True;
+        Color := clBlack;
+        Text := 'invalid';
+        Check(ColorToRGB(Font.Color) = $008080FF, 'visible error on black field');
+        Text := SavedNumber;
+        Check(Font.Color = clWindowText, 'valid number restores system ink');
+        Color := SavedColor;
+        FormulaGUIForm.bUserChange := SavedUserChange;
+      end;
       LightAdjustForm.Show;
       LightAdjustForm.Left := 10;
       LightAdjustForm.Top := 40;

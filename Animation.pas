@@ -329,7 +329,7 @@ begin
     begin
       bLoopAni := CheckBox2.Checked;
       Val(Trim(Edit9.Text), startKF, i);
-      if i <> 0 then Edit9.Font.Color := clMaroon else Edit9.Font.Color := clWindowText;
+      if i <> 0 then Edit9.Font.Color := InvalidEditInk(Edit9) else Edit9.Font.Color := clWindowText;
       if startKF < 1 then startKF := 1;
       Val(Trim(Edit10.Text), stopKF, i);
       if i <> 0 then stopKF := HeaderCount;
@@ -1506,7 +1506,7 @@ procedure TAnimationForm.Edit5Change(Sender: TObject);
 var i, c: Integer;
 begin
     Val(Trim((Sender as TEdit).Text), i, c);
-    if c <> 0 then (Sender as TEdit).Font.Color := clMaroon
+    if c <> 0 then (Sender as TEdit).Font.Color := InvalidEditInk(Sender as TEdit)
               else (Sender as TEdit).Font.Color := clWindowText;
 end;
 
