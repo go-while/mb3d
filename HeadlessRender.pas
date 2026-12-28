@@ -68,7 +68,8 @@ var I: Integer;
 begin
   Result := False;
   for I := 1 to ParamCount do
-    if (ParamStr(I) = '--render') or (ParamStr(I) = '--help') then
+    if (ParamStr(I) = '--render') or (ParamStr(I) = '--help') or
+       (ParamStr(I) = '--compact8') then
     begin
       Result := True;
       Exit;
