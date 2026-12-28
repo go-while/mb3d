@@ -104,7 +104,8 @@ begin
   end;
   if Result then
   begin
-    if not bSRVolLightMapCalculated then CalcVolLightMap(Header, PLightVals);
+    if not bSRVolLightMapCalculated then
+      if not CalcVolLightMap(Header, PLightVals) then Exit(False);
     bSRVolLightMapCalculated := True;
     if (PTHeaderCustomAddon(Header.PCFAddon).bOptions2 and 6) = 4 then sRI := 1
     else sRI := Header.sTRIndex;

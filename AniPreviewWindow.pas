@@ -93,7 +93,16 @@ end;
 
 procedure TAniPreviewForm.StartCalc;
 begin
-    CalcVolLightMap(@InterpolHeader, @InterpolLightVals);
+    if not CalcVolLightMap(@InterpolHeader, @InterpolLightVals) then
+    begin
+      bRenderCancel := True;
+      bRenderDone := True;
+      AnimationForm.AniOption := 0;
+      AnimationForm.isCalculating := False;
+      ProgressBar1.Visible := False;
+      Button1Click(Self);
+      Exit;
+    end;
     SetLength(siLight, iWidth * iHeight);   //InterpolHeader.Width * ..
     CalcThreadStats.pLBcalcStop := @bRenderCancel;
     CalcThreadStats.pMessageHwnd := Self.Handle;
