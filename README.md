@@ -33,6 +33,22 @@ This project builds on the work of many talented people:
 - **Headless CLI rendering** for scripting and automation
 - Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 460 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
 
+### Desktop themes
+
+Open **Prefs → Themes** and select Ocean, Meadow, Sandstone, Lavender or
+Graphite. The preview affects open application windows. **Save** keeps
+the choice on restart. **Cancel** or closing the dialog restores the last
+saved choice. Select **Use system colors** and save to return to the
+original controls.
+
+On Wine, try **Ocean** if the Lighting slider tracks are hard to see.
+The application paints the track and thumb using the native slider's
+geometry. Keyboard input and dragging still use the same Windows control.
+The palettes also cover standard buttons, checkboxes, radio buttons and
+plain edits. Image buttons, light presets, color swatches, menu bars and
+window frames retain their own styling. The renderer does not use these
+palettes. No GTK installation or Delphi style files are required.
+
 ## BUILDING FROM SOURCE
 
 Mandelbulb 3D is built with Free Pascal (FPC) and Lazarus.

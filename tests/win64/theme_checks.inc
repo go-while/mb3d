@@ -3,7 +3,7 @@
 procedure CheckThemeUI;
 var
   LogFile: TextFile;
-  Failures, I: Integer;
+  Failures, I, OldPos, ShortRail: Integer;
   Original, EditColor: TColor;
   P: TPoint;
   DC: HDC;
@@ -96,6 +96,22 @@ begin
         Check(Pixels(SaveAndExitBtn, $00FBF6ED) > 40, 'custom button face');
         Snapshot(LightAdjustForm, 'lighting');
         Check(Pixels(LightAdjustForm.TrackBar2, $009E6B00) > 40, 'visible Ocean slider');
+        with LightAdjustForm.TrackBar2 do
+        begin
+          OldPos := Position;
+          Position := Min;
+          Pump;
+          ShortRail := Pixels(LightAdjustForm.TrackBar2, $009E6B00);
+          Position := Max;
+          Pump;
+          Check(Pixels(LightAdjustForm.TrackBar2, $009E6B00) > ShortRail + Width,
+                'filled rail follows a jump from minimum to maximum');
+          Windows.SendMessage(Handle, WM_KEYDOWN, VK_LEFT, 0);
+          Windows.SendMessage(Handle, WM_KEYUP, VK_LEFT, 0);
+          Pump;
+          Check(Position < Max, 'native keyboard input moves the slider');
+          Position := OldPos;
+        end;
         Check(FormulaGUIForm.Edit1.Color <> EditColor, 'numeric field surface');
         Check(IniVal[35] <> 'Ocean', 'preview does not save');
         CancelBtnClick(nil);

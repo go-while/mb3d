@@ -19,6 +19,15 @@ Try the desktop
 4. Restart the program before opening each saved file with Open > Open m3i.
    Both should show the same box after repainting without Calculate 3D.
 
+Optional theme check
+--------------------
+In Prefs > Themes, preview Ocean. Check both angle sliders in Lighting.
+Drag a thumb from end to end, then use the arrow keys. Check that the
+filled track follows it and that all five preset pictures keep their
+colors. Click Cancel and check that the previous colors return. Save
+Graphite and restart. Choose Use system colors and Save to reset.
+For display problems, report the OS or Wine version and display scale.
+
 Optional render check
 ---------------------
 Only this check needs Python 3.8+ and the Windows Python launcher. Open

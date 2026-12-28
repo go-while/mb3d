@@ -194,3 +194,25 @@ can have different math, option positions or defaults.
 With `MB3D_COMMUNITY` enabled the check also compares one non-default
 sample for each of the 17 native callbacks against four coordinates
 recorded from the Win32 renderer. It skips the faulty `murl2_fast` file.
+
+## Desktop theme check
+
+Use a disposable source copy and a clean, writable application directory.
+The check saves an INI, takes screenshots of the application and changes
+the light angle. Use a private, unobstructed desktop at 1600 × 1200 or
+larger, with no existing MB3D preferences in the test profile.
+
+In the copy of `Mandelbulb3D.lpr`, add `Windows, Types, Graphics, Controls,`
+after `LResources,` in the uses list. Insert
+`{$I tests/win64/theme_checks.inc}` before the first `var` and
+`CheckThemeUI;` immediately before `Application.Run;`. Build the Win64
+application as usual. Run from the application directory, inspect
+`theme.log` and the four BMPs, then create an empty `restart.flag` file
+and run again. Both runs must exit zero with no FAIL lines. The second
+run checks the theme loaded from disk. Keep these changes out of the
+release executable.
+
+For manual checks, move the Lighting sliders with the keyboard and mouse,
+try the five preset thumbnails, and switch themes while a formula is
+open. Check focus, selected and disabled states. Repeat with the system
+theme at 100%, 125% and 150% scaling on Windows and Wine.

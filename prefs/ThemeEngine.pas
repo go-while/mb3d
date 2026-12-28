@@ -25,6 +25,7 @@ type
     FPrevious: TWndMethod;
     FColor, FApplied: TColor;
     FInherited, FHot: Boolean;
+    FLastPosition: Integer;
     procedure DispatchControl(var Msg: TLMessage);
     procedure Draw(DC: HDC);
   public
@@ -110,9 +111,7 @@ end;
 
 procedure TThemeBinding.DispatchControl(var Msg: TLMessage);
 var
-  PS: TPaintStruct;
-  Wnd: HWND;
-  DC: HDC;
+  Track: TTrackBar;
 begin
   if (Current <> 0) and not (csDestroying in FControl.ComponentState) then
     case Msg.Msg of
@@ -122,25 +121,23 @@ begin
           FControl.Invalidate;
         end;
       LM_PAINT:
-        if (FRole = trSlider) or CanThemeButton(FControl) then
+        if (Msg.WParam <> 0) and ((FRole = trSlider) or CanThemeButton(FControl)) then
         begin
-          DC := HDC(Msg.WParam);
-          if DC <> 0 then Draw(DC)
-          else if TControl(FControl) is TWinControl then
+          if FRole = trSlider then
           begin
-            Wnd := TWinControl(TControl(FControl)).Handle;
-            DC := Windows.BeginPaint(Wnd, PS);
-            try
-              if DC <> 0 then Draw(DC);
-            finally
-              Windows.EndPaint(Wnd, PS);
-            end;
-          end
-          else
-          begin
+            // The common control may defer geometry changes until paint.
             FPrevious(Msg);
-            Exit;
+            Track := TTrackBar(TControl(FControl));
+            if FLastPosition <> Track.Position then
+            begin
+              FLastPosition := Track.Position;
+              // Wine can clip updates to just the old and new thumb.
+              // Repaint the intervening rail once after a position change.
+              Track.Invalidate;
+            end;
           end;
+          // On Win32 the LCL has already called BeginPaint for this DC.
+          Draw(HDC(Msg.WParam));
           Msg.Result := 0;
           Exit;
         end;
