@@ -229,8 +229,8 @@ procedure NativewavespIFS(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
   Pt: TStockShape;
-  A, B, C, Exponent, Turns, Height, D: Double;
-  UseLog: Integer;
+  A, B, C, Exponent, Turns, Height, Scale, D: Double;
+  UseLog, ApplyScale: Integer;
   TargetCW, SavedCW: Word;
 begin
   P := It^.PVar;
@@ -242,6 +242,8 @@ begin
   UseLog := OptionI(P, 88);
   Turns := OptionD(P, 16);
   Height := OptionD(P, 72);
+  Scale := Pt.Scale;
+  ApplyScale := Ord(Pt.Apply);
   // Preserve the FPREM and F2XM1 split and keep the angle in x87
   // registers until FSIN. A scalar Sin can reduce large angles where
   // the original single-result instruction leaves its operand intact.
@@ -260,10 +262,14 @@ begin
   @@angle:
     fld B; fld A; fpatan; fmul Turns
     faddp st(1),st(0); fsin; fabs; fmul Height; fadd C; fchs
+    // The height can exceed Double range before the scale is removed.
+    cmp ApplyScale,0; jne @@storeDistance
+    fdiv Scale
+  @@storeDistance:
     fstp D; fnclex; fldcw SavedCW
   end;
   {$pop}
-  FinishSolidIFS(It, Pt, D);
+  It^.Rout := D;
 end;
 
 procedure NativewaveIFS(var x, y, z, w: Double; It: TPIteration3D);

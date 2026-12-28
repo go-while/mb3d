@@ -364,6 +364,37 @@ begin
 end;
 {$pop}
 
+procedure CheckWaveHeight;
+var
+  CF: TCustomFormula;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  RunWave: ThybridIteration;
+begin
+  IniCustomF(@CF);
+  try
+    PutStringInCustomF(Tag, 'wavespIFS');
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load wavespIFS');
+    // (64^2)^85 = 2^1020. The x87 sine leaves this operand in place.
+    // The height exceeds Double until the final division by the scale.
+    Values[1] := 64;
+    Values[5] := 32;
+    Values[6] := 0;
+    Values[7] := 85;
+    FillCustomVBufWithVars(@CF, Values);
+    It := Default(TIteration3Dext);
+    It.x := 1;
+    It.VaryScale := 1;
+    It.PVar := CF.pConstPointer16;
+    RunWave := ThybridIteration(CF.pCodePointer);
+    RunWave(It.x, It.y, It.z, It.w, @It.C1);
+    Check((PQWord(@It.Rout)^ = QWord($FFA0000000000000)) and
+      (It.x = 1) and (It.VaryScale = 1), 'wavespIFS unscaled height');
+  finally
+    FreeCF(@CF);
+  end;
+end;
+
 procedure CheckSpiral;
 var
   Slots: array[0..2] of TCustomFormula;
@@ -419,6 +450,7 @@ begin
   CheckLargeAngles('sliceExIFS');
   CheckLargeAngles('gyroidIFS');
   CheckLargeAngles('wavespIFS');
+  CheckWaveHeight;
   CheckMinimum('gearIFS', 0, 0, 0, 1.2);
   CheckMinimum('gear2IFS', 0, 0, 0, 0.9);
   CheckMinimum('sliceExIFS', 0, 0, 1, 1);
