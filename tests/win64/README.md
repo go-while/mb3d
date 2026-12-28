@@ -146,3 +146,37 @@ The optional formulas come from the linked LGPL-2.1 project. Keep the
 original authors' credits, license, corresponding sources and preparation
 script with any custom build you distribute. The standard build needs no
 community checkout or generated include.
+
+### Additional 1.99.37 formulas
+
+The [archived community folder](https://github.com/thr32423/mb3d-rs/tree/d88ec0f8e75afb411d5f1a9cfbdc170a1bfb0744/M3Formulas-community)
+is another optional source of files. For a local build, check out that
+revision separately. Keep the original credits and notices with it.
+From the MB3D source root run
+
+```
+python tools/prepare_optional_sources.py community PATH_TO_MB3D_RS --write
+python tools/prepare_optional_sources.py community PATH_TO_MB3D_RS
+```
+
+Build with `-dMB3D_COMMUNITY` and a fresh unit directory. The generated
+include contains 24 Pascal source adaptations. Another 17 callbacks implement
+the math in binary formulas. The application still needs the matching original
+files in its `M3Formulas` directory. Choose individual files from the collection.
+Installing the whole folder over an existing directory can replace a different
+version of an installed formula.
+
+Use the same flags and unit directory for `community_checks.pas`. Place its
+executable next to the unmodified `M3Formulas-community` folder and run it
+from there. It checks which files can be selected and loads their options.
+The ordinary build matches 79 of the 129 files. The Gannjondal option alone
+matches 87, the community option alone 120, and both together 128. To combine
+them, run both preparation steps and define both symbols.
+
+The remaining file is `murl2_fast`. Its original Win32 code triggered x87 stack
+faults in all 96 reference calls. Win64 refuses it. A similarly named formula
+can have different math, option positions or defaults.
+
+With `MB3D_COMMUNITY` enabled the check also compares one non-default
+sample for each of the 17 native callbacks against four coordinates
+recorded from the Win32 renderer. It skips the faulty `murl2_fast` file.

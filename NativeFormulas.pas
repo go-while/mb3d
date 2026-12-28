@@ -935,6 +935,29 @@ begin
 end;
 {$ENDIF}
 
+{$IFDEF MB3D_COMMUNITY}
+{$I lib/community/NativeCommunity.inc}
+{$I NativeCommunityMath.inc}
+
+function FindCommunityMath(const Name, Digest: String): PNativeFormula;
+var I: Integer;
+begin
+  for I := Low(ExtraMath) to High(ExtraMath) do
+    if SameText(Name, ExtraMath[I].Name) and
+       ((Digest = '') or (Digest = ExtraMath[I].Digest)) then Exit(@ExtraMath[I]);
+  Result := nil;
+end;
+
+function FindCommunity(const Name, Digest: String): PNativeFormula;
+var I: Integer;
+begin
+  for I := Low(CommunityStock) to High(CommunityStock) do
+    if SameText(Name, CommunityStock[I].Name) and
+       ((Digest = '') or (Digest = CommunityStock[I].Digest)) then Exit(@CommunityStock[I]);
+  Result := FindCommunityMath(Name, Digest);
+end;
+{$ENDIF}
+
 function FindStock(const Name: String): PNativeFormula;
 var I: Integer;
 begin
@@ -950,6 +973,9 @@ begin
   Result := FindGnj(Name, '');
   {$ELSE}
   Result := nil;
+  {$ENDIF}
+  {$IFDEF MB3D_COMMUNITY}
+  if Result = nil then Result := FindCommunity(Name, '');
   {$ENDIF}
 end;
 
@@ -1015,6 +1041,12 @@ begin
       {$IFDEF MB3D_GNJ}
       if (Size > Limit) and (FindGnj(Entry^.Name, '') <> nil) then Limit := 16384;
       {$ENDIF}
+      {$IFDEF MB3D_COMMUNITY}
+      // Nine optional binary originals exceed the normal size. The
+      // largest is about 24 KiB before CRLF conversion.
+      if (Size > Limit) and (FindCommunityMath(Entry^.Name, '') = Entry) then
+        Limit := 32768;
+      {$ENDIF}
       if (Size < 1) or (Size > Limit) then Exit;
       SetLength(Body, Size);
       Stream.ReadBuffer(Body[1], Size);
@@ -1031,6 +1063,9 @@ begin
   if Digest = Entry^.Digest then Exit(Entry);
   {$IFDEF MB3D_GNJ}
   Result := FindGnj(Entry^.Name, Digest);
+  {$ENDIF}
+  {$IFDEF MB3D_COMMUNITY}
+  if Result = nil then Result := FindCommunity(Entry^.Name, Digest);
   {$ENDIF}
 end;
 

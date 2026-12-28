@@ -15,6 +15,8 @@ from prepare_stock_sources import ROOT, TOOL, callback
 COLLECTIONS = {
     # gannjondal/mb3d-formulas at 293999807d62912597484118ad0e50e6b91c2f4a
     "gnj": ("Gnj", 59, 16384, "Adapted from gannjondal/mb3d-formulas, LGPL-2.1."),
+    # M3Formulas-community at thr32423/mb3d-rs revision d88ec0f8e75afb411d5f1a9cfbdc170a1bfb0744
+    "community": ("Community", 24, 8192, "Local build only. The 1.99.37 files have separate authors and licenses."),
 }
 
 

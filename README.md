@@ -161,6 +161,9 @@ before editing scenes in an experimental build.
   see the [optional build instructions](tests/win64/README.md#community-formulas).
   This adds 56 names, with 59 exact file revisions. It requires the matching
   external files and leaves the normal build unchanged.
+- The [additional community option](tests/win64/README.md#additional-19937-formulas)
+  adds 24 exact Pascal sources and 17 binary formula equivalents from the
+  archived 1.99.37 collection. The original files are a separate download.
 - Current scene, image, Monte Carlo, animation, tiling and voxel files
   use the Win32 disk header on both builds. Win64 writes version 5 animations.
   It also reads older built-in animations with the 704-byte keyframe header.
