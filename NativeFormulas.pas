@@ -93,11 +93,14 @@ function PlaneTexturePoint(PX, PY, PZ, NX, NY, NZ, Scale: Double): TVec3D;
 var
   U, V: Double;
   TargetCW, SavedCW: Word;
+  UseX: Boolean;
 begin
+  // Compare to the original Single value before entering the x87 block.
+  UseX := Abs(NX) > s011;
   asm
     mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
     fld NZ; fld NY; fld NX
-    fld st(0); fabs; fcomp s011; fnstsw ax; test ah,$41; jnz @UseY
+    cmp UseX,0; je @UseY
     // U = (NZ / L, 0, 1 / L). Preserve the unusual third
     // component of HybridCustomIFStest when |NX| > 0.11.
     fld st(2); fmul st(0),st(0); fld st(1); fmul st(0),st(0)
@@ -123,7 +126,7 @@ begin
     fmul PZ; fxch; fmul PX; faddp; fxch; fmul PY; faddp
     fmul Scale; fstp V
     fnclex; fldcw SavedCW
-  end ['rax'];
+  end;
   Result[0] := U;
   Result[1] := V;
   Result[2] := 0;

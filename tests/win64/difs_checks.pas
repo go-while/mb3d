@@ -185,6 +185,15 @@ begin
       Apply(It.x, It.y, It.z, It.w, @It.C1);
       Check((MapCalls = 4) and (MapPosition[0] = 8) and
         (MapPosition[1] = 4 * dOptionValue[1]), 'large plane normal');
+      dOptionValue[0] := 1;
+      dOptionValue[1] := 0;
+      dOptionValue[2] := 0.109;
+      FillCustomVBufWithVars(@CF, dOptionValue);
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 5) and (MapPosition[0] = 6),
+        'plane basis below the normal threshold');
+      dOptionValue[0] := 0;
+      dOptionValue[2] := 0;
       dOptionValue[1] := 1;
       dOptionValue[6] := 3;
       Check(PortableFormulaError(Addon) <> '', 'invalid plane map channel');
@@ -193,7 +202,7 @@ begin
       Check(not NativeFormulaMap(CF, ID), 'plain plane has no map');
       It.Dfree1 := 0.375;
       Apply(It.x, It.y, It.z, It.w, @It.C1);
-      Check((MapCalls = 4) and (It.Dfree1 = 0.375), 'no map preserves trap');
+      Check((MapCalls = 5) and (It.Dfree1 = 0.375), 'no map preserves trap');
       Addon.bOptions1 := 1;
       Check(PortableFormulaError(Addon) <> '', 'interpolated plane refused');
     finally
