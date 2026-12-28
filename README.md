@@ -138,7 +138,15 @@ before editing scenes in an experimental build.
   For other `.m3f` files and the two internal
   test formulas, use Win32 with trusted input. An unsupported active slot
   stops the Win64 load. Both builds accept up to six slots and parameter
-  ID 44. Neither opens the eight-slot ID 45 format.
+  ID 44 through the normal loader.
+- To render `Test8.m3p` on Win64, use a new output path and run
+  `Mandelbulb3D64.exe --render M3Parameter\Test8.m3p --compact8 --output test8.png`.
+  This reads a 2,360-byte ID 45 parameter file with a version 16 add-on.
+  It keeps slots 1 and 8 in order, skipping disabled slots in a temporary
+  rendering copy. Only alternating hybrids with at most six active formulas
+  and a counted formula in the repeating section qualify. Count switches
+  depend on slot numbers and are refused. The desktop and the ordinary
+  loaders still reject ID 45. There is no eight-slot editor or writer.
 - Current scene, image, Monte Carlo, animation, tiling and voxel files
   use the Win32 disk header on both builds. Win64 writes version 5 animations.
   It also reads older built-in animations with the 704-byte keyframe header.

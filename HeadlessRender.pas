@@ -15,6 +15,7 @@ uses Graphics;
 
 var
   HeadlessMode: Boolean;
+  HeadlessCompact8: Boolean;
   HeadlessInputFile: String;
   HeadlessOutputFile: String;
   HeadlessFormat: Integer;    // 0=PNG(default), 1=JPG, 2=BMP
@@ -30,7 +31,7 @@ procedure HeadlessLog(const S: String);
 implementation
 
 uses
-  Windows, SysUtils, Forms,
+  Windows, SysUtils, Classes, Forms,
   FileHandling;
 
 procedure EnsureConsole;
@@ -81,6 +82,7 @@ var
   HasRender, HasOutput: Boolean;
 begin
   HeadlessMode := False;
+  HeadlessCompact8 := False;
   HeadlessInputFile := '';
   HeadlessOutputFile := '';
   HeadlessFormat := -1;  // -1 = auto-detect from extension
@@ -105,6 +107,15 @@ begin
       Inc(I);
       HeadlessInputFile := ParamStr(I);
       HasRender := True;
+    end
+    else if Arg = '--compact8' then
+    begin
+      {$IFDEF CPUI386}
+      WriteLn(StdErr, 'Error: --compact8 requires the Win64 program');
+      Halt(1);
+      {$ELSE}
+      HeadlessCompact8 := True;
+      {$ENDIF}
     end
     else if (Arg = '--output') and (I < ParamCount) then
     begin
@@ -162,6 +173,9 @@ begin
       WriteLn('');
       WriteLn('Options:');
       WriteLn('  --render FILE    Input .m3p parameter file (required)');
+      {$IFNDEF CPUI386}
+      WriteLn('  --compact8       Render an alternating ID 45 .m3p with up to six active slots');
+      {$ENDIF}
       WriteLn('  --output FILE    Output image path (required)');
       WriteLn('  --format FMT     Output format: png (default), jpg, bmp');
       WriteLn('  --width N        Override image width (1..30000)');
@@ -172,6 +186,12 @@ begin
     end;
 
     Inc(I);
+  end;
+
+  if HeadlessCompact8 and not HasRender then
+  begin
+    WriteLn(StdErr, 'Error: --compact8 requires --render');
+    Halt(1);
   end;
 
   if not HasRender then
@@ -192,6 +212,22 @@ begin
   // Auto-detect format from extension if not explicitly set
   if HeadlessFormat < 0 then
     HeadlessFormat := FormatFromExtension(HeadlessOutputFile);
+
+  if HeadlessCompact8 then
+  begin
+    // SavePNG, SaveJPEGfromBMP and SaveBMP may change the output suffix.
+    case HeadlessFormat of
+      0: HeadlessOutputFile := ChangeFileExtSave(HeadlessOutputFile, '.png');
+      1: HeadlessOutputFile := ChangeFileExtSave(HeadlessOutputFile, '.jpg');
+      2: HeadlessOutputFile := ChangeFileExtSave(HeadlessOutputFile, '.bmp');
+    end;
+    if not SameText(ExtractFileExt(HeadlessInputFile), '.m3p')
+      or FileExists(HeadlessOutputFile) then
+    begin
+      WriteLn(StdErr, 'Error: --compact8 needs an .m3p input and a new output file');
+      Halt(1);
+    end;
+  end;
 
   HeadlessMode := True;
   HeadlessLog('Headless render mode');
@@ -220,6 +256,34 @@ begin
   HeadlessLog('Headless render starting...');
 end;
 
+{$IFNDEF CPUI386}
+procedure SaveCompactOutput(bmp: Graphics.TBitmap);
+var
+  H: THandle;
+  Output: THandleStream;
+begin
+  // Another renderer can finish while this one is working. Claim the
+  // resolved name at save time and keep that handle through the encoder.
+  H := Windows.CreateFileW(PWideChar(UTF8Decode(HeadlessOutputFile)),
+    GENERIC_WRITE, 0, nil, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+  if H = INVALID_HANDLE_VALUE then RaiseLastOSError;
+  try
+    Output := THandleStream.Create(H);
+    try
+      case HeadlessFormat of
+        0: SavePNG2FStream(HeadlessOutputFile, bmp, Output);
+        1: SaveJPEGfromBMP2FStream(HeadlessOutputFile, bmp, 95, Output);
+        2: SaveBMP2FStream(HeadlessOutputFile, bmp, Graphics.pf24bit, Output);
+      end;
+    finally
+      Output.Free;
+    end;
+  finally
+    Windows.CloseHandle(H);
+  end;
+end;
+{$ENDIF}
+
 procedure HeadlessOnRenderComplete(bmp: Graphics.TBitmap);
 var OutputDir: String;
 begin
@@ -232,6 +296,21 @@ begin
 
   { bmp is Image1.Picture.Bitmap, already AA-downscaled by the
     caller (SdoAA in Mand.pas before calling us). Save it. }
+  {$IFNDEF CPUI386}
+  if HeadlessCompact8 then
+  begin
+    try
+      SaveCompactOutput(bmp);
+    except
+      on E: Exception do
+      begin
+        HeadlessLog('Error saving ' + HeadlessOutputFile + ' - ' + E.Message);
+        Halt(1);
+      end;
+    end;
+  end
+  else
+  {$ENDIF}
   case HeadlessFormat of
     0: SavePNG(HeadlessOutputFile, bmp, False);
     1: SaveJPEGfromBMP(HeadlessOutputFile, bmp, 95);

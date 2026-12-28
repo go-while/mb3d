@@ -3245,9 +3245,11 @@ begin
     if HeadlessMode then
     begin
       HeadlessLog('Loading parameters: ' + HeadlessInputFile);
-      if not LoadParameter(MHeader, HeadlessInputFile, True) then
+      if not LoadParameter(MHeader, HeadlessInputFile, True, HeadlessCompact8) then
       begin
-        HeadlessLog('Error: failed to load parameter file (up to ID ' +
+        if HeadlessCompact8 then
+          HeadlessLog('Error: cannot compact ' + HeadlessInputFile)
+        else HeadlessLog('Error: failed to load parameter file (up to ID ' +
           IntToStr(actMandId) + ', six formula slots): ' + HeadlessInputFile);
         Halt(1);
       end;

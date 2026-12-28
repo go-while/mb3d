@@ -105,7 +105,10 @@ scene with the effect off. They also check worker counts and refusal when
 the selected light is disabled.
 Additional cases cover Hydra, the supplied source example, and a scene
 using the selectable box shapes at 5x antialiasing. An unknown active formula, a missing map,
-ID 45 and an out-of-range dimension must fail without producing an image.
+ID 45 without the explicit import option and an out-of-range dimension
+must fail without producing an image. Run `compact_checks.py` in the same way
+to compare Test8 with a hand-built two-slot scene, including the repeat point,
+and to check that unsupported layouts are rejected without changing the input.
 
 For a desktop check, open `M3Parameter/ABoxScale2Start.m3p`, press
 **Calculate 3D** and wait for the final repaint. Compare with a Win64

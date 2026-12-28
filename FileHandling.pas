@@ -12,7 +12,8 @@ function CurrentDiskHeader(const Header: TMandHeader10;
 procedure SaveParameterFile(const FileName: string; const Header: TMandHeader10;
   const Authors: AuthorStrings);
 function LoadFullM3I(var Header: TMandHeader10; Filename: String): Boolean;
-function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool): Boolean;
+function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool;
+  Compact8: Boolean = False): Boolean;
 //function LoadParsFromStream(var Para10: TMandHeader10; var Stream: TStream): Boolean;
 procedure ConvertFromOldLightParas(var Light8: TLightingParas8; fSize: Integer);
 procedure SaveJPEGfromBMP(FileName: String; bmp: TBitmap; Quality: Integer);
@@ -49,9 +50,9 @@ function GetDirectory(IniDir: String; AOwner: TWinControl): String;
 procedure Save1bitPNG(FileName: String; bmp: TBitmap);
 function ChangeFileExtSave(FileName, Ext: String): String;
 function FileIsBigger1(Fname: String): LongBool;
-procedure SaveBMP2FStream(FileName: String; bmp: TBitmap; pf: TPixelFormat; FS: TFileStream);
-procedure SavePNG2FStream(FileName: String; bmp: TBitmap; FS: TFileStream);
-procedure SaveJPEGfromBMP2FStream(FileName: String; bmp: TBitmap; Quality: Integer; FS: TFileStream);
+procedure SaveBMP2FStream(FileName: String; bmp: TBitmap; pf: TPixelFormat; FS: TStream);
+procedure SavePNG2FStream(FileName: String; bmp: TBitmap; FS: TStream);
+procedure SaveJPEGfromBMP2FStream(FileName: String; bmp: TBitmap; Quality: Integer; FS: TStream);
 procedure StoreHistoryPars(var pars: TMandHeader10);
 procedure UpdatePresetFrom20(var p20: TLpreset20);
 procedure ChangeFName(SaveDialog: TSaveDialog; FName: String);
@@ -947,6 +948,68 @@ begin
 end;
 
 {$IFNDEF CPUI386}
+// ID 45 has a longer opaque area and eight formula records. Construct
+// rendering state only. The six-slot readers and writers stay unchanged.
+function ReadCompactParams(Stream: TStream; var Disk: TDiskMandHeader10;
+  var Addon: THeaderCustomAddon): String;
+var
+  Raw: packed record
+    Prefix: array[0..381] of Byte;
+    Opaque: array[382..417] of Byte;
+    Suffix: array[418..847] of Byte;
+    Options: array[848..855] of Byte;
+    Slots: array[0..7] of THAformula;
+  end;
+  I, Last, FirstRepeat, N, Target: Integer;
+  Tail: THeaderCustomAddon;
+  Layout: TMandLayout;
+begin
+  Stream.Position := 0;
+  if (Stream.Size <> SizeOf(Raw)) or (Stream.Read(Raw, SizeOf(Raw)) <> SizeOf(Raw)) then
+    Exit('Expected a 2360-byte eight-slot parameter file.');
+  Disk := Default(TDiskMandHeader10);
+  Move(Raw.Prefix, Disk.MandId, SizeOf(Raw.Prefix));
+  Move(Raw.Suffix, Disk.sDOFZsharp2, SizeOf(Raw.Suffix));
+  Addon := Default(THeaderCustomAddon);
+  Move(Raw.Options, Addon.bHCAversion, SizeOf(Raw.Options));
+  if (Disk.MandId <> 45) or (Addon.bHCAversion <> MandAddonVersion) then
+    Exit('Expected ID 45 with a version 16 formula add-on.');
+  Disk.MandId := 44;
+  if not MandLayout(Disk, mfParameters, Layout) then Exit('Invalid scene dimensions.');
+  if Addon.bOptions1 <> 0 then Exit('Only alternating hybrids can be compacted.');
+  Last := Addon.bHybOpt1 and 15;
+  FirstRepeat := Addon.bHybOpt1 shr 4;
+  if (Last > High(Raw.Slots)) or (FirstRepeat > Last) then
+    Exit('Invalid eight-slot hybrid range.');
+  N := 0;
+  Target := 0;
+  for I := 0 to High(Raw.Slots) do
+    with Raw.Slots[I] do
+    begin
+      if iItCount = 0 then Continue;
+      if (I > Last) or (iItCount < 0) or (iOptionCount < 0) or (iOptionCount > 16) then
+        Exit(Format('Invalid active formula in slot %d.', [I + 1]));
+      if N >= Length(Addon.Formulas) then Exit('More than six active formulas.');
+      if (iFnr >= 20) and SameText(Copy(CustomFtoStr(CustomFname), 1, 5), '_Cond') then
+        Exit('Cannot compact count switches that address numbered slots.');
+      Addon.Formulas[N] := Raw.Slots[I];
+      // A repeat on a hole resumes at the following enabled slot.
+      if I < FirstRepeat then Inc(Target);
+      Inc(N);
+    end;
+  if Target >= N then Exit('Missing active formula in the repeating range.');
+  for I := N to High(Addon.Formulas) do Addon.Formulas[I].iFnr := -1;
+  Addon.iFCount := N;
+  Addon.bHybOpt1 := (N - 1) or (Target shl 4);
+  Addon.bHybOpt2 := $111;
+  CheckHybridOptions(@Addon);
+  // Avoid silently moving a transform-only repeat back to a counted slot.
+  Tail := Addon;
+  for I := 0 to Target - 1 do Tail.Formulas[I].iItCount := 0;
+  Result := PortableFormulaError(Tail);
+  if Result <> '' then Result := 'Invalid repeating range. ' + Result;
+end;
+
 function AcceptFormulas(const Header: TMandHeader10; Verbose: Boolean): Boolean;
 var Reason: String;
 begin
@@ -1080,7 +1143,7 @@ begin
     end;
 end;
 
-procedure SaveBMP2FStream(FileName: String; bmp: TBitmap; pf: TPixelFormat; FS: TFileStream);
+procedure SaveBMP2FStream(FileName: String; bmp: TBitmap; pf: TPixelFormat; FS: TStream);
 var tmpBMP: TBitmap;
 begin
     tmpBMP := TBitmap.Create;
@@ -1113,7 +1176,7 @@ begin
     end;
 end;
 
-procedure SavePNG2FStream(FileName: String; bmp: TBitmap; FS: TFileStream);
+procedure SavePNG2FStream(FileName: String; bmp: TBitmap; FS: TStream);
 var
     png: TPortableNetworkGraphic;
 begin
@@ -1264,7 +1327,7 @@ begin
       ShowMessage('JPEG saved with quality: ' + IntToStr(Quality));
 end;
 
-procedure SaveJPEGfromBMP2FStream(FileName: String; bmp: TBitmap; Quality: Integer; FS: TFileStream);
+procedure SaveJPEGfromBMP2FStream(FileName: String; bmp: TBitmap; Quality: Integer; FS: TStream);
 var JPG: TJPEGImage;
     qtmp: Integer;
 begin
@@ -1998,8 +2061,11 @@ function LoadImagePlanes(Stream: TStream; var Header: TMandHeader10;
 
 function LoadParameterStream(Stream: TStream; var Para10: TMandHeader10;
   const FileName: String; Kind: TMandFileKind; Verbose: LongBool;
-  FullImage: Boolean = False): Boolean;
+  FullImage: Boolean = False; Compact8: Boolean = False): Boolean;
 var MId: Integer;
+    {$IFNDEF CPUI386}
+    Reason: String;
+    {$ENDIF}
     bTrigRepaint: Boolean;
     Tile: TPoint;
     Disk: TDiskMandHeader10;
@@ -2009,7 +2075,7 @@ begin
     Result := False;
     if Verbose then Mand3DForm.OutMessage('Loading: ' + ChangeFileExtSave(ExtractFileName(FileName), ''));
     if (Stream.Read(MId, 4) <> 4) or (MId < 0) then Exit;
-    if MId > actMandId then
+    if (MId > actMandId) and not Compact8 then
     begin
       if Verbose then
       begin
@@ -2024,7 +2090,24 @@ begin
     Addon := Default(THeaderCustomAddon);
     Header.PCFAddon := @Addon;
     Disk := Default(TDiskMandHeader10);
-    if MId < 20 then
+    if Compact8 then
+    begin
+      {$IFDEF CPUI386}
+      Exit;
+      {$ELSE}
+      if (Kind <> mfParameters) or FullImage or not HeadlessMode then Exit;
+      Reason := ReadCompactParams(Stream, Disk, Addon);
+      if Reason <> '' then
+      begin
+        HeadlessLog(Reason);
+        Exit;
+      end;
+      if not TryDecodeMandHeader(Disk, Header) then Exit;
+      MId := Disk.MandId;
+      HeadlessLog('Using a temporary six-slot scene for ID 45.');
+      {$ENDIF}
+    end
+    else if MId < 20 then
     begin
       if not ReadLegacyScene(Stream, MId, Kind, Header, Addon) then Exit;
     end else begin
@@ -2081,7 +2164,8 @@ begin
     Mand3DForm.Label1.Caption := '';
 end;
 
-function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool): Boolean;
+function LoadParameter(var Para10: TMandHeader10; FileName: String; Verbose: LongBool;
+  Compact8: Boolean): Boolean;
 var Stream: TFileStream;
     Kind: TMandFileKind;
 begin
@@ -2090,7 +2174,7 @@ begin
     if SameText(ExtractFileExt(FileName), '.m3i') then Kind := mfImage else Kind := mfParameters;
     Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
     try
-      Result := LoadParameterStream(Stream, Para10, FileName, Kind, Verbose);
+      Result := LoadParameterStream(Stream, Para10, FileName, Kind, Verbose, False, Compact8);
     finally
       Stream.Free;
     end;
