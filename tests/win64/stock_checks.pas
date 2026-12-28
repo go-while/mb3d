@@ -402,7 +402,17 @@ begin
   Addon.Formulas[0].iFnr := 20;
   PutStringInCustomF(Addon.Formulas[0].CustomFname, '_CondLyapunov');
   Addon.Formulas[1].iItCount := 1;
-  Check(PortableFormulaError(Addon) <> '', 'missing Lyapunov target');
+  Addon.bHybOpt1 := $55;
+  Check(PortableFormulaError(Addon) = '', 'unused trailing Lyapunov target');
+  CheckHybridOptions(@Addon);
+  Check(Addon.bHybOpt1 = $11, 'repeat stays before the unused target');
+  Addon.Formulas[3].iItCount := 1;
+  Check(PortableFormulaError(Addon) <> '', 'disabled interior Lyapunov target');
+  Addon.Formulas[3].iItCount := 0;
+  Addon.bOptions1 := 2;
+  Addon.bHybOpt2 := 1;
+  Check(PortableFormulaError(Addon) <> '', 'Lyapunov target across DE parts');
+  Addon.bOptions1 := 0;
   Addon.Formulas[2].iItCount := 1;
   Check(PortableFormulaError(Addon) = '', 'active Lyapunov targets');
   Addon.bOptions1 := 1;

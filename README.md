@@ -127,8 +127,11 @@ before editing scenes in an experimental build.
   The native Pascal callbacks use x87 arithmetic for `Riemann2` and 109
   straight-line formulas. The latter preserve the Win32 render worker's
   exponent range through intermediate operations.
-  The five `_Cond` switches require enabled target slots in the same part
-  of a regular hybrid. They cannot change interpolation weights. If no
+  The five `_Cond` switches can change counts in their own part of a
+  regular hybrid. In alternating mode they can also write to slots past
+  the last enabled formula. Such slots stay outside the loop. A disabled
+  slot inside the loop cannot be activated. The switches cannot change
+  interpolation weights. If no
   counted formula runs for more than 116 full repeat cycles, Win64 treats
   that point as inside. This lets a switch cross the maximum threshold of
   100 and finish a 16-step Lyapunov pattern without an endless loop.
