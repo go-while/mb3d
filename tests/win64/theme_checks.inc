@@ -104,7 +104,17 @@ var
       Check(LabelF0.IsVisible and (LabelF0.Caption = 'Row 0'), 'Navigator formula panel ready');
       Wheel(LabelF0, -120);
       Check(LabelF0.Caption = 'Row 1', 'wheel over formula label');
+      // Build up a real keyboard offset without starting a render of the
+      // synthetic options. Scrolling must not carry this offset to row 2.
+      bUserChange := False;
+      TrackBarEx4.SetFocus;
+      Windows.SendMessage(TrackBarEx4.Handle, WM_KEYDOWN, VK_RIGHT, 0);
+      Windows.SendMessage(TrackBarEx4.Handle, WM_KEYUP, VK_RIGHT, 0);
+      Pump;
+      bUserChange := True;
+      Check(TrackBarEx4.Position <> 0, 'keyboard offset before scrolling');
       Wheel(TrackBarEx4, -120);
+      Check(TrackBarEx4.Position = 0, 'new option starts at neutral slider position');
       Check(LabelF0.Caption = 'Row 2', 'wheel over formula slider');
       Wheel(LabelV1, 120);
       Check(LabelF0.Caption = 'Row 1', 'reverse wheel over formula value');
@@ -190,6 +200,10 @@ begin
           Check(Mand3DForm.Color <> Original, StylesCmb.Text + ' changes the main window');
           if I = 6 then
           begin
+            Check(FTextBox.Panel1.Font.Color = $00F2F2F2, 'dark import prompt ink');
+            MCForm.Timer3.Tag := 0;
+            MCForm.Timer3Timer(nil);
+            Check(MCForm.Label33.Font.Color = $00F2F2F2, 'reset warning uses dark theme ink');
             Left := 1190;
             Mand3DForm.Left := 300;
             Mand3DForm.Top := 40;
@@ -225,7 +239,10 @@ begin
           Check(Position < Max, 'native keyboard input moves the slider');
           Position := OldPos;
         end;
-        Check(FormulaGUIForm.Edit1.Color <> EditColor, 'numeric field surface');
+        if ColorToRGB(clWindowText) = $00FFFFFF then
+          Check(FormulaGUIForm.Edit1.Color = clWindow, 'light system ink retains window background')
+        else if ColorToRGB(clWindowText) = 0 then
+          Check(FormulaGUIForm.Edit1.Color <> EditColor, 'numeric field surface');
         Check(IniVal[35] <> 'Ocean', 'preview does not save');
         CancelBtnClick(nil);
         Pump;

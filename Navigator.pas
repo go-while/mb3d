@@ -342,7 +342,7 @@ var
 
 implementation
 
-uses NaviCalcThread, DivUtils, HeaderTrafos, Mand, Math, CustomFormulas,
+uses ThemeEngine, NaviCalcThread, DivUtils, HeaderTrafos, Mand, Math, CustomFormulas,
   LightAdjust, FileHandling, Animation, FormulaGUI, Calc, ThreadUtils,
   MapSequences, Types;
 
@@ -784,7 +784,7 @@ begin
     begin
       Label24.Caption := FloatToStrF(NaviHeader.dZoom, ffGeneral, 4, 1);
       if NaviHeader.dZoom > 1e13 then Label24.Font.Color := clRed
-                                 else Label24.Font.Color := clWindowText;
+                                 else ResetLabelInk(Label24);
       SetWindowSize(Panel2.Visible);
       if Moving then   //if objectparts are nearer than DE..
         NDEmultiplier := NDEmultiplier * MinMaxCD(0.5, NminDEcorrection *
@@ -2192,6 +2192,7 @@ end;
 
 procedure TFNavigator.SpeedButton26Click(Sender: TObject); //also as general update
 var i, LastTop: Integer;
+    WasUserChange: LongBool;
 begin          //reset value ..from focused slider
     if FocusedSlider > 2 then FocusedSlider := 0;
     if Sender = SpeedButton26 then
@@ -2220,6 +2221,17 @@ begin          //reset value ..from focused slider
     begin
       Label47.Caption := IntToStr(NaviHAddOn.Formulas[CurrentFindex.X].iItCount);
       Label42.Caption := 'Iterations:';
+    end;
+    // The following refresh re-bases each adjustment on a new value.
+    // Keyboard adjustments have no mouse-up event to recenter them.
+    WasUserChange := bUserChange;
+    bUserChange := False;
+    try
+      TrackBarEx4.Position := 0;
+      TrackBarEx5.Position := 0;
+      TrackBarEx6.Position := 0;
+    finally
+      bUserChange := WasUserChange;
     end;
     for i := 3 to 5 do  //update all slider
     begin

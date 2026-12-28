@@ -4,12 +4,15 @@ unit ThemeEngine;
 
 interface
 
+uses StdCtrls;
+
+procedure ResetLabelInk(C: TLabel);
 procedure ApplyAppTheme(Index: Integer);
 
 implementation
 
 uses
-  Windows, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls, Buttons,
+  Windows, Classes, Graphics, Controls, Forms, ExtCtrls, ComCtrls, Buttons,
   LMessages, ThemeColors, ThemeButtons, ThemeTracks, ThemeTabs;
 
 type
@@ -39,6 +42,25 @@ var
   Current: Integer;
   Palette: TThemeColors;
   Wine: Boolean;
+
+// Dynamic labels switch to red for a warning. A normal update must restore
+// the active palette even if the warning was present when preview started.
+procedure ResetLabelInk(C: TLabel);
+var
+  I: Integer;
+  Binding: TThemeBinding;
+begin
+  for I := 0 to C.ComponentCount - 1 do
+    if C.Components[I] is TThemeBinding then
+    begin
+      Binding := TThemeBinding(C.Components[I]);
+      Binding.FInk := clWindowText;
+      Binding.FAppliedInk := Palette.Text;
+      C.Font.Color := Palette.Text;
+      Exit;
+    end;
+  C.Font.Color := clWindowText;
+end;
 
 function RoleFor(C: TControl): TThemeRole;
 begin
@@ -95,6 +117,8 @@ begin
 end;
 
 procedure TThemeBinding.Apply;
+var
+  SystemInk: COLORREF;
 begin
   if FRole in [trButton, trSlider, trTabs] then
   begin
@@ -102,7 +126,8 @@ begin
     FControl.Invalidate;
     Exit;
   end;
-  if (FRole in [trField, trLabel]) and
+  if ((FRole in [trField, trLabel]) or
+      ((TControl(FControl) is TPanel) and (FControl.Caption <> ''))) and
      ((FInk = clWindowText) or (FInk = clBtnText) or (FInk = clDefault)) and
      (FControl.ParentFont or (FControl.Font.Color = FAppliedInk)) then
   begin
@@ -128,8 +153,15 @@ begin
       trPanel: FControl.Color := Palette.Panel;
       trField: FControl.Color := Palette.Field;
       trValue:
-        if Palette.OnAccent <> clWhite then FControl.Color := $00DFDFDF
-        else FControl.Color := Palette.Field;
+        // Keep the system color pair together for light text on dark
+        // Windows desktops. Validation code owns the foreground.
+        begin
+          SystemInk := ColorToRGB(clWindowText);
+          if 299 * GetRValue(SystemInk) + 587 * GetGValue(SystemInk) +
+             114 * GetBValue(SystemInk) >= 128000 then FControl.Color := clWindow
+          else if Palette.OnAccent <> clWhite then FControl.Color := $00DFDFDF
+          else FControl.Color := Palette.Field;
+        end;
     end;
   FApplied := FControl.Color;
 end;

@@ -210,7 +210,7 @@ var
 
 implementation
 
-uses Mand, Math3D, PaintThread, ImageProcess, HeaderTrafos, Tiling, CommDlg,
+uses ThemeEngine, Mand, Math3D, PaintThread, ImageProcess, HeaderTrafos, Tiling, CommDlg,
   PostProcessForm, DivUtils, CalcMonteCarlo, CustomFormulas, FileHandling,
   LightAdjust, MB3DMaps, Math, ColorOptionForm, DateUtils, MandFileIO, MandHeaderIO;
 
@@ -572,12 +572,12 @@ begin
     if Timer3.Tag > 0 then
     begin
       Timer3.Tag := Timer3.Tag - 1;
-      if (Timer3.Tag and 1) = 0 then Label33.Font.Color := clWindowText
+      if (Timer3.Tag and 1) = 0 then ResetLabelInk(Label33)
                                 else Label33.Font.Color := clRed;
     end
     else
     begin
-      Label33.Font.Color := clWindowText;
+      ResetLabelInk(Label33);
       Timer3.Enabled := False;
     end;
 end;

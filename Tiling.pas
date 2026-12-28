@@ -129,7 +129,7 @@ var
 
 implementation
 
-uses FileHandling, Mand, HeaderTrafos, DivUtils, Math, LightAdjust, ImageProcess,
+uses ThemeEngine, FileHandling, Mand, HeaderTrafos, DivUtils, Math, LightAdjust, ImageProcess,
   BRInfoWindow, Types, MandHeaderIO, MandFileIO, CustomFormulas;
 
 {$R *.lfm}
@@ -389,7 +389,7 @@ begin
          (brTileWidth > 30000 - 2 * brDownScale) or (brTileHeight > 30000 - 2 * brDownScale) then
         Label11.Font.Color := clRed
       else
-        Label11.Font.Color := clWindowText;
+        ResetLabelInk(Label11);
       PaintImageTiling;
     end;
 end;
