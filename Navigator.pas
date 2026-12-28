@@ -824,7 +824,7 @@ begin
       MCTparas[I].FSIstart      := PtrInt(Image1.Picture.Bitmap.ScanLine[0]);
       MCTparas[I].FSIoffset     := PtrInt(Image1.Picture.Bitmap.ScanLine[1]) - MCTparas[I].FSIstart;
       MCTparas[I].NaviStep      := Nstep;
-      MCTparas[I].SLwidMNpix    := MCTparas[I].FSIoffset div 4 - Nstep;
+      MCTparas[I].NaviStride    := MCTparas[I].FSIoffset div SizeOf(Cardinal);
       SetLength(CalcThread, nThreadCount);
       for x := 0 to 5 do if MCTparas[I].nHybrid[x] > 0 then bAllOK := True;
     end;

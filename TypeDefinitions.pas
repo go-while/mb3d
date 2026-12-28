@@ -661,7 +661,7 @@ type
     FOVXmul:          Single;
     msDEsub:          Single; //= MinCS(0.9,  Sqrt(sZstepDiv));
     calcHardShadow:   Integer;     //was:#76   -> + option for 1HSsoft
-    NaviStep, SLwidMNpix: Integer;   //for Navigator
+    NaviStep, NaviStride: Integer;   // Navigator block size and signed row stride in pixels
     PLValsNavi:       TPLightValsNavi;
     iCutOptions:      Integer;
     MCTCameraOptic:   Integer;
