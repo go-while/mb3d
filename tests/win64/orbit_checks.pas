@@ -305,6 +305,42 @@ begin
     Check((It.y = -It.J2) and (It.w = 2.25), 'large analytic fold');
 
     {$ifdef WIN64}
+    Prepare(4, [2, 0.5, 1]);
+    SetPoint(0.5, 0, 0);
+    // Distinguish the inner branch from inversion at exactly MinR^2.
+    PDouble(PByte(It.PVar) - 24)^ := 7;
+    HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.x = 4) and (It.w = 9), 'box minimum radius equality');
+    // Each small square is below half an ulp at 0.25. Adding Z and Y
+    // first advances the radius by one ulp, changing the derivative.
+    SetPoint(0.5, 5/1073741824, -5/1073741824);
+    It.w := 1;
+    HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
+    Check(PQWord(@It.w)^ = $401FFFFFFFFFFFFE, 'box Z/Y/X radius');
+
+    Prepare(4, [-2, 0.5, 1]);
+    SetPoint(0, 0, 0);
+    PQWord(@It.x)^ := QWord($8000000000000000);
+    PQWord(@It.J1)^ := PQWord(@It.x)^;
+    PQWord(@It.y)^ := 1;
+    HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
+    Check((PQWord(@It.x)^ = QWord($8000000000000000)) and
+      (PQWord(@It.y)^ = 0) and (It.w = -9), 'box signed zero and subnormal');
+    SetPoint(0.25, NaN, -0.5);
+    HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.x = -0.5) and IsNaN(It.y) and (It.z = 1) and
+      (It.w = -2.25), 'box unordered radius');
+    Prepare(4, [2, 0.5, 1]);
+    // Overlapping arguments must retain the sequential stores of BoxStep.
+    SetPoint(0.25, 0.5, 0);
+    HybridCubeDE(It.x, It.x, It.z, It.w, @It.C1);
+    Check((It.x = 16) and (It.y = 0.5) and (It.w = 9), 'box aliased coordinates');
+    // Here the minimum radius shares Y. Its folded value is zero.
+    SetPoint(1, 2, 0);
+    It.PVar := PByte(@It.x) + 40;
+    HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.x = 1.125) and (It.y = 0) and (It.w = 1.265625), 'box aliased options');
+
     // Check that a call from outside a render worker restores its mode.
     Set8087CW($037F);
     SetPoint(1e308, 0, 0);

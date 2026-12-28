@@ -66,6 +66,43 @@ begin
   end;
 end;
 
+// Exercise both RotateStock directions through one installed callback.
+procedure CheckRotationOrder;
+const
+  Rows: array[0..8] of Single = (1, 1, 1, 0.5, 0.5, 0.25, 0, 1, 0);
+  H = 18014398509481984.0; // 2^54
+  V: Double = 1 - 1/1073741824;
+var
+  CF: TCustomFormula;
+  It: TIteration3Dext;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  Apply: ThybridIteration;
+  I: Integer;
+begin
+  IniCustomF(@CF);
+  try
+    PutStringInCustomF(Tag, '_updateC2');
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load rotation pair');
+    FillCustomVBufWithVars(@CF, Values);
+    It := Default(TIteration3Dext);
+    It.PVar := CF.pConstPointer16;
+    // Keep unit scale and zero offsets. Use asymmetric coefficients so
+    // that a transpose or an early store into an input is observable.
+    for I := 0 to 8 do PSingle(PByte(It.PVar) - 12 - 4*I)^ := Rows[I];
+    It.x := H; It.y := -H; It.z := V; It.w := 9;
+    It.J1 := 2; It.J2 := -1; It.J3 := 3;
+    Apply := ThybridIteration(CF.pCodePointer);
+    Apply(It.x, It.y, It.z, It.w, @It.C1);
+    // Forward gives (V, V/4, -H). The component swaps leave (2, V/4, 3).
+    Check((It.J1 = V) and (It.J2 = -1) and (It.J3 = -H), 'rotation cancellation');
+    Check((It.x = 2 + V/8) and (It.y = 5 + V/8) and
+      (It.z = 2 + V/16) and (It.w = 9), 'rotation transpose');
+  finally
+    FreeCF(@CF);
+  end;
+end;
+
 // CW $027F rounds arithmetic to 53 bits but keeps the x87 exponent range.
 // These ordinary hybrid steps square past the smallest Double, then rescale.
 procedure CheckExponentRange;
@@ -882,6 +919,7 @@ end;
 begin
   IniDirs[3] := 'M3Formulas';
   CheckFiles;
+  CheckRotationOrder;
   Probe('Menger3', 2, 10, 0, 0,
     -0.640625, -1.296875, 0.375, 3.375, 0.875, -0.15625, 0.1875, -0.8125);
   Probe('SierpHilbert', 2, 12, 0, 0,

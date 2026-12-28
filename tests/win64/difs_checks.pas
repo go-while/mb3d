@@ -435,6 +435,38 @@ begin
     and (It.J1 = 31) and (It.J2 = 32) and (It.J3 = 33), 'incoming vectors');
 end;
 
+procedure InnerShape(var X, Y, Z, W: Double; P: Pointer);
+begin
+  TPIteration3D(P)^.Rout := X;
+end;
+
+procedure NestedFailure(var X, Y, Z, W: Double; P: Pointer);
+var
+  Inner: TIteration3Dext;
+begin
+  Inner := Default(TIteration3Dext);
+  Inner.x := 7;
+  Inner.maxIt := 1;
+  Inner.nHybrid[0] := 1;
+  Inner.fHybrid[0] := InnerShape;
+  Inner.PVar := @Inner;
+  Check(doHybridIFS3DnoVecIni(@Inner.C1) = 7, 'nested distance');
+  Check((Inner.PVar = @Inner) and (It.PVar = @Samples[1]), 'nested slot restore');
+  It.PVar := nil;
+  raise Exception.Create('shape failed');
+end;
+
+procedure ExpectFailure(Init: Boolean; const Reason: string);
+begin
+  try
+    if Init then doHybridIFS3D(@It.C1) else doHybridIFS3DnoVecIni(@It.C1);
+    Check(False, 'expected ' + Reason);
+  except
+    on E: Exception do
+      Check((E.Message = Reason) and (It.PVar = @It), 'cleanup after ' + Reason);
+  end;
+end;
+
 {$push}
 {$asmmode intel}
 procedure CheckLargeAngles(const Name: String);
@@ -603,6 +635,25 @@ begin
     -0.7500000008867072, -1.2499999986867754, -1.9999999979796534, 16.0, 1.01, 0.09217960825785398, 4.0, True);
   for Init := False to True do
   begin
+    Prepare;
+    It.fHybrid[4] := NestedFailure;
+    ExpectFailure(Init, 'shape failed');
+    Prepare;
+    It.iRepeatFrom := It.EndTo + 1;
+    ExpectFailure(Init, 'Invalid dIFS slot range');
+    Prepare;
+    It.nHybrid[3] := Low(Integer) + 1;
+    It.fHybrid[3] := Transform;
+    It.fHPVar[3] := @Transforms;
+    It.fHybrid[4] := nil;
+    ExpectFailure(Init, 'Missing dIFS callback');
+    Prepare;
+    It.nHybrid[4] := Low(Integer) + 1;
+    It.fHybrid[4] := Transform;
+    It.fHPVar[4] := @Transforms;
+    ExpectFailure(Init, 'No counted shape in dIFS repeat range');
+    Check(Transforms = 2, 'guard at second wrap');
+
     Prepare(0);
     Run(Init, 1, 1, 8, 11);
     Prepare(-1);

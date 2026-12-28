@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Move the dIFS iteration loop out of the callback cleanup code. The renderer still restores the active formula slot if a callback fails.
+- Use SSE2 on Win64 to calculate two coordinates together in Amazing Box DE and two rows together in forward stock rotations. No AVX support is required. The build defines `MB3D_PORTABLE_FOLD` and `MB3D_PORTABLE_ROTATE` select the original Pascal paths independently.
 - Keep the original upstream history in `CHANGELOG.txt` and the Win64 changes in `CHANGELOG-x64.md`. Both files ship in the ZIP. GitHub release notes come from the newest x64 release entry.
 
 ## mb3d-x64-v0.1.1-rc.1 (2026-12-28)
