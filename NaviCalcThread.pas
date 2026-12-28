@@ -18,7 +18,7 @@ type
     procedure CalculateNormals(var NN: Single);
     procedure CalcNanglesForCut(CutPlane: Integer; Zdif: Double);
     procedure DoColor;
-    procedure CalcPixelColorNavi(SL: PCardinal; Npix, SLwidMNpix: Integer);
+    procedure CalcPixelColorNavi(SL: PCardinal; BlockWidth, BlockHeight: Integer);
   //  procedure maxLengthToCutPlane(var dLength: Double; var itmp: Integer; vPos: TPPos3D);
   public
     { Public-Deklarationen }
@@ -48,7 +48,7 @@ implementation
 uses Mand, Math, LightAdjust, DivUtils, Calc, Navigator, SysUtils, ImageProcess;
 
 
-procedure TNaviCalcThread.CalcPixelColorNavi(SL: PCardinal; Npix, SLwidMNpix: Integer);    //Npix: square pixel array to be filled
+procedure TNaviCalcThread.CalcPixelColorNavi(SL: PCardinal; BlockWidth, BlockHeight: Integer);
 var dTmp, dCtmp, dCtmp4, dTmp3: Single;
     ir, ig, ib, iL1, iL2: Integer;
     iDif, iSpe, sLiDif, sLiSpe, DepC: TSVec;
@@ -137,14 +137,14 @@ begin
     end;
     DepC := Add2SVecsWeight2(DepC, PLValignedNavi.sDynFogCol, dTmp);
     iL1 := SVecToColNoScaleFlipXZ(DepC);
-    for ig := 1 to Npix do
+    for ig := 1 to BlockHeight do
     begin
-      for ib := 1 to Npix do
+      for ib := 1 to BlockWidth do
       begin
-        SL^ := iL1;
+        SL^ := Cardinal(iL1) or $FF000000;
         Inc(SL);
       end;
-      Inc(SL, SLwidMNpix);
+      Inc(SL, MCTparas.NaviStride - BlockWidth);
     end;
   end;
 end;
@@ -461,7 +461,9 @@ begin
             NaviLightVals.AbsViewVec := DVecToSVec(mVgradsFOV);
           NaviLightVals.sXpos := x / iMandWidth;
           NaviLightVals.sYpos := y / iMandHeight;
-          CalcPixelcolorNavi(SL, NaviStep, SLwidMNpix);
+          // Percentage scaling can leave a partial block on either edge.
+          CalcPixelColorNavi(SL, Min(NaviStep, iMandWidth - x),
+            Min(NaviStep, iMandHeight - y));
 
           if bIsLargeStep then itmp := NaviStep * 2 else itmp := NaviStep;
           Inc(x, itmp);
