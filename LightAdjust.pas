@@ -1712,7 +1712,7 @@ begin
       i2 := 5;
     end;
     for i := i1 to i2 do if (LAtmpLight.Lights[i].Loption and 1) = 0 then
-      TabControl1.Tabs[i] := 'Li.' + IntToStr(i + 1) + ' �'
+      TabControl1.Tabs[i] := 'Li.' + IntToStr(i + 1) + ' '#$E2#$80#$A2
     else
       TabControl1.Tabs[i] := 'Li.' + IntToStr(i + 1);
 end;

@@ -451,6 +451,15 @@ begin
     RichEdit1.Visible := False;
 end;
 
+function FormulaTabCaption(Index: Integer; Active: Boolean): String;
+const
+    ActiveMark = ' '#$E2#$80#$A2; // UTF-8 bullet (U+2022), as in FormulaGUI.lfm
+begin
+    if Index = 0 then Result := 'Formula1'
+                 else Result := 'Fo.' + IntToStr(Index + 1);
+    if Active then Result := Result + ActiveMark;
+end;
+
 procedure TFormulaGUIForm.CalcRstop;
 var i, j, n: Integer;
     d: Double;
@@ -469,11 +478,8 @@ begin
           d := Max(d, PTCustomFormula(Mand3DForm.MHeader.PHCustomF[i]).dRstop)
         else
           d := Max(d, 16);
-        if i = 0 then TabControl1.Tabs[0] := 'Formula1 �'
-                 else TabControl1.Tabs[i] := 'Fo.' + IntToStr(i + 1) + ' �';
-      end
-      else if i = 0 then TabControl1.Tabs[0] := 'Formula1'
-                    else TabControl1.Tabs[i] := 'Fo.' + IntToStr(i + 1);
+      end;
+      TabControl1.Tabs[i] := FormulaTabCaption(i, j > 0);
     end;
     RBailoutEdit.Text := FloatToStr(d);
 end;
@@ -515,13 +521,7 @@ begin
       begin
         if n = 5 then i := Mand3DForm.HAddon.Formulas[t].iItCount
                  else i := Ord(Mand3DForm.HAddon.Formulas[t].CustomFName[0] > 0);
-        if t = 0 then
-        begin
-          if i < 1 then TabControl1.Tabs.Add('Formula1')
-                   else TabControl1.Tabs.Add('Formula1 �');
-        end
-        else if i < 1 then TabControl1.Tabs.Add('Fo.' + IntToStr(t + 1))
-                      else TabControl1.Tabs.Add('Fo.' + IntToStr(t + 1) + ' �');
+        TabControl1.Tabs.Add(FormulaTabCaption(t, i > 0));
       end;
       TabControl1.TabIndex := Min(n, ti);
     end else begin
@@ -529,13 +529,7 @@ begin
       begin
         if n = 5 then i := Mand3DForm.HAddon.Formulas[t].iItCount
                  else i := Ord(Mand3DForm.HAddon.Formulas[t].CustomFName[0] > 0);
-        if t = 0 then
-        begin
-          if i < 1 then TabControl1.Tabs[t] := 'Formula1'
-                   else TabControl1.Tabs[t] := 'Formula1 �';
-        end
-        else if i < 1 then TabControl1.Tabs[t] := 'Fo.' + IntToStr(t + 1)
-                      else TabControl1.Tabs[t] := 'Fo.' + IntToStr(t + 1) + ' �';
+        TabControl1.Tabs[t] := FormulaTabCaption(t, i > 0);
       end;
     end;
     if n = 5 then LabelItCount.Caption := 'Iterations' else LabelItCount.Caption := 'Weight';
