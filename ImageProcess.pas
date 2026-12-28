@@ -290,80 +290,62 @@ begin
     end;
 end;
 
-procedure RenderLittleImage(var BMP: TBitmap; var P: TLpreset20);
+type
+  TPresetPixels = array[0..33, 0..33] of Cardinal;
+
+procedure RenderLittleImage(var Pixels: TPresetPixels; var P: TLpreset20);
 var x, y: Integer;
-    sl: pCardinal;
     amb: Single;
     PRec: PLPresetRec;
 begin
     if Length(LPresetArr) <> 34 * 34 then RenderPresetQuat;
     PRec := @LPresetArr[0];
     for y := 0 to 33 do
-    begin
-      sl := BMP.ScanLine[y];
       for x := 1 to 34 do
       begin
         if PRec.Zpos = 32768 then amb := 0.5 else
         amb := 0.6 - (3.3 - ((32767 - PRec.Zpos) * 3.6666e-4));
-        CalcPixel(sl, PRec.Zpos, P, x * 1058 - 7800, amb, PRec.LXangle,
-                  PRec.LYangle, y * 0.03);
-        Inc(sl);
+        CalcPixel(@Pixels[y, x - 1], PRec.Zpos, P, x * 1058 - 7800, amb,
+                  PRec.LXangle, PRec.LYangle, y * 0.03);
         Inc(PRec);
       end;
-    end;
 end;
 
 function MakeColPresetGlyph(PresetNr: Integer): TBitmap;
 var x, y: Integer;
-    BMP2: TBitmap;
-    sl1, sl2, sl3: PByte;
+    Pixels: TPresetPixels;
+    A, B: PByte;
     P: TLpreset20;
+
+  function Average(Channel: Integer): Byte;
+  begin
+    Result := (A[Channel] + A[Channel + 4] + B[Channel] + B[Channel + 4]) shr 2;
+  end;
+
 begin
-    Result             := TBitmap.Create;
-    Result.PixelFormat := pf32bit;
-    Result.Width       := 19;
-    Result.Height      := 17;
-    Result.Transparent := False;
-    Result.Canvas.Brush.Color := $FEFDFF;
-    Result.Canvas.FillRect(Result.Canvas.ClipRect);
-    BMP2 := TBitmap.Create;
+    if PresetNr > 5 then P := CustomPresets[PresetNr]
+                    else P := ConvertColPreset164To20(Presets[PresetNr]);
+    RenderLittleImage(Pixels, P);
+
+    // LCL's button glyph reads the bitmap handle. Draw the averaged BGR
+    // samples on its canvas so the handle and the displayed colors agree.
+    Result := TBitmap.Create;
     try
-      BMP2.PixelFormat := pf32bit;
-      BMP2.Width       := 34;
-      BMP2.Height      := 34;
-      BMP2.Transparent := False;
-      with BMP2.Canvas do
-      begin
-        if Presetnr > 5 then P := CustomPresets[Presetnr]
-                        else P := ConvertColPreset164To20(Presets[Presetnr]);
-        Brush.Color := 0;
-        FillRect(ClipRect);
-        RenderLittleImage(BMP2, P);
-        for y := 0 to 16 do
+      Result.PixelFormat := pf24bit;
+      Result.SetSize(19, 17);
+      Result.Transparent := False;
+      Result.Canvas.Brush.Color := $FEFDFF;
+      Result.Canvas.FillRect(Result.Canvas.ClipRect);
+      for y := 0 to 16 do
+        for x := 0 to 16 do
         begin
-          sl1 := Result.ScanLine[y];
-          sl2 := BMP2.ScanLine[y * 2];
-          sl3 := BMP2.ScanLine[y * 2 + 1];
-          Inc(sl1, 4);
-          for x := 1 to 17 do
-          begin
-            sl1^ := (sl2^ + PByte(Integer(sl2) + 4)^ + sl3^ + PByte(Integer(sl3) + 4)^) shr 2;
-            Inc(sl1);
-            Inc(sl2);
-            Inc(sl3);
-            sl1^ := (sl2^ + PByte(Integer(sl2) + 4)^ + sl3^ + PByte(Integer(sl3) + 4)^) shr 2;
-            Inc(sl1);
-            Inc(sl2);
-            Inc(sl3);
-            sl1^ := (sl2^ + PByte(Integer(sl2) + 4)^ + sl3^ + PByte(Integer(sl3) + 4)^) shr 2;
-            Inc(sl1, 2);
-            Inc(sl2, 6);
-            Inc(sl3, 6);
-          end;
+          A := PByte(@Pixels[y * 2, x * 2]);
+          B := PByte(@Pixels[y * 2 + 1, x * 2]);
+          Result.Canvas.Pixels[x + 1, y] := RGB(Average(2), Average(1), Average(0));
         end;
-      end;
-    finally
-      BMP2.Free;
+    except
+      Result.Free;
+      raise;
     end;
 end;
 
