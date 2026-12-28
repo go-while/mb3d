@@ -191,12 +191,14 @@ end;
 
 {$I NativeSources.inc}
 {$I NativeExpressions.inc}
+{$I NativeDiagnostic.inc}
 
 // Resolve the packed integer used by the callback. A map channel in a
 // neighboring slot is a color selector and must never cause another load.
 function NativeFormulaMap(const Formula: TCustomFormula; out MapNr: Integer): Boolean;
 begin
-  if (Formula.pCodePointer = @NativeHeightMapIFS) or
+  if (Formula.pCodePointer = @NativeHeightMapLimIFS) or
+     (Formula.pCodePointer = @NativeHeightMapIFS) or
      (Formula.pCodePointer = @NativeSphereHeightMap) or
      (Formula.pCodePointer = @NativeCylinderHeightMap) or
      (Formula.pCodePointer = @NativeCylinderHMVoid) or
@@ -927,6 +929,8 @@ begin
     if SameText(Name, SourceStock[I].Name) then Exit(@SourceStock[I]);
   for I := Low(StockExpressions) to High(StockExpressions) do
     if SameText(Name, StockExpressions[I].Name) then Exit(@StockExpressions[I]);
+  for I := Low(DiagnosticStock) to High(DiagnosticStock) do
+    if SameText(Name, DiagnosticStock[I].Name) then Exit(@DiagnosticStock[I]);
   Result := nil;
 end;
 

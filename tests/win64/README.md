@@ -42,6 +42,9 @@ defines, unit paths and target as the application, including its
 `render_checks.pas` as console programs without the GUI linker option.
 Run each executable from the repository root and check for `PASS` and a
 zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`.
+If you have installed all 43 additional originals listed in
+`diagnostic_checks.pas`, also compile and run that check from the root.
+It verifies their identity, distance estimator type and height map lookup.
 
 - **Orbit** selects the application's actual built-in callbacks. It checks
   all eight built-ins, including integer powers 2 through 8, Julia mode,

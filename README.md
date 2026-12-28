@@ -123,7 +123,10 @@ before editing scenes in an experimental build.
   already in `M3Formulas`. To install Edgar Malinovsky's 37 optional formulas,
   copy the `.m3f` files from `EM_JIT_M3Formulas` into `M3Formulas` before
   starting Win64. Keep his [credits and notes](EM_JIT_M3Formulas/EM_formulasFULL_readme.txt).
-  The program never compiles a file at runtime.
+  Another 43 originals from [the diagnostic branch](https://github.com/cleoag/mb3d/tree/bb259aa8e2faf90105b0d78fbd3d91fe0c95aa58/M3Formulas)
+  are recognized when installed separately. The [name list](tests/win64/diagnostic_checks.pas)
+  identifies them. Copy just the needed originals to `M3Formulas`. The usual
+  full-file checks still apply. The program never compiles a file at runtime.
   The native Pascal callbacks use x87 arithmetic for `Riemann2` and 109
   straight-line formulas. The latter preserve the Win32 render worker's
   exponent range through intermediate operations.
