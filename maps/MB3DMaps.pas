@@ -945,6 +945,7 @@ var BMP: TBitmap;
     tmpCursor: TCursor;
     PGM16Reader: TPGM16Reader;
     PGM: PWord;
+    RowStart: TP3Word;
 begin
   Result := False;
   tmpCursor := Screen.Cursor;
@@ -974,7 +975,9 @@ begin
           LM.sLMYfactor := LM.LMHeight;
           pw := TP3Word(LM.iLMstart);
           PGM := PGM16Reader.Buffer;
-          for y := 0 to LM.LMHeight -1  do begin
+          // The map samplers use width + 1 pixels per row, as for bitmaps.
+          for y := 0 to LM.LMHeight - 1 do begin
+            RowStart := pw;
             for xx := 0 to LM.LMWidth - 1 do begin
               pw[0] := PGM^;
               pw[1] := pw[0];
@@ -982,7 +985,10 @@ begin
               Inc(pw);
               Inc(PGM);
             end;
+            pw^ := RowStart^;
+            Inc(pw);
           end;
+          Move(LM.LMa[0], pw^, (PtrInt(LM.LMWidth) + 1) * SizeOf(T3word));
         except
           Result := False;
           x := 0;
