@@ -1,6 +1,10 @@
 # Mandelbulb 3D x64 changelog
 
-## Unreleased
+## mb3d-x64-v0.1.1-rc.2 (2026-12-28)
+
+This second Win64 release candidate fixes a blank Monte Carlo preview, expands the Lazarus themes and uses SSE2 in two rendering paths.
+
+### Changes
 
 - Refresh the Monte Carlo preview after painting the color or depth buffer. Keep the final batch image in sync with completed samples.
 - Wrap Viewing and Image on narrow main windows and use plain LCL tooltips under Wine.
@@ -11,6 +15,16 @@
 - Move the dIFS iteration loop out of the callback cleanup code. The renderer still restores the active formula slot if a callback fails.
 - Use SSE2 on Win64 to calculate two coordinates together in Amazing Box DE and two rows together in forward stock rotations. No AVX support is required. The build defines `MB3D_PORTABLE_FOLD` and `MB3D_PORTABLE_ROTATE` select the original Pascal paths independently.
 - Keep the original upstream history in `CHANGELOG.txt` and the Win64 changes in `CHANGELOG-x64.md`. Both files ship in the ZIP. GitHub release notes come from the newest x64 release entry.
+
+### Trying RC.2
+
+Extract the complete ZIP into a new writable directory. Keep Win32, RC.1 and your original scenes separate. Start with `Mandelbulb3D64.exe` and follow `NATIVE-WINDOWS.txt`.
+
+Please check the Monte Carlo preview against a saved image, scroll over Navigator formula values and try Glossy under Prefs → Themes. The new themes use Lazarus controls and do not load Delphi skins.
+
+The desktop checks ran under Wine at 100% scaling. Native Windows and higher scaling still need visual testing. We could not reproduce every report of empty tooltips. If you see one, include the control name, theme, display scaling and Windows or Wine version in your report.
+
+---
 
 ## mb3d-x64-v0.1.1-rc.1 (2026-12-28)
 
