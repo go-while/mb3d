@@ -294,32 +294,72 @@ end;
 procedure NativeABoxVaryScale4d(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
-  Edge, R, Exponent, Scale, MinR2: Double;
-
-  function Fold(V: Double): Double; inline;
-  begin
-    Result := Abs(V + Edge) - (Abs(V - Edge) + V);
-  end;
-
+  Axis: array[0..3] of Double;
+  Values: PDouble;
+  Edge, Scale, MinR2, WAdd, Derivative, JX, JY, JZ, JW: Double;
+  Exponent: Single;
+  SavedCW, TargetCW: Word;
 begin
   P := It^.PVar;
   SurfVaryScale(It, 48);
-  Edge := OptionD(P, 40);
-  x := Fold(x);
-  y := Fold(y);
-  z := Fold(z);
-  w := Fold(w);
-  R := Sqr(z) + Sqr(y) + Sqr(x) + Sqr(w);
-  MinR2 := OptionD(P, 32);
-  Exponent := OptionS(P, 52);
-  // Logarithmic power at the origin also enters the inner branch.
-  if (Exponent <> 1) and (R > 0) then R := Exp(Ln(R) * Exponent);
   Scale := It^.VaryScale;
-  if not (R >= MinR2) then Scale := Scale / MinR2
-  else if R <= 1 then Scale := Scale / R;
-  It^.Deriv1 := It^.Deriv1 * Scale;
-  z := z * Scale + It^.J3;
-  y := y * Scale + It^.J2;
-  x := x * Scale + It^.J1;
-  w := w * Scale + OptionD(P, 60) + ExtIteration(It)^.J4;
+  MinR2 := OptionD(P, 32);
+  Edge := OptionD(P, 40);
+  Exponent := OptionS(P, 52);
+  WAdd := OptionD(P, 60);
+  Derivative := It^.Deriv1;
+  JX := It^.J1; JY := It^.J2; JZ := It^.J3; JW := ExtIteration(It)^.J4;
+  Axis[0] := w; Axis[1] := x; Axis[2] := y; Axis[3] := z;
+  Values := @Axis[0];
+
+  // Keep the folded axes and radius on the x87 stack. A nonzero
+  // coordinate can square below Double range, then a negative radius
+  // power selects the outer scale. A true zero takes the inner scale.
+  {$push}
+  {$asmmode intel}
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r10,Values
+    xor ecx,ecx
+  @Fold:
+    // Abs(V + Edge) - (Abs(V - Edge) + V)
+    fld qword ptr [r10+rcx*8]
+    fld st(0); fsub Edge; fabs; fadd st(0),st(1)
+    fxch st(1); fadd Edge; fabs; fsubrp st(1),st(0)
+    inc ecx; cmp ecx,4; jb @Fold
+
+    // Z, Y, X, W. Sum in the same order as the Win32 callback.
+    fld st(0); fmul st(0),st(1)
+    fld st(2); fmul st(0),st(3); faddp
+    fld st(3); fmul st(0),st(4); faddp
+    fld st(4); fmul st(0),st(5); faddp
+    cmp dword ptr Exponent,$3F800000
+    je @Radius
+    fldln2; fxch st(1); fyl2x
+    fmul Exponent; fldl2e; fmulp
+    fld st(0); frndint; fsub st(1),st(0); fxch st(1)
+    f2xm1; fld1; faddp; fscale; fstp st(1)
+  @Radius:
+    fcom MinR2; fnstsw ax; test ah,1; jnz @Inner
+    fld1; fcom st(1); fnstsw ax; fstp st(0)
+    test ah,1; jnz @Outer
+    fdivr Scale
+    jmp @Apply
+  @Inner:
+    fstp st(0); fld Scale; fdiv MinR2
+    jmp @Apply
+  @Outer:
+    fstp st(0); fld Scale
+  @Apply:
+    fld Derivative; fmul st(0),st(1); fstp Derivative
+    fmul st(4),st(0); fmul st(3),st(0); fmul st(2),st(0); fmulp
+    fadd JZ; fstp qword ptr [r10+24]
+    fadd JY; fstp qword ptr [r10+16]
+    fadd JX; fstp qword ptr [r10+8]
+    fadd WAdd; fadd JW; fstp qword ptr [r10]
+    fnclex; fldcw SavedCW
+  end ['rax','rcx','r10'];
+  {$pop}
+  It^.Deriv1 := Derivative;
+  x := Axis[1]; y := Axis[2]; z := Axis[3]; w := Axis[0];
 end;

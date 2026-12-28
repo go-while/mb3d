@@ -87,6 +87,11 @@ var
       PutStringInCustomF(Tag, Name);
       Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
       if Name = '_sqr_3D' then Values[0] := Scale;
+      if Name = 'ABoxVaryScale4d' then
+      begin
+        Values[2] := 0;
+        Values[4] := -1;
+      end;
       if Name = '_BPolygonToCircle' then Values[0] := 2;
       if Name = '_BPolyhedronToSphere' then Values[1] := 2;
       if Name = '_NeoSqrY' then Values[1] := -1;
@@ -140,6 +145,21 @@ begin
   It.z := 8.6736173798840355e-19;
   Run('_BPolyhedronToSphere', 1);
   Check(It.z < -1, '_BPolyhedronToSphere two sides');
+  // Squaring 1/8 eight times yields 2^-768. Its square is positive
+  // in the original radius calculation, even with Fold set to zero.
+  It := Default(TIteration3Dext);
+  It.x := 1/8;
+  It.J1 := It.x;
+  It.Deriv1 := 1;
+  Run('_sqr_4D', 8);
+  Check(PQWord(@It.x)^ = (QWord(1023 - 768) shl 52), 'small 4D input');
+  Run('ABoxVaryScale4d', 1);
+  Check((It.x = 1/8) and (It.Deriv1 = 2) and (It.x / Abs(It.Deriv1) = 1/16),
+    '4D inverse radius after repeated squaring');
+  It := Default(TIteration3Dext);
+  It.Deriv1 := 1;
+  Run('ABoxVaryScale4d', 1);
+  Check(It.Deriv1 = 8, '4D inverse radius at the origin');
   Check(SignedResult, '_NeoSqrY then _reciprocalY2');
   Check(FiniteLog, '_SinhX logarithm after repeated squaring');
   Check(FiniteRoot, '_HopSqrtX root after repeated squaring');
