@@ -36,15 +36,17 @@ This project builds on the work of many talented people:
 ### Desktop themes
 
 Open **Prefs → Themes** and select Ocean, Meadow, Sandstone, Lavender or
-Graphite, or try the dark Glossy and Carbon themes. The preview affects open application windows. **Save** keeps
+Graphite, or try the dark Glossy and Carbon themes. These are native LCL
+interpretations of the older Delphi styles. The preview affects open
+application windows. **Save** keeps
 the choice on restart. **Cancel** or closing the dialog restores the last
 saved choice. Select **Use system colors** and save to return to the
 original controls.
 
-On Wine, try **Ocean** if the Lighting slider tracks are hard to see.
+On Wine, Lighting sliders get a visible rail even with system colors.
 The application paints the track and thumb using the native slider's
 geometry. Keyboard input and dragging still use the same Windows control.
-The palettes also cover standard buttons, checkboxes, radio buttons and
+The palettes also cover standard buttons, checkboxes, radio buttons, tabs and
 plain edits. Image buttons, light presets, color swatches, menu bars and
 window frames retain their own styling. The renderer does not use these
 palettes. No GTK installation or Delphi style files are required.

@@ -86,6 +86,10 @@ begin
       else if StylesCmb.Items.Count >= 8 then
       begin
         Snapshot(LightAdjustForm, 'system');
+        if GetProcAddress(GetModuleHandle('ntdll.dll'), 'wine_get_version') <> nil then
+          Check(Pixels(LightAdjustForm.TrackBar2, clGrayText) +
+                Pixels(LightAdjustForm.TrackBar2, clHighlight) > LightAdjustForm.TrackBar2.Width * 2,
+                'visible Wine system slider');
         FormulaGUIForm.Show;
         FormulaGUIForm.Left := 840;
         FormulaGUIForm.Top := 40;

@@ -207,7 +207,7 @@ after `LResources,` in the uses list. Insert
 `{$I tests/win64/theme_checks.inc}` before the first `var` and
 `CheckThemeUI;` immediately before `Application.Run;`. Build the Win64
 application as usual. Run from the application directory, inspect
-`theme.log` and the four BMPs, then create an empty `restart.flag` file
+`theme.log` and the eight BMPs, then create an empty `restart.flag` file
 and run again. Both runs must exit zero with no FAIL lines. The second
 run checks the theme loaded from disk. Keep these changes out of the
 release executable.

@@ -10,10 +10,10 @@ implementation
 
 uses
   Windows, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
-  LMessages, ThemeColors, ThemeButtons, ThemeTracks;
+  LMessages, ThemeColors, ThemeButtons, ThemeTracks, ThemeTabs;
 
 type
-  TThemeRole = (trIgnore, trSurface, trPanel, trField, trLabel, trButton, trSlider);
+  TThemeRole = (trIgnore, trSurface, trPanel, trField, trValue, trLabel, trButton, trSlider, trTabs);
   TAccessControl = class(TControl);
 
   // Owned by the control, so a destroyed form cannot leave a stale reference.
@@ -42,6 +42,7 @@ var
 function RoleFor(C: TControl): TThemeRole;
 begin
   Result := trIgnore;
+  if C is TPageControl then Exit(trTabs);
   if C is TTrackBar then Exit(trSlider);
   if CanThemeButton(C) then Exit(trButton);
   // Only neutral surfaces and plain edits. Leave rendered images, swatches,
@@ -50,7 +51,12 @@ begin
   if (C.ClassType = TEdit) or (C.ClassType = TListBox) or
      ((C.ClassType = TComboBox) and not Assigned(TComboBox(C).OnDrawItem)) then
   begin
-    if (C.Color = clWindow) or (C.Color = clDefault) then Result := trField;
+    if (C.Color <> clWindow) and (C.Color <> clDefault) then Exit;
+    // Lighting's preset list uses Font.Color as a dirty flag. Numeric
+    // validators set clMaroon/clWindowText while the user is typing.
+    if ((C is TComboBox) and Assigned(TComboBox(C).OnDropDown)) or
+       ((C is TEdit) and Assigned(TEdit(C).OnChange)) then Exit(trValue);
+    Result := trField;
     Exit;
   end;
   if (C.Color <> clBtnFace) and (C.Color <> clDefault) then Exit;
@@ -71,7 +77,7 @@ begin
   FParentFont := FControl.ParentFont;
   FInk := FControl.Font.Color;
   FAppliedInk := FInk;
-  if FRole in [trButton, trSlider] then
+  if FRole in [trButton, trSlider, trTabs] then
   begin
     FPrevious := FControl.WindowProc;
     FControl.WindowProc := DispatchControl;
@@ -86,7 +92,7 @@ end;
 
 procedure TThemeBinding.Apply;
 begin
-  if FRole in [trButton, trSlider] then
+  if FRole in [trButton, trSlider, trTabs] then
   begin
     FHot := False;
     FControl.Invalidate;
@@ -117,6 +123,9 @@ begin
       trSurface: FControl.Color := Palette.Surface;
       trPanel: FControl.Color := Palette.Panel;
       trField: FControl.Color := Palette.Field;
+      trValue:
+        if Palette.OnAccent <> clWhite then FControl.Color := $00DFDFDF
+        else FControl.Color := Palette.Field;
     end;
   FApplied := FControl.Color;
 end;
@@ -142,8 +151,14 @@ begin
           FControl.Invalidate;
         end;
       LM_PAINT:
-        if (Msg.WParam <> 0) and ((FRole = trSlider) or CanThemeButton(FControl)) then
+        if (Msg.WParam <> 0) and ((FRole in [trSlider, trTabs]) or CanThemeButton(FControl)) then
         begin
+          if FRole = trTabs then
+          begin
+            FPrevious(Msg);
+            PaintThemeTabs(TWinControl(TControl(FControl)), HDC(Msg.WParam), Palette);
+            Exit;
+          end;
           if FRole = trSlider then
           begin
             // The common control may defer geometry changes until paint.
@@ -171,6 +186,10 @@ var
   I: Integer;
   Role: TThemeRole;
 begin
+  if C = nil then Exit;
+  // TTabControl hosts a separate notebook outside the form component list.
+  if (C is TTabControl) and (TTabControl(C).Tabs is TTabControlNoteBookStrings) then
+    Style(TTabControlNoteBookStrings(TTabControl(C).Tabs).NoteBook, Capture);
   for I := 0 to C.ComponentCount - 1 do
     if C.Components[I] is TThemeBinding then
     begin
