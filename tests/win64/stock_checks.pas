@@ -107,7 +107,7 @@ var
         Values[1] := 1;
         Values[4] := 512;
       end;
-      if Name = '_sqr_3D' then Values[0] := Scale;
+      if (Name = '_sqr_3D') or (Name = '_AmazingBox') then Values[0] := Scale;
       if Pos('Tglad', Name) = 1 then
       begin
         Values[0] := 3;
@@ -298,6 +298,11 @@ begin
   It.x := 1; It.y := 2; It.z := 1;
   Run('_setw', 1);
   Check((It.w = 1) and (It.J4 = 1), '_setw zero weight');
+  // A finite folded coordinate must survive scaling before storage.
+  It := Default(TIteration3Dext);
+  It.x := 1e308; It.w := 1;
+  Run('_AmazingBox', 1, 0.5);
+  Check((It.x = -5e307) and (It.w = 0.5), '_AmazingBox wide fold');
   CheckSharpness('ASurfSmoothFold');
   CheckSharpness('ABoxSmoothFold');
   Check(OK2, 'Benesi2Pow6 after repeated squaring');

@@ -5,30 +5,47 @@ begin
   z := z + Extended(It^.J3) * OptionD(It^.PVar, 32);
 end;
 
+// The stock _AmazingBox and the optional _AmazingRandom have identical
+// original bytes. Keep the wide intermediate exponent until the final
+// scale so even a fold near MaxDouble can return a finite result.
+{$push}
+{$asmmode intel}
 procedure NativeAmazingBox(var x, y, z, w: Double; It: TPIteration3D);
 var
-  P: Pointer;
-  A, B, C, R, Scale: Extended;
-
-  function Fold(V: Extended): Extended;
-  begin
-    Result := Abs(V + 1) - (Abs(V - 1) + V);
-  end;
-
+  TargetCW, SavedCW: Word;
 begin
-  P := It^.PVar;
-  A := Fold(x);
-  B := Fold(y);
-  C := Fold(z);
-  R := Sqr(C) + Sqr(B) + Sqr(A);
-  if not (R >= OptionD(P, 32)) then Scale := OptionD(P, 24)
-  else if R <= 1 then Scale := OptionD(P, 16) / R
-  else Scale := OptionD(P, 16);
-  w := w * Scale;
-  x := A * Scale;
-  y := B * Scale;
-  z := C * Scale;
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov rcx,x; mov rdx,y; mov r8,z; mov r9,w
+    mov r10,It; mov r10,[r10+TIteration3D.PVar]
+    fld1
+    fld qword ptr [rcx]; fld st(0); fsub st(0),st(2); fabs; fadd st(0),st(1)
+    fxch st(1); fadd st(0),st(2); fabs; fsubrp
+    fld qword ptr [rdx]; fld st(0); fsub st(0),st(3); fabs; fadd st(0),st(1)
+    fxch st(1); fadd st(0),st(3); fabs; fsubrp
+    fld qword ptr [r8]; fld st(0); fsub st(0),st(4); fabs; fadd st(0),st(1)
+    fxch st(1); fadd st(0),st(4); fabs; fsubrp
+
+    // The minimum-radius branch also covers unordered comparisons.
+    fld st(0); fmul st(0),st(1)
+    fld st(2); fmul st(0),st(3); faddp
+    fld st(3); fmul st(0),st(4); faddp
+    fcom qword ptr [r10-32]; fnstsw ax; test ah,1; jz @AboveMinimum
+    fstp st(0); fld qword ptr [r10-24]; jmp @Scale
+  @AboveMinimum:
+    fld1; fcom st(1); fnstsw ax; test ah,1; jnz @Outside
+    fstp st(0); fdivr qword ptr [r10-16]; jmp @Scale
+  @Outside:
+    fstp st(0); fstp st(0); fld qword ptr [r10-16]
+  @Scale:
+    fld qword ptr [r9]; fmul st(0),st(1); fstp qword ptr [r9]
+    fmul st(3),st(0); fmul st(2),st(0); fmulp
+    fstp qword ptr [r8]; fstp qword ptr [rdx]; fstp qword ptr [rcx]
+    fstp st(0)
+    fnclex; fldcw SavedCW
+  end ['rax','rcx','rdx','r8','r9','r10'];
 end;
+{$pop}
 
 procedure NativeFoldingTetra3d(var x, y, z, w: Double; It: TPIteration3D);
 

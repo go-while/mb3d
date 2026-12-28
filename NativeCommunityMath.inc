@@ -1,5 +1,64 @@
 // Optional math from the 1.99.37 formula collection. Each of these files
 // is selected by its exact normalized digest and installed separately.
+
+function ECcyclePast(V, Limit: Double; Descending: Boolean): Boolean; inline;
+begin
+  if Descending then Result := V < Limit
+  else Result := V > Limit;
+end;
+
+// Repeat the rounded subtraction, retaining a whole cycle on exact multiples.
+function ECcycleReduce(var V: Double; Step, Limit: Double; Descending: Boolean): Boolean;
+type
+  TNumber = packed record
+    case Boolean of
+      False: (D: Double);
+      True: (Bits: QWord);
+  end;
+const
+  Fraction = QWord($000FFFFFFFFFFFFF);
+var
+  Prior, Current, Following, Bound: TNumber;
+  Stride, Goal: QWord;
+begin
+  Bound.D := Limit;
+  Current.D := V;
+  while ECcyclePast(Current.D, Limit, Descending) do
+  begin
+    Prior := Current;
+    Current.D := Prior.D - Step;
+    if Current.D = Prior.D then Exit(False);
+    if not ECcyclePast(Current.D, Limit, Descending) then Break;
+    Following.D := Current.D - Step;
+    if Following.D = Current.D then Exit(False);
+
+    // Within one sign and exponent the spacing is fixed. After the first
+    // step even a half-way tie starts on an even significand. Leave the
+    // last step to the FPU in case the spacing changes at the boundary.
+    if ((Prior.Bits xor Following.Bits) and not Fraction) <> 0 then Continue;
+    if ((Bound.Bits xor Current.Bits) and not Fraction) = 0 then
+      Goal := Bound.Bits
+    else if Following.Bits < Current.Bits then
+      Goal := Current.Bits and not Fraction
+    else
+      Goal := Current.Bits or Fraction;
+    if Following.Bits < Current.Bits then
+    begin
+      Stride := Current.Bits - Following.Bits;
+      if Goal < Current.Bits then
+        Dec(Current.Bits, ((Current.Bits - Goal - 1) div Stride) * Stride);
+    end
+    else
+    begin
+      Stride := Following.Bits - Current.Bits;
+      if Goal > Current.Bits then
+        Inc(Current.Bits, ((Goal - Current.Bits - 1) div Stride) * Stride);
+    end;
+  end;
+  V := Current.D;
+  Result := True;
+end;
+
 {$I NativeCommunityPoly.inc}
 {$I NativeCommunityBraid.inc}
 {$I NativeCommunitySpin.inc}
@@ -40,6 +99,6 @@ const
      Digest: '50F62C864C6773050191264ABD08632156172EC311A17BD7B7DB62C2CA491E6B'),
     (Name: 'SinAziTwoStage'; DE: 0; Apply: ExtraSinAziTwoStage;
      Digest: 'D58961F93E603640806D4A87859F20CA1C0913B8D9B386E8D0653C89E7D7182C'),
-    (Name: '_AmazingRandom'; DE: 2; Apply: ExtraAmazingRandom;
+    (Name: '_AmazingRandom'; DE: 2; Apply: NativeAmazingBox;
      Digest: 'A3E18AD5FB97EAF275534D24E5B4BECE03110384940EDFA90B8FE93D3F2E06CE')
   );

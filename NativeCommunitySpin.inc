@@ -43,64 +43,6 @@ begin
   end ['rax','rcx','rdx','r8'];
 end;
 
-function ECspinPast(V, Limit: Double; Descending: Boolean): Boolean; inline;
-begin
-  if Descending then Result := V < Limit
-  else Result := V > Limit;
-end;
-
-// Repeat the rounded subtraction, retaining a whole cycle on exact multiples.
-function ECspinReduce(var V: Double; Step, Limit: Double; Descending: Boolean): Boolean;
-type
-  TNumber = packed record
-    case Boolean of
-      False: (D: Double);
-      True: (Bits: QWord);
-  end;
-const
-  Fraction = QWord($000FFFFFFFFFFFFF);
-var
-  Prior, Current, Following, Bound: TNumber;
-  Stride, Goal: QWord;
-begin
-  Bound.D := Limit;
-  Current.D := V;
-  while ECspinPast(Current.D, Limit, Descending) do
-  begin
-    Prior := Current;
-    Current.D := Prior.D - Step;
-    if Current.D = Prior.D then Exit(False);
-    if not ECspinPast(Current.D, Limit, Descending) then Break;
-    Following.D := Current.D - Step;
-    if Following.D = Current.D then Exit(False);
-
-    // Within one sign and exponent the spacing is fixed. After the first
-    // step even a half-way tie starts on an even significand. Leave the
-    // last step to the FPU in case the spacing changes at the boundary.
-    if ((Prior.Bits xor Following.Bits) and not Fraction) <> 0 then Continue;
-    if ((Bound.Bits xor Current.Bits) and not Fraction) = 0 then
-      Goal := Bound.Bits
-    else if Following.Bits < Current.Bits then
-      Goal := Current.Bits and not Fraction
-    else
-      Goal := Current.Bits or Fraction;
-    if Following.Bits < Current.Bits then
-    begin
-      Stride := Current.Bits - Following.Bits;
-      if Goal < Current.Bits then
-        Dec(Current.Bits, ((Current.Bits - Goal - 1) div Stride) * Stride);
-    end
-    else
-    begin
-      Stride := Following.Bits - Current.Bits;
-      if Goal > Current.Bits then
-        Inc(Current.Bits, ((Goal - Current.Bits - 1) div Stride) * Stride);
-    end;
-  end;
-  V := Current.D;
-  Result := True;
-end;
-
 // The difference can overflow Double before the translation cancels it.
 procedure ECspinOffset(var x: Double; LeftValue, RightValue, Origin: Double);
 var
@@ -150,13 +92,13 @@ begin
   begin
     // An overflowing finite span needs one more exponent bit.
     Tail := B * 0.5 - A * 0.5;
-    if not ECspinReduce(Tail, Width * 0.5, Width * 0.5, Descending) then Exit;
+    if not ECcycleReduce(Tail, Width * 0.5, Width * 0.5, Descending) then Exit;
     Tail := Tail * 2;
   end
-  else if not ECspinReduce(Tail, Width, Width, Descending) then Exit;
+  else if not ECcycleReduce(Tail, Width, Width, Descending) then Exit;
 
   Boundary := B - Tail;
-  LastPart := ECspinPast(x, Boundary, Descending) or (Descending and IsNan(Boundary));
+  LastPart := ECcyclePast(x, Boundary, Descending) or (Descending and IsNan(Boundary));
   if LastPart then
   begin
     V := x - Boundary;
@@ -167,7 +109,7 @@ begin
     // Stock uses the original cycle for this limit, even if Width was clipped.
     if Descending then Cycle := -Cycle;
     V := x;
-    if not ECspinReduce(V, Cycle, A + Cycle, Descending) then Exit;
+    if not ECcycleReduce(V, Cycle, A + Cycle, Descending) then Exit;
     V := V - A;
   end;
   Half := Width * PDouble(P)[2];

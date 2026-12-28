@@ -141,6 +141,24 @@ begin
     CheckValue(It.y, Samples[I].Expected[1], 'Y');
     CheckValue(It.z, Samples[I].Expected[2], 'Z');
     CheckValue(It.w, Samples[I].Expected[3], 'W');
+    if SameText(Name, '_BPolyCircleTransformV2_W') then
+    begin
+      // The Win32 loop crosses exponent boundaries before reaching
+      // the active half of this cycle. An exact remainder skips it.
+      Values[0] := 3;
+      Values[1] := 1;
+      Values[2] := 0;
+      Values[3] := 0;
+      Values[4] := 0.05;
+      Values[5] := 0.1;
+      Values[6] := 290;
+      FillCustomVBufWithVars(@CF, Values);
+      It.J4 := 1e-12;
+      It.y := 0;
+      It.z := 1;
+      Callback(It.x, It.y, It.z, It.w, @It.C1);
+      CheckValue(It.z, 0.8660254037844386, 'long cycle');
+    end;
     Inc(Tested);
     Exit;
   end;
