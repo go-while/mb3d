@@ -169,7 +169,7 @@ type
     procedure SaveCurrentBatchImage;
     procedure ProcessNextBatchEntry;
     procedure EnableControls;
-    function LoadNextBatchEntry: Boolean;
+    function LoadNextBatchEntry(out Reservation: THandle): Boolean;
     function MakeZBufFilename(const Filename: string): String;
   protected
     procedure WmThreadReady(var Msg: TMessage); message WM_ThreadReady;
@@ -1510,13 +1510,15 @@ begin
   ProcessNextBatchEntry;
 end;
 
-function TMCForm.LoadNextBatchEntry: Boolean;
+function TMCForm.LoadNextBatchEntry(out Reservation: THandle): Boolean;
+const
+  DeleteAccess = $00010000;
 var
   Entry: TBatchEntry;
-  Reservation: THandle;
   LastError: DWORD;
 begin
   Result := False;
+  Reservation := INVALID_HANDLE_VALUE;
   while FCurrBatchWorkList.Count > 0 do begin
     Entry := TBatchEntry(FCurrBatchWorkList[0]);
     if NetworkRenderCBx.Checked and FileExists(Entry.OutputImageFilename) then begin
@@ -1530,7 +1532,7 @@ begin
     if NetworkRenderCBx.Checked then begin
       // Only reserve a valid scene. Another worker may have claimed it during the load.
       // LCL dialog paths are UTF-8, independent of the Windows ANSI code page.
-      Reservation := Windows.CreateFileW(PWideChar(UTF8Decode(Entry.OutputImageFilename)), GENERIC_WRITE,
+      Reservation := Windows.CreateFileW(PWideChar(UTF8Decode(Entry.OutputImageFilename)), GENERIC_WRITE or DeleteAccess,
         0, nil, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
       if Reservation = INVALID_HANDLE_VALUE then begin
         LastError := GetLastError;
@@ -1538,13 +1540,36 @@ begin
         FCurrBatchWorkList.Delete(0);
         Continue;
       end;
-      CloseHandle(Reservation);
     end;
     Exit(True);
   end;
 end;
 
+function SetBatchFileInformation(Handle: THandle; InfoClass: DWORD;
+  Info: Pointer; Size: DWORD): BOOL; stdcall; external 'kernel32.dll' name 'SetFileInformationByHandle';
+
 procedure TMCForm.ProcessNextBatchEntry;
+var
+  Reservation: THandle;
+
+  procedure ReleaseReservation;
+  const
+    FileDispositionInfo = 4;
+  var
+    DeleteOnClose: Byte;
+  begin
+    if Reservation = INVALID_HANDLE_VALUE then Exit;
+    try
+      // Discard only our own claim if rendering never started.
+      if not Timer1.Enabled then begin
+        DeleteOnClose := 1;
+        if not SetBatchFileInformation(Reservation, FileDispositionInfo,
+            @DeleteOnClose, SizeOf(DeleteOnClose)) then RaiseLastOSError;
+      end;
+    finally
+      CloseHandle(Reservation);
+    end;
+  end;
 
   procedure FinishBatch;
   begin
@@ -1555,21 +1580,20 @@ procedure TMCForm.ProcessNextBatchEntry;
   end;
 begin
   try
-    if not LoadNextBatchEntry then begin
-      FinishBatch;
-      Exit;
+    if not LoadNextBatchEntry(Reservation) then Exit;
+    FBatchCurrRayCount := 0;
+    Button3Click(nil);
+    BringToFront2(Self.Handle);
+    FT0 := DateUtils.MilliSecondsBetween(Now, 0);
+    RefreshBatchGrid;
+    Button2Click(nil);
+  finally
+    try
+      ReleaseReservation;
+    finally
+      if not Timer1.Enabled then FinishBatch;
     end;
-  except
-    FinishBatch;
-    raise;
   end;
-  FBatchCurrRayCount := 0;
-  Button3Click(nil);
-  BringToFront2(Self.Handle);
-  FT0 := DateUtils.MilliSecondsBetween(Now, 0);
-  RefreshBatchGrid;
-  Button2Click(nil);
-  if not Timer1.Enabled then FinishBatch;
 end;
 
 procedure TMCForm.WithZBufferCbxClick(Sender: TObject);
