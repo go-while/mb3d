@@ -164,6 +164,32 @@ begin
   Check(FiniteLog, '_SinhX logarithm after repeated squaring');
   Check(FiniteRoot, '_HopSqrtX root after repeated squaring');
   Check(OK1, '_asdamTrans after repeated squaring');
+  // Win32 CW $027F. A last-bit radius difference can change a later
+  // escape or the normal selected after the surface search.
+  It := Default(TIteration3Dext);
+  It.x := 9/4;
+  It.y := -7/4;
+  It.z := -23/16;
+  It.w := 11/8;
+  It.bFirstIt := 2;
+  It.VaryScale := -15/16;
+  It.J1 := 7/8;
+  It.J2 := -5/32;
+  It.J3 := 3/16;
+  Run('ABoxVaryScale2', 1);
+  Check((PQWord(@It.x)^ = QWord($3FF9CA9BA7D08EEA)) and
+        (PQWord(@It.y)^ = QWord($3FE295374FA11DD3)) and
+        (PQWord(@It.z)^ = QWord($3FFD87DE3995418D)) and
+        (PQWord(@It.w)^ = QWord($C010369606BEC481)), 'ABoxVaryScale2 powers');
+  It := Default(TIteration3Dext);
+  It.x := 15/64;
+  It.y := -1/8;
+  It.z := -29/64;
+  It.w := 9/8;
+  Run('Riemann2', 1);
+  Check((PQWord(@It.x)^ = QWord($3FED93AA156CF8C5)) and
+        (PQWord(@It.y)^ = QWord($BFC492B86802EA33)) and
+        (PQWord(@It.z)^ = QWord($BFC4BCC2F32BAF6E)), 'Riemann2 shifted radius');
   Check(OK2, 'Benesi2Pow6 after repeated squaring');
 end;
 

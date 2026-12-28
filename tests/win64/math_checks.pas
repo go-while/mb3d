@@ -158,6 +158,11 @@ begin
   MakeWNormalsFromDVec(TPLNormals(@Pixel), @V);
   Check((Pixel.NormalX = 19660) and (Pixel.NormalY = -26214) and
         (Pixel.NormalZ = 0) and (Pixel.RoughZposFine = $A55A), 'pack double normal');
+  V := MakeVec(NaN, 1, 0);
+  MakeWNormalsFromDVec(TPLNormals(@Pixel), @V);
+  Check((Pixel.NormalX = Low(SmallInt)) and (Pixel.NormalY = Low(SmallInt)) and
+        (Pixel.NormalZ = Low(SmallInt)) and (Pixel.RoughZposFine = $A55A),
+        'invalid normal sentinel and adjacent data');
   SVecToNormals(N, @Pixel);
   Check((Pixel.NormalX = 0) and (Pixel.NormalY = -19660) and
         (Pixel.NormalZ = 26214) and (Pixel.RoughZposFine = $A55A), 'pack single normal');

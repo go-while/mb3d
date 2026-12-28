@@ -153,6 +153,7 @@ var
   {$if defined(CPUX86_64) and defined(WIN64)}
   var
     Scale, OffsetValue, Folded: Double;
+    SavedCW, TargetCW: Word;
   begin
     // Win64 Extended is Double. Keep the angle on the x87 stack through
     // FSIN, as rounding it first loses precision when 1 - Factor is small.
@@ -161,6 +162,7 @@ var
     {$push}
     {$asmmode intel}
     asm
+      mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
       fld V
       fmul Scale
       fadd Shift
@@ -169,6 +171,7 @@ var
       fadd OffsetValue
       fabs
       fstp Folded
+      fnclex; fldcw SavedCW
     end;
     {$pop}
     Result := Folded;
@@ -181,6 +184,27 @@ var
     if (Abs(Angle) < 9223372036854775808.0) or IsInfinite(Angle) then
       Angle := Sin(Angle);
     Result := Abs(Abs(Angle) + OptionD(P, 100));
+  end;
+  {$endif}
+
+  {$if defined(CPUX86_64) and defined(WIN64)}
+  function ShiftRadius(Value, Multiplier, Power, Shift: Double): Double;
+  var
+    Radius: Double;
+    SavedCW, TargetCW: Word;
+  begin
+    // Keep FYL2X and its single FPREM reduction in the original order.
+    {$push}
+    {$asmmode intel}
+    asm
+      mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+      fld Multiplier; fmul Power; fld Value; fabs; fyl2x
+      fld1; fld st(1); fprem; f2xm1; faddp st(1),st(0)
+      fscale; fstp st(1); fadd Shift; fstp Radius
+      fnclex; fldcw SavedCW
+    end;
+    {$pop}
+    Result := Radius;
   end;
   {$endif}
 
@@ -207,11 +231,15 @@ begin
   Weight := Sqr(Extended(S)) + Sqr(Extended(T)) + 1;
   S := Fold(S, OptionD(P, 76));
   T := Fold(T, OptionD(P, 84));
+  {$if defined(CPUX86_64) and defined(WIN64)}
+  SavedR := ShiftRadius(SavedR, Weight, OptionD(P, 60), OptionD(P, 68));
+  {$else}
   // The x87 power uses a logarithm and a fractional remainder. An infinite
   // logarithmic product has an undefined remainder.
   Exponent := Ln(Abs(Extended(SavedR))) * (Extended(Weight) * OptionD(P, 60));
   if IsInfinite(Exponent) then SavedR := NaN
   else SavedR := Exp(Exponent) + OptionD(P, 68);
+  {$endif}
   Factor := K[1] / (Sqr(Extended(S)) + Sqr(Extended(T)) + 1);
   Weight := Factor;
   z := Extended(SavedR) * S * Weight;

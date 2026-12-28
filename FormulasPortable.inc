@@ -3,22 +3,47 @@
 
 procedure CalcSmoothIterations(PIt3D: TPIteration3D; n: Integer);
 var
-  D, Previous: Double;
+  Current, Previous, Half, Eps: Double;
+  StopLog, Multiplier, CountValue: Single;
+  Count: Integer;
+  PrevBits: Cardinal;
+  TargetCW, SavedCW: Word;
 begin
   with ExtIteration(PIt3D)^ do
   begin
-    SmoothItD := ItResultI;
-    if (Rout <= 1) or (Rout = Rold) then Exit;
-    D := Ln(0.5 * Ln(Rout));
-    if Rold < 1 then
-      SmoothItD := ItResultI + LNRStop - D * fHln[n]
-    else if Rold > 1 then
-    begin
-      Previous := Ln(0.5 * Ln(Rold));
-      if D <> Previous then
-        SmoothItD := ItResultI + (LNRStop - D) / (D - Previous + d1em100);
+    Count := ItResultI;
+    SmoothItD := Count;
+    Current := Rout;
+    Previous := Rold;
+    PrevBits := PCardinal(PByte(@Previous) + 4)^;
+    if PInteger(PByte(@Current)+4)^ <= $3FF00000 then Exit;
+    StopLog := LNRStop;
+    Multiplier := fHln[n];
+    Half := s05;
+    Eps := d1em100;
+    {$push}
+    {$asmmode intel}
+    asm
+      mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+      fldln2; fld Current; fyl2x; fmul Half
+      fldln2; fxch st(1); fyl2x
+      cmp PrevBits,$3FF00000
+      jae @@interpolate
+      fmul Multiplier
+      fild Count; fadd StopLog; fsubrp st(1),st(0)
+      jmp @@store
+    @@interpolate:
+      fldln2; fld Previous; fyl2x; fmul Half
+      fldln2; fxch st(1); fyl2x
+      fsubr st(0),st(1)
+      fld StopLog; fsubrp st(2),st(0)
+      fadd Eps; fdivp st(1),st(0); fiadd Count
+    @@store:
+      fstp CountValue
+      fnclex; fldcw SavedCW
     end;
-    // At Rold = 1 the interpolation term tends to zero.
+    {$pop}
+    SmoothItD := CountValue;
   end;
 end;
 

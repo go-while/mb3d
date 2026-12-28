@@ -88,7 +88,11 @@ var v: TVec3D;
     i: Integer;
 begin
     v := NormaliseVectorTo(32767, PDVec^);
-    for i := 0 to 2 do PsiLight^[i] := Round(v[i]);
+    // The i386 FISTP word instruction stores -32768 for an invalid
+    // component. Rounding first to Int64 would truncate that to zero.
+    for i := 0 to 2 do
+      if IsNan(v[i]) then PsiLight^[i] := Low(SmallInt)
+      else PsiLight^[i] := Round(v[i]);
 end;
 
 procedure SVecToNormals(const sv: TSVec; pn: Pointer);

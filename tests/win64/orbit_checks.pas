@@ -5,7 +5,7 @@ program orbit_checks;
 
 { Use the application's Lazarus unit paths and defines on both targets.
   The i386 build exercises the original formula assembly. }
-uses Interfaces, SysUtils, TypeDefinitions, formulas, CustomFormulas;
+uses Interfaces, SysUtils, Math, TypeDefinitions, formulas, CustomFormulas, DivUtils, Calc;
 
 var
   CF: TCustomFormula;
@@ -187,6 +187,61 @@ begin
   CheckBoxStep(Name + ' outer', S, 3, -1.5, 0.75, -1, -0.5, 0.75, S);
 end;
 
+procedure CheckSmoothLimits;
+var
+  Bits: Cardinal;
+begin
+  It := Default(TIteration3Dext);
+  It.ItResultI := 61;
+  It.LNRStop := 0;
+  It.Rold := 4;
+  It.Rout := 4;
+  CalcSmoothIterations(@It.C1, 0);
+  Move(It.SmoothItD, Bits, 4);
+  Check(Bits = $7F800000, 'equal escape radii with positive interpolation');
+  It.Rold := 16;
+  It.Rout := 16;
+  CalcSmoothIterations(@It.C1, 0);
+  Move(It.SmoothItD, Bits, 4);
+  Check(Bits = Cardinal($FF800000), 'equal escape radii with negative interpolation');
+  It.Rold := 0;
+  It.Rout := 1 + 1/4194304;
+  It.fHln[0] := 2;
+  CalcSmoothIterations(@It.C1, 0);
+  Check(It.SmoothItD = 61, 'legacy high word near the unit radius');
+end;
+
+procedure CheckLightFields;
+var
+  MCT: TMCTparameter;
+  Light: TsiLight5;
+  Sample: Single;
+  Value: Word;
+begin
+  {$ifdef CPUI386}
+  // The non-SSE fallback has a different rule for unordered inputs.
+  if not SupportSSE then Exit;
+  {$endif}
+  Sample := NaN;
+  Value := 1;
+  MinMaxClip15bit(Sample, Value);
+  Check(Value = 32767, 'invalid smooth gradient');
+  Sample := -Infinity;
+  MinMaxClip15bit(Sample, Value);
+  Check(Value = 0, 'negative infinite smooth gradient');
+  MCT := Default(TMCTparameter);
+  It := Default(TIteration3Dext);
+  Light := Default(TsiLight5);
+  MCT.mPsiLight := @Light;
+  MCT.pIt3Dext := @It;
+  It.OTrap := NaN;
+  RMdoColor(@MCT);
+  Check(Light.OTrap = 32767, 'invalid orbit trap');
+  It.OTrap := 1.5;
+  RMdoColor(@MCT);
+  Check(Light.OTrap = 6144, 'ordinary orbit trap');
+end;
+
 procedure CheckEscape;
 var
   D, Smooth: Double;
@@ -218,6 +273,8 @@ begin
   CheckBoxScale(2);
   CheckBoxScale(-2);
   CheckEscape;
+  CheckSmoothLimits;
+  CheckLightFields;
   FreeCF(@CF);
   WriteLn('PASS all eight built-ins and Amazing Box DE, pointer bytes=', SizeOf(Pointer));
 end.

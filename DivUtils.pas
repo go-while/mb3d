@@ -837,8 +837,9 @@ asm
 end;
 {$else}
 begin
+  // Match MINSS with the upper limit as its second operand on i386.
   if s <= 0 then w := 0
-  else if s >= 32767 then w := 32767
+  else if (s >= 32767) or IsNan(s) then w := 32767
   else w := Round(s);
 end;
 {$endif}

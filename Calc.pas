@@ -1330,7 +1330,7 @@ begin
               s2 := (Pi + ArcSinSafe(z / Radius) * 2) * 5215;
               MinMaxClip15bit(s2, pMCTparas.mPsiLight.SIgradient);
             end;
-        else s := Clamp01D(OTrap * 0.125) * 32768;
+        else s := OTrap * 4096;
       end;
       MinMaxClip15bit(s, pMCTparas.mPsiLight.OTrap);
     end;

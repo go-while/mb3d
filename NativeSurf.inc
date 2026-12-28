@@ -181,10 +181,62 @@ begin
   SurfApply(X, Y, Z, W, It^.VaryScale / R, It);
 end;
 
+function VaryScaleRadius(X, Y, Z, AxisPower, RadiusPower: Double): Double;
+{$if defined(CPUX86_64) and defined(WIN64)}
+var
+  Axis: TVec3D;
+  Values: PDouble;
+  Radius: Double;
+  SavedCW, TargetCW: Word;
+begin
+  // The original uses exp(power * ln(abs(value))) with an x87 exponent
+  // range. Preserve the three powers until the outer power has run.
+  Axis[0] := X;
+  Axis[1] := Y;
+  Axis[2] := Z;
+  Values := @Axis[0];
+  {$push}
+  {$asmmode intel}
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r10, Values
+    mov ecx, 3
+    fldz
+  @@Axis:
+    fld AxisPower
+    fld qword ptr [r10+rcx*8-8]
+  @@Power:
+    fabs; fldln2; fxch st(1); fyl2x
+    fmulp st(1),st(0); fldl2e; fmulp st(1),st(0)
+    fld st(0); frndint; fsub st(1),st(0); fxch st(1)
+    f2xm1; fld1; faddp st(1),st(0); fscale; fstp st(1)
+    test ecx,ecx
+    jz @@Done
+    faddp st(1),st(0)
+    dec ecx
+    jnz @@Axis
+    fld RadiusPower
+    fxch st(1)
+    jmp @@Power
+  @@Done:
+    fstp Radius
+    fnclex; fldcw SavedCW
+  end ['rcx','r10'];
+  {$pop}
+  Result := Radius;
+end;
+{$else}
+begin
+  Result := Exp(Ln(Abs(Z)) * AxisPower) + Exp(Ln(Abs(Y)) * AxisPower)
+          + Exp(Ln(Abs(X)) * AxisPower);
+  Result := Exp(Ln(Result) * RadiusPower);
+end;
+{$endif}
+
 procedure NativeABoxVaryScale2(var X, Y, Z, W: Double; It: TPIteration3D);
 var
   P: Pointer;
-  Fold, AxisPower, R, M: Double;
+  Fold, R, M: Double;
 
   function FoldAxis(V: Double): Double;
   begin
@@ -204,10 +256,7 @@ begin
   if (X = 0) or (Y = 0) or (Z = 0) then M := OptionD(P, 24)
   else
   begin
-    AxisPower := OptionD(P, 64);
-    R := Exp(Ln(Abs(Z)) * AxisPower) + Exp(Ln(Abs(Y)) * AxisPower)
-       + Exp(Ln(Abs(X)) * AxisPower);
-    R := Exp(Ln(R) * OptionD(P, 56));
+    R := VaryScaleRadius(X, Y, Z, OptionD(P, 64), OptionD(P, 56));
     M := SurfMultiplier(P, R, It^.VaryScale);
   end;
   SurfApply(X, Y, Z, W, M, It);
