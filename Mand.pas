@@ -846,10 +846,12 @@ begin
       end
       else if s = '.M3P' then
       begin
-        LoadParameter(MHeader, StrPas(Dateiname), True);
-        AllPresetsUp;
-        OutMessage('Parameters loaded, press "Calculate 3D" to render.');
-        ClearScreen;
+        if LoadParameter(MHeader, StrPas(Dateiname), True) then
+        begin
+          AllPresetsUp;
+          OutMessage('Parameters loaded, press "Calculate 3D" to render.');
+          ClearScreen;
+        end;
       end
       else if s = '.M3A' then
       begin
@@ -3234,10 +3236,12 @@ begin
       s := UpperCase(ExtractFileExt(ParamStr(1)));
       if s = '.M3P' then
       begin
-        LoadParameter(MHeader, ParamStr(1), True);
-        AllPresetsUp;
-        OutMessage('Parameters loaded, press "Calculate 3D" to render.');
-        ClearScreen;
+        if LoadParameter(MHeader, ParamStr(1), True) then
+        begin
+          AllPresetsUp;
+          OutMessage('Parameters loaded, press "Calculate 3D" to render.');
+          ClearScreen;
+        end;
         bStartTimer := False;
       end
       else if s = '.M3I' then
