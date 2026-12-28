@@ -3475,7 +3475,14 @@ begin
   end
   else Inc(Idle);
   Result := Idle > 116;
-  if Result then It^.ItResultI := It^.maxIt;
+  if Result then
+    with ExtIteration(It)^ do
+    begin
+      // Numerical DE and coloring consume these even at the iteration cap.
+      ItResultI := maxIt;
+      Rout := 0;
+      if CalcSIT then SmoothItD := maxIt;
+    end;
 end;
 {$endif}
 
@@ -3510,10 +3517,12 @@ begin
           end;
           bTmp := nHybrid[n] and $7FFFFFFF;
           if bTmp > 0 then PVar := fHPVar[n];
+          {$ifdef MB3D_I386_FORMULAS}
           if (bTmp <= 0) and (n = iStartFrom) then begin
             ItResultI := maxIt;  // no valid formula, treat as inside
             Exit;
           end;
+          {$endif}
         end;
         fHybrid[n](x, y, z, w, PIteration3D);
         Dec(bTmp);

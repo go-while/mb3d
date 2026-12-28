@@ -5,7 +5,7 @@ program stock_checks;
 {$ifndef CPU64}{$fatal This check exercises Win64 stock dispatch only}{$endif}
 
 uses Interfaces, SysUtils, Classes, Math, TypeDefinitions, Math3D, DivUtils, FileHandling,
-     CustomFormulas, formulas;
+     CustomFormulas, formulas, Calc;
 
 procedure Check(OK: Boolean; const What: String);
 begin
@@ -192,6 +192,9 @@ var
   Addon: THeaderCustomAddon;
   Loop: Integer;
   D: Double;
+  Escaped: Boolean;
+  Power: array[0..2] of Double;
+  M: TMCTparameter;
 
   procedure Prepare(const Name: String);
   begin
@@ -258,12 +261,67 @@ begin
   Check((It.nHybrid[1] = 0) and (It.nHybrid[2] = 2), 'high repeat count');
   FreeCF(@CF);
 
+  // A disabled F1 is a valid repeat point. F2 skips both powers on its
+  // first visit, then enables F3 and F4 on its second visit.
+  Prepare('_CondItcountSwX2');
+  Values[0] := 2; Values[1] := 3; Values[2] := 0;
+  Values[3] := 1; Values[4] := 1;
+  Values[5] := 2; Values[6] := 4; Values[7] := 0;
+  Values[8] := 1; Values[9] := 1;
+  FillCustomVBufWithVars(@CF, Values);
+  It.nHybrid[0] := 0;
+  It.nHybrid[1] := Low(Integer) + 1;
+  It.fHybrid[1] := It.fHybrid[0];
+  It.fHPVar[1] := It.fHPVar[0];
+  Power[0] := 1;
+  for Loop := 2 to 3 do
+  begin
+    It.fHybrid[Loop] := ThybridIteration2(@HybridItIntPow2);
+    It.fHPVar[Loop] := @Power[2];
+    It.nHybrid[Loop] := 1;
+  end;
+  It.C1 := 2;
+  It.MaxIt := 8;
+  It.RStop := 256;
+  It.EndTo := 3;
+  doHybridPas(@It.C1);
+  Escaped := (It.ItResultI = 2) and (It.x = 38);
+  FreeCF(@CF);
+
+  Prepare('_CondItcountR');
+  Values[0] := 3; Values[1] := 4;
+  FillCustomVBufWithVars(@CF, Values);
+  It.EndTo := 1;
+  It.C1 := 2;
+  It.RStop := 256;
+  It.MaxIt := 8;
+  It.CalcSIT := True;
+  It.SmoothItD := 17;
+  M := Default(TMCTparameter);
+  M.mMandFunction := doHybridPas;
+  M.dRStop := 256;
+  M.RStop3D := 4096;
+  M.mctDEoffset := 0.001;
+  M.mctDEoffset006 := M.mctDEoffset * 0.06;
+  M.dDEscale := 0.0625;
+  M.msDEstop := 0.5;
+  D := CalcDEnoADE(@It, @M);
+  Writeln('Selector repeat ', Escaped, ' stalled DE ', D, ' smooth ', It.SmoothItD);
+  Check(Escaped, 'disabled first slot interrupted the second selector visit');
+  Check((D = 0.125) and (It.Rout = 0), 'stalled numerical distance');
+  Check(It.SmoothItD = 8, 'stalled smooth iteration count');
+  FreeCF(@CF);
+
   Prepare('_CondItcountSwitch');
   It.EndTo := 1;
   It.MaxIt := 8;
   It.RStop := 1024;
   for Loop := 0 to 3 do
   begin
+    It.C1 := 2;
+    It.SMatrix4[0,0] := 1;
+    It.CalcSIT := True;
+    It.SmoothItD := 17;
     It.nHybrid[1] := 2;
     D := 0;
     case Loop of
@@ -273,7 +331,8 @@ begin
       3: D := doHybrid4DDEPas(@It.C1);
     end;
     Check((D = 0) and (It.ItResultI = It.MaxIt) and (It.bFirstIt > 100)
-      and (It.nHybrid[1] = 0), 'idle orbit bound');
+      and (It.nHybrid[1] = 0) and (It.Rout = 0) and (It.SmoothItD = 8),
+      'idle orbit bound, distance and coloring');
   end;
   FreeCF(@CF);
 end;
