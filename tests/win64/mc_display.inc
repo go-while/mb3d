@@ -1,6 +1,27 @@
 // Include in a disposable desktop build. Supply a v18 scene as mc-scene.txt.
+type
+  TMCImportProbe = class
+    procedure KeepSceneColors(Data: PtrInt);
+  end;
+
+procedure TMCImportProbe.KeepSceneColors(Data: PtrInt);
+var
+  Dialog: TForm;
+  C: TControl;
+begin
+  Dialog := Screen.ActiveForm;
+  if (Dialog = nil) or not (fsModal in Dialog.FormState) then Exit;
+  for C in Dialog.GetEnumeratorControls do
+    if Pos('The amount of added diffuse and specular colors', C.Caption) > 0 then
+    begin
+      Dialog.ModalResult := mrNo;
+      Exit;
+    end;
+end;
+
 procedure CheckMCDisplay;
 var
+  ImportProbe: TMCImportProbe;
   LogFile: TextFile;
   Scene: TStringList;
   SceneTitle: string;
@@ -91,6 +112,7 @@ begin
   Failures := 0;
   DC := Windows.GetDC(0);
   Scene := TStringList.Create;
+  ImportProbe := TMCImportProbe.Create;
   try
     Mand3DForm.Show;
     for I := 1 to 15 do Pump;
@@ -114,6 +136,7 @@ begin
       Left := 35;
       Top := 60;
       BringToFront;
+      Application.QueueAsyncCall(ImportProbe.KeepSceneColors, 0);
       Button3Click(nil);
       WriteLn(LogFile, SceneTitle, ' ', MCparas.Width, ' x ', MCparas.Height);
       Flush(LogFile);
@@ -155,6 +178,8 @@ begin
       Check(Mismatch = 0, 'visible MC and canvas match raw pixels');
     end;
   finally
+    Application.RemoveAsyncCalls(ImportProbe);
+    ImportProbe.Free;
     Scene.Free;
     Windows.ReleaseDC(0, DC);
     CloseFile(LogFile);
