@@ -90,6 +90,7 @@ end;
 {$I NativeRotations.inc}
 {$I NativeCycles.inc}
 {$I NativeSpatial.inc}
+{$I NativeGeneral.inc}
 {$I NativeBoxes.inc}
 {$I NativeBoxVariants.inc}
 {$I NativePowers.inc}
@@ -123,7 +124,13 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..340] of TNativeFormula = (
+  Stock: array[0..343] of TNativeFormula = (
+    (Name: '_PartlyJuliaR'; DE: -1; Apply: NativePartlyJuliaR;
+     Digest: 'C1CD7D51EFEF0AED3126283BAE3682AFC990B16EAA800980989DB2C098444D26'),
+    (Name: '_GenCWarp'; DE: -1; Apply: NativeGenCWarp;
+     Digest: '4E0C796AE46F27E1932DC605139A76B0AF284D9483E5FC75431A8FCAE019F81C'),
+    (Name: 'General'; DE: 0; Apply: NativeGeneral;
+     Digest: '211D1068B045A6E5DFCDD45A3B039E39A6A059FB80A3C8883E5EF1C4F8DC45B8'),
     (Name: '_BStellahedron_F_Sphere'; DE: -1; Apply: NativeBStellahedronFSphere;
      Digest: 'E46E3F399D76067CF434E093954392FA1B4711DF5B68704F7406E3F679D42992'),
     (Name: '_FoldingIcosa'; DE: -1; Apply: NativeFoldingIcosa;

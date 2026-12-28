@@ -1030,6 +1030,12 @@ begin
     0.234375, -0.125, -0.453125, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
   Probe('_FoldingTetraKaleid', -1, 3, 1, 0,
     0.453125, 0.234375, 0.125, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('_PartlyJuliaR', -1, 11, 0, 0,
+    0.234375, -0.125, -0.453125, 1.125, 0.33815133587532653, -0.06038416712059402, 0.07246100054471283, -0.8125, -0.4375);
+  Probe('_GenCWarp', -1, 10, 1, 0,
+    0.234375, -0.125, -0.453125, 1.125, -0.013116992881074943, 0.08279286730335962, 0.9045267260404449, -0.8125, -0.4375);
+  Probe('General', 0, 11, 1, 0,
+    0.8768710072140166, -0.15809376921631077, 0.1926627638104037, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
   {$I expression_checks.inc}
   // Source examples use results from the original Pascal procedures.
   IniDirs[3] := 'EM_JIT_M3Formulas';
@@ -1119,5 +1125,5 @@ begin
   CheckCountChanges;
   CheckSourceExample;
   CheckOptionRanges;
-  Writeln('PASS 341 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
+  Writeln('PASS 344 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
 end.
