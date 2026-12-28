@@ -3165,6 +3165,32 @@ begin
  //   NormaliseQuat(Result);
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64)}
+// Match the i386 Math.ArcCos used for the tangent basis. FPATAN
+// takes both operands directly, without rounding their quotient.
+{$push}
+{$asmmode intel}
+function NormalAngle(const C: Double): Double;
+var
+  S, X: Double;
+begin
+  if (C > dNearOne) or (C < dNearMinusOne) then
+    Exit(ArcCosSafe(C));
+  X := C;
+  S := Sqrt((1 - C) * (1 + C));
+  asm
+    lea rax, S
+    lea rdx, X
+    fld qword ptr [rax]
+    fld qword ptr [rdx]
+    fpatan
+    fstp qword ptr [rax]
+  end;
+  Result := S;
+end;
+{$pop}
+{$endif}
+
 procedure CreateXYVecsFromNormals(N, VX, VY: TPVec3D);
 var cosA, sinA, d, d1: Double;
 begin
@@ -3179,7 +3205,11 @@ begin
       VY[0] := 0;
       VY[2] := 0;
     end else begin
+{$if defined(CPUX86_64) and defined(WIN64)}
+      SinCosD(NormalAngle(-N[2] / Sqrt(d + Sqr(N[2]) + d1em100)) * 0.5, sinA, cosA);
+{$else}
       SinCosD(ArcCosSafe(-N[2] / Sqrt(d + Sqr(N[2]) + d1em100)) * 0.5, sinA, cosA);
+{$endif}
       sinA := sinA / Sqrt(d);
       d := -N[1] * sinA;
       d1 := N[0] * sinA;

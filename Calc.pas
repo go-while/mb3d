@@ -821,6 +821,37 @@ asm
 end;
 {$endif}
 
+{$if defined(CPUX86_64) and defined(WIN64)}
+// The i386 compiler keeps these real literals in 80-bit form even in
+// the SSE2 build. A single ulp can move a sample across a fold.
+type
+  TNormalFactor = packed array[0..4] of Word;
+const
+  NormalSpacing: TNormalFactor = ($999A,$9999,$9999,$9999,$3FFC); // 0.15
+  GridSpacing:   TNormalFactor = ($D289,$E0DE,$930B,$AAA9,$3FFF); // 1.3333
+  SampleWeight:  TNormalFactor = ($CCCD,$CCCC,$CCCC,$CCCC,$3FFC); // 0.2
+
+{$push}
+{$asmmode intel}
+function ScaleNormalSample(Scale: Double; const Factor: TNormalFactor): Double;
+var
+  Value: Double;
+  P: Pointer;
+begin
+  Value := Scale;
+  P := @Factor;
+  asm
+    mov rax, P
+    lea rdx, Value
+    fld tbyte ptr [rax]
+    fmul qword ptr [rdx]
+    fstp qword ptr [rdx]
+  end;
+  Result := Value;
+end;
+{$pop}
+{$endif}
+
 procedure RMCalculateNormals(pMCTparas: PMCTparameter; var NN: Single);
 var itmp, iy, ix, SmoothN: Integer;
  //   bIR: LongBool;
@@ -839,7 +870,11 @@ begin
     //  end;   }
  //     if not IsCustomDE then Inc(pIt3Dext.maxIt, 4);   //test
       pIt3Dext.CalcSIT := True;
+{$if defined(CPUX86_64) and defined(WIN64)}
+      Noffset := ScaleNormalSample(MinCS(1, DEstop) * (1 + mZZ * mctDEstopFactor), NormalSpacing);
+{$else}
       Noffset := MinCS(1, DEstop) * (1 + mZZ * mctDEstopFactor) * 0.15;
+{$endif}
       mCopyVec(@CT1, @pIt3Dext.C1);
       dNN := CalcDE(pIt3Dext, pMCTparas);
       NN := pIt3Dext.SmoothItD;   //for coloring
@@ -847,7 +882,11 @@ begin
       if iSmNormals = 8 then
       begin
         ClearDVec(N);
+{$if defined(CPUX86_64) and defined(WIN64)}
+        StepSNorm := ScaleNormalSample(Noffset, GridSpacing);
+{$else}
         StepSNorm := Noffset * 1.3333;
+{$endif}
         for itmp := -2 to 2 do
           for iy := -2 to 2 do
             for ix := -2 to 2 do
@@ -890,7 +929,11 @@ begin
           mCopyAddVecWeight(@pIt3Dext.C1, @CT1, @Vgrads[1], -Noffset);
           dNN := dNN + CalcDE(pIt3Dext, pMCTparas);
           mAddVecWeight(@pIt3Dext.C1, @Vgrads[1], 2 * Noffset);
+{$if defined(CPUX86_64) and defined(WIN64)}
+          dNN := ScaleNormalSample(dNN + CalcDE(pIt3Dext, pMCTparas), SampleWeight);
+{$else}
           dNN := (dNN + CalcDE(pIt3Dext, pMCTparas)) * 0.2;
+{$endif}
         end;
         SmoothN := iSmNormals;
         StepSNorm := Noffset * 3 / (SmoothN + s05);
@@ -957,7 +1000,11 @@ var itmp, SmoothN, iy, ix: Integer;
 begin
     with pMCTparas^ do
     begin
+{$if defined(CPUX86_64) and defined(WIN64)}
+      Noffset :=  ScaleNormalSample(MinCS(1, DEstop) * (1 + mZZ * mctDEstopFactor), NormalSpacing);
+{$else}
       Noffset :=  MinCS(1, DEstop) * (1 + mZZ * mctDEstopFactor) * 0.15;
+{$endif}
       pIt3Dext.CalcSIT := True;
       mCopyVec(@CT1, @pIt3Dext.C1);
       mMandFunction(@pIt3Dext.C1);
@@ -965,7 +1012,11 @@ begin
       if iSmNormals = 8 then
       begin
         ClearDVec(N);
+{$if defined(CPUX86_64) and defined(WIN64)}
+        StepSNorm := ScaleNormalSample(Noffset, GridSpacing);
+{$else}
         StepSNorm := Noffset * 1.3333;
+{$endif}
         for itmp := -2 to 2 do
           for iy := -2 to 2 do
             for ix := -2 to 2 do
@@ -1017,7 +1068,11 @@ begin
         NN := NN + pIt3Dext.SmoothItD;
         mAddVecWeight(@pIt3Dext.C1, @Vgrads[1], 2 * Noffset);
         mMandFunction(@pIt3Dext.C1);
+{$if defined(CPUX86_64) and defined(WIN64)}
+        NN := ScaleNormalSample(NN + pIt3Dext.SmoothItD, SampleWeight);
+{$else}
         NN := (NN + pIt3Dext.SmoothItD) * 0.2;
+{$endif}
 
         SmoothN := iSmNormals;
         StepSNorm := Noffset * 3 / (SmoothN + s05);

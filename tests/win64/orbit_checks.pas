@@ -5,7 +5,7 @@ program orbit_checks;
 
 { Use the application's Lazarus unit paths and defines on both targets.
   The i386 build exercises the original formula assembly. }
-uses Interfaces, SysUtils, Math, TypeDefinitions, formulas, CustomFormulas, DivUtils, Calc;
+uses Interfaces, SysUtils, Math, TypeDefinitions, Math3D, formulas, CustomFormulas, DivUtils, Calc;
 
 var
   CF: TCustomFormula;
@@ -47,6 +47,71 @@ begin
   T := Re * X - Im * Y;
   Im := Re * Y + Im * X;
   Re := T;
+end;
+
+// The sample at +Z is the first off-center evaluation in both normal
+// calculations. Read its argument before any smoothing or packing.
+var
+  PositiveZ: Double;
+
+function SampleDistance(P: TPIteration3Dext; Params: Pointer): Double;
+begin
+  if P.C3 > 0 then PositiveZ := P.C3;
+  Result := P.C3;
+end;
+
+procedure SampleSmooth(P: TPIteration3D);
+begin
+  if P.C3 > 0 then PositiveZ := P.C3;
+  P.SmoothItD := P.C3;
+end;
+
+procedure CheckNormalStep;
+const
+  Expected: QWord = $3FDCCCCCCCCCCCCD; // 0.45
+  // BulboxCut at pixel (56, 48) of the 96 by 72 reference.
+  Direction: array[0..2] of QWord = (
+    $C0394F9408000000, $C036E6D3C0000000, $C00A3D8BC0000000);
+var
+  M: TMCTparameter;
+  Light: TsiLight5;
+  Point: TIteration3Dext;
+  NN: Single;
+  Bits: QWord;
+  N, VX, VY: TVec3D;
+  CW: Word;
+  J: Integer;
+begin
+  M := Default(TMCTparameter);
+  Point := Default(TIteration3Dext);
+  Light := Default(TsiLight5);
+  M.pIt3Dext := @Point;
+  M.mPsiLight := @Light;
+  M.CalcDE := SampleDistance;
+  M.mMandFunction := SampleSmooth;
+  for J := 0 to 2 do M.Vgrads[J,J] := 1;
+  M.DEstop := 1;
+  M.mZZ := 2;
+  M.mctDEstopFactor := 1;
+  CW := Get8087CW;
+  Set8087CW($027F);
+  try
+    PositiveZ := 0;
+    RMCalculateNormals(@M, NN);
+    Move(PositiveZ, Bits, SizeOf(Bits));
+    Check(Bits = Expected, 'DE normal step');
+    PositiveZ := 0;
+    RMCalculateNormalsOnSmoothIt(@M, NN);
+    Move(PositiveZ, Bits, SizeOf(Bits));
+    Check(Bits = Expected, 'smooth normal step');
+    Move(Direction[0], N[0], SizeOf(Direction));
+    CreateXYVecsFromNormals(@N, @VX, @VY);
+    Move(VX[0], Bits, SizeOf(Bits));
+    Check(Bits = $3FE01684826B28C8, 'surface tangent');
+    Check((Point.C1 = 0) and (Point.C2 = 0) and (Point.C3 = 0), 'normal origin');
+  finally
+    Set8087CW(CW);
+  end;
 end;
 
 procedure CheckPowers;
@@ -352,6 +417,7 @@ end;
 begin
   IniCustomF(@CF);
   CheckBuiltinRange;
+  CheckNormalStep;
   CheckPowers;
   CheckQuaternion;
   CheckOtherBuiltins;
