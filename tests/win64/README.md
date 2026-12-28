@@ -47,8 +47,9 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
   all eight built-ins, including integer powers 2 through 8, Julia mode,
   the Folding Int Pow callback and analytical Amazing Box distances.
 - **Render** checks BMP export, one-bit voxel PNG depth and orientation,
-  16-bit PGM rows and wrap pixels, the light table and map samples at
-  every alignment.
+  ASCII and binary PGM samples and wrap pixels, the light table and map
+  samples at every alignment. Raw PGM covers 8-bit and 16-bit heights,
+  the header boundary and rejection of incomplete rasters.
   On Win64 it allocates above 4 GiB and checks rejected formula slots
   and unsupported modes.
 - **dIFS** checks both iteration entry points, repeated transforms,

@@ -4,7 +4,7 @@ program render_checks;
 {$apptype console}
 
 uses Interfaces, Windows, Classes, Graphics, SysUtils, TypeDefinitions, Math3D,
-     DivUtils, CustomFormulas, ImageProcess, FileHandling, MB3DMaps;
+     DivUtils, CustomFormulas, ImageProcess, FileHandling, MB3DMaps, PNMReader;
 
 procedure Check(OK: Boolean; const What: String);
 begin
@@ -167,6 +167,90 @@ begin
   end;
 end;
 
+procedure CheckBinaryHeightMap;
+const
+  Prefix = 'P5'#10'# MB3D'#10'7'#9'5'#10;
+var
+  Reader: TPGM16Reader;
+  LM: TLightMap;
+  Path: String;
+  ID: TGUID;
+  Data: AnsiString;
+  I, X, Y, C: Integer;
+  Pixel: TP3Word;
+
+  procedure Save(const Header, Bytes: AnsiString);
+  var
+    F: TFileStream;
+  begin
+    F := TFileStream.Create(Path, fmCreate);
+    try
+      F.WriteBuffer(Header[1], Length(Header));
+      if Bytes <> '' then F.WriteBuffer(Bytes[1], Length(Bytes));
+    finally
+      F.Free;
+    end;
+  end;
+
+  procedure Reject(const Header, Bytes: AnsiString);
+  begin
+    Save(Header, Bytes);
+    try
+      Reader.LoadFromFile(Path);
+    except
+      on E: Exception do Exit;
+    end;
+    Check(False, 'invalid binary PGM accepted');
+  end;
+
+begin
+  Check(CreateGUID(ID) = 0, 'binary height map file name');
+  Path := GetTempDir(False) + Copy(GUIDToString(ID), 2, 18) + '.pgm';
+  LM := Default(TLightMap);
+  Reader := TPGM16Reader.Create;
+  try
+    // Deliberately start the 16-bit raster with LF and a hash sign.
+    Data := '';
+    for I := 0 to 34 do
+      Data := Data + AnsiChar(10 + I) + AnsiChar(35 + I);
+    Save(Prefix + '65535'#10, Data);
+    // Test the reader before the UI-level map loader, which reports
+    // format errors through the main form.
+    try
+      Reader.LoadFromFile(Path);
+    except
+      on E: Exception do Check(False, 'load raw 16-bit PGM');
+    end;
+    Check(LoadLightMap(LM, Path, False, False, False, 0), 'wrap raw 16-bit PGM');
+    Check((LM.iMapType = 1) and (LM.LMWidth = 7) and (LM.LMHeight = 5), 'raw PGM size');
+    Pixel := TP3Word(LM.iLMstart);
+    for Y := 0 to 5 do
+      for X := 0 to 7 do
+      begin
+        I := (Y mod 5) * 7 + X mod 7;
+        for C := 0 to 2 do
+          Check(Pixel^[C] = (10 + I) * 256 + 35 + I, 'raw PGM sample and wrap');
+        Inc(Pixel);
+      end;
+    Save('P5'#10'3 1'#10'255'#13#10, #32#0#255);
+    Reader.LoadFromFile(Path);
+    Check((Reader.Buffer[0] = 32) and (Reader.Buffer[1] = 0) and
+      (Reader.Buffer[2] = 255), '8-bit PGM retains stored heights');
+    Save('P5'#10'2 1'#10'65535'#13, #10#0#255#255);
+    Reader.LoadFromFile(Path);
+    Check((Reader.Buffer[0] = 2560) and (Reader.Buffer[1] = 65535), 'CR separator');
+    Reject(Prefix + '65535'#10, Copy(Data, 1, 69));
+    Reject('P5'#10'1 1'#10'7'#10, #8);
+    Reject('P5'#10'1 1'#10'65536'#10, #0#0);
+    Reject('P5'#10'1 1'#10'65535'#10, #0#0#0);
+    Reject('P5'#10'0 5'#10'65535'#10, '');
+  finally
+    FreeLightMap(@LM);
+    Reader.Free;
+    DeleteFile(Path);
+  end;
+end;
+
 procedure CheckBitmapExport;
 var
   Source, Saved: Graphics.TBitmap;
@@ -252,6 +336,7 @@ var
 begin
   CheckTileLimits;
   CheckHeightMapRows;
+  CheckBinaryHeightMap;
   CheckBitmapExport;
   CheckVoxelExport;
   {$ifdef CPU64}

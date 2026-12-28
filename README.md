@@ -150,6 +150,10 @@ before editing scenes in an experimental build.
   transform can run at most 100 times per visit. The importer refuses
   count switches because they depend on slot numbers. The desktop and the ordinary
   loaders still reject ID 45. There is no eight-slot editor or writer.
+- Both builds read text (P2) and binary (P5) PGM height maps. Use one
+  image per file, at least 5 by 5 pixels. The loader keeps sample values
+  as heights, so use the full 0 through 65535 range for 16-bit maps.
+  A maximum above 255 selects two bytes per binary sample, high byte first.
 - Current scene, image, Monte Carlo, animation, tiling and voxel files
   use the Win32 disk header on both builds. Win64 writes version 5 animations.
   It also reads older built-in animations with the 704-byte keyframe header.
