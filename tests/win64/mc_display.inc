@@ -5,7 +5,7 @@ var
   Scene: TStringList;
   SceneTitle: string;
   Deadline: QWord;
-  BusyWorkers, Row, I, X, Y, Samples, Mismatch, Blank, Failures: Integer;
+  BusyWorkers, PaintCounter, Row, I, X, Y, Samples, Mismatch, Blank, Failures: Integer;
   Raw, Expected: Cardinal;
   P: TPoint;
   DC: HDC;
@@ -130,6 +130,12 @@ begin
       until (BusyWorkers = 0) or (GetTickCount64 > Deadline);
       Check(BusyWorkers = 0, 'MC pass finished');
       Button2Click(nil);
+      // Deliver another pass notification before the display timer collects
+      // the painter. The stopped button keeps this deterministic.
+      Timer2Timer(nil);
+      PaintCounter := MCRepaintCounter;
+      Timer1Timer(nil);
+      Check(PaintCounter = MCRepaintCounter, 'pass notification preserves pending frame');
       Deadline := GetTickCount64 + 10000;
       repeat Pump until (not Timer2.Enabled) or (GetTickCount64 > Deadline);
       for I := 1 to 30 do Pump;

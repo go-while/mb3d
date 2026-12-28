@@ -519,7 +519,7 @@ begin
               (MSecsPerDay * MaxCD(0.1, yy - ysub)) * (MCctstats.iTotalThreadCount / Max(n, 1));
         Label15.Caption := 'togo: ' + dDateTimeToStr(xx);
         Inc(iUpdate);
-        if bGotZeroCounts or (iUpdate = 3) then MCTriggerRepaint;
+        if (bGotZeroCounts or (iUpdate = 3)) and (PendingMCPaint = nil) then MCTriggerRepaint;
         if iUpdate > 2 then iUpdate := 0;
         LastUpdate := c;
       end;
@@ -537,7 +537,9 @@ begin
       Exit;
     end;
 
-    MCTriggerRepaint;
+    // Fast passes may finish before the display timer collects the last frame.
+    // Let it publish. User changes and Stop still invalidate the old frame.
+    if PendingMCPaint = nil then MCTriggerRepaint;
 
     if Button2.Caption = 'Stop rendering' then
     begin
