@@ -1,6 +1,10 @@
 unit AmbShadowCalcThreadN;
 
 {$mode delphi}
+{$if defined(WIN64) and defined(CPUX86_64)}
+  {$define MB3D_CLASSIC_SSE2}
+  {$asmmode intel}
+{$endif}
 {$if defined(CPUI386) or defined(CPU386)}
   {$define MB3D_AMBIENT_ASM}
   {$asmmode intel}
@@ -55,18 +59,20 @@ uses Math, Mand, DivUtils, ImageProcess, SysUtils, Forms;
 
 
 {$ifndef MB3D_AMBIENT_ASM}
-// Match both rounded PAVGW operations. Clamp the neighbours even when the
-// wavelet step spans more than half of a short row or column.
+// Clamp the neighbours even when the wavelet spans most of a short line.
+// The Win32 scalar right edge omits the inner PAVGW rounding increment.
 procedure SmoothWordLine(const Src: array of Word; var Dst: array of Word;
-                         Base, Last, Step, Stride: Integer);
-var i, a, b, pos: Integer;
+                         Base, Last, Step, Stride: Integer; Horizontal: Boolean);
+var i, a, b, pos, RoundUntil: Integer;
 begin
     pos := Base;
+    RoundUntil := Last;
+    if Horizontal and (Last + 1 >= 2 * Step) then Dec(RoundUntil, Step);
     for i := 0 to Last do
     begin
       a := Base + Max(0, i - Step) * Stride;
       b := Base + Min(Last, i + Step) * Stride;
-      Dst[pos] := (Src[pos] + 1 + ((Src[a] + Src[b] + 1) shr 1)) shr 1;
+      Dst[pos] := (Src[pos] + 1 + ((Src[a] + Src[b] + Ord(i <= RoundUntil)) shr 1)) shr 1;
       Inc(pos, Stride);
     end;
 end;
@@ -339,11 +345,11 @@ begin
       for y := 0 to MHeight - 1 do
       begin
         Application.ProcessMessages;
-        SmoothWordLine(PATlevel[ATl - 1], PATlevel[ATl + 1], y * MWidth, MWidth - 1, iStep, 1);
+        SmoothWordLine(PATlevel[ATl - 1], PATlevel[ATl + 1], y * MWidth, MWidth - 1, iStep, 1, True);
       end;
       Application.ProcessMessages;
       for x := 0 to MWidth - 1 do
-        SmoothWordLine(PATlevel[ATl + 1], PATlevel[ATl], x, MHeight - 1, iStep, MWidth);
+        SmoothWordLine(PATlevel[ATl + 1], PATlevel[ATl], x, MHeight - 1, iStep, MWidth, False);
 {$endif}
       iStep := iStep * 2;
     end;
@@ -393,6 +399,69 @@ begin
       end;
     end;
 end;
+
+{$ifdef MB3D_CLASSIC_SSE2}
+// Only complete, unclipped groups use SSE in Win32. The extra rows after
+// bin 31 receive the same contiguous writes and are folded by the caller.
+procedure ClassicAmbient4(Samples: PWord; Depths: PInteger; Angles: PSingle;
+  Angle, Radius2: Integer; RadiusMul, Threshold: Single; MultiC, ToZero: Boolean);
+begin
+  asm
+    mov     rax, Samples
+    movlps  xmm0, [rax]
+    pxor    xmm1, xmm1
+    punpcklwd xmm0, xmm1
+    mov     rax, Depths
+    movdqu  xmm1, [rax]
+    psubd   xmm0, xmm1
+    cvtdq2ps xmm0, xmm0
+    mov     rax, Angles
+    mov     edx, Angle
+    cvtsi2ss xmm4, Radius2
+    movss   xmm5, Threshold
+    shufps  xmm5, xmm5, 0
+    xor     ecx, ecx
+    cmp     MultiC, 0
+    je      @one
+    rsqrtss xmm4, xmm4
+    movss   xmm3, RadiusMul
+    mulss   xmm3, xmm4
+    cvtss2si ecx, xmm3
+    shufps  xmm4, xmm4, 0
+    mov     r8d, ecx
+    shr     r8d, 1
+    sub     edx, r8d
+    and     edx, 31
+    jmp     @slope
+  @one:
+    shufps  xmm4, xmm4, 0
+    rsqrtps xmm4, xmm4
+  @slope:
+    shl     edx, 4
+    add     rax, rdx
+    mulps   xmm0, xmm4
+    minps   xmm0, xmm5
+    cmp     ToZero, 0
+    je      @update
+    // T0 includes saturated samples. Keep the approximate reciprocal
+    // and the original evaluation order for s - ((q*q)*q)*s.
+    rcpps   xmm2, xmm5
+    mulps   xmm2, xmm0
+    movaps  xmm4, xmm2
+    mulps   xmm2, xmm2
+    mulps   xmm2, xmm4
+    mulps   xmm2, xmm0
+    subps   xmm0, xmm2
+  @update:
+    movups  xmm1, [rax]
+    maxps   xmm1, xmm0
+    movups  [rax], xmm1
+    add     rax, 16
+    dec     ecx
+    jns     @update
+  end ['rax','rdx','rcx','r8','xmm0','xmm1','xmm2','xmm3','xmm4','xmm5'];
+end;
+{$endif}
 
 procedure TAmbShadowCalc.Execute;
 var x, y, x2, y2, ya, xa, xe, ye, xa2, xa2t, iRad: Integer;
@@ -530,6 +599,12 @@ begin
                   if (RadS > iMinRadS) and (RadS <= iMaxRadS) then
                   begin
                     iAngC := fastIntArcTan2(y2, x2);
+{$ifdef MB3D_CLASSIC_SSE2}
+                    if id4L = 3 then
+                      ClassicAmbient4(PATL, @zp4[0], @AngMaxArr4[0, 0], iAngC,
+                        RadS, RM, sZRTLev, MultiC, False)
+                    else
+{$endif}
                     if MultiC then
                     begin
 {$ifdef MB3D_AMBIENT_ASM}
@@ -1331,6 +1406,12 @@ begin
                   if (RadS > iMinRadS) and (RadS <= iMaxRadS) then
                   begin
                     iAngC := fastIntArcTan2(y2, x2);
+{$ifdef MB3D_CLASSIC_SSE2}
+                    if id4L = 3 then
+                      ClassicAmbient4(PATL, @zp4[0], @AngMaxArr4[0, 0], iAngC,
+                        RadS, RM, sZRTLev, MultiC, True)
+                    else
+{$endif}
                     if MultiC then
                     begin
 {$ifdef MB3D_AMBIENT_ASM}

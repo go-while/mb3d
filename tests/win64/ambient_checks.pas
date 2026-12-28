@@ -4,7 +4,7 @@ program ambient_checks;
 {$apptype console}
 
 uses
-  Interfaces, Classes, SysUtils, TypeDefinitions, DivUtils, AmbHiQ;
+  Interfaces, Classes, SysUtils, TypeDefinitions, DivUtils, AmbHiQ, AmbShadowCalcThreadN;
 
 type
   TLinear = class(TAmbHiQCalcR)
@@ -147,13 +147,129 @@ begin
   if Points <> 3 then Halt(5);
 end;
 
+// The last 1..3 columns on i386 leave the four-word loop. Verify the
+// individual words against the same rounded vertical averages. The last
+// horizontal average is truncated as in the original right-edge loop.
+procedure CheckClassicEdges(W: Integer);
+const
+  H = 17;
+var
+  Levels: TATlevel;
+  Light: TLightPlane;
+  Mul: Single;
+  Sub, I, A, B, Expected: Integer;
+
+  function Horizontal(X, Y: Integer): Integer;
+  var
+    K, R: Integer;
+  begin
+    K := Y * W + X;
+    R := Ord(X < W - 1);
+    Result := (Levels[1][K] + 1 +
+      ((Levels[1][K - 1] + Levels[1][K + R] + R) shr 1)) shr 1;
+  end;
+
+begin
+  SetLength(Light, W * H);
+  for I := 0 to High(Light) do
+  begin
+    Light[I].Zpos := 1500 + (3 * I + I div W) mod 13;
+    Light[I].RoughZposFine := ((I * 83 + 17) and 255) shl 8;
+  end;
+  if BuildATlevels(PtrInt(@Light[0]), W, H, @Levels, Mul, Sub) <> 2 then
+    Halt(6);
+  for I := W - 4 to W - 1 do
+  begin
+    A := Horizontal(I, 0);
+    B := Horizontal(I, 1);
+    Expected := (A + 1 + ((A + B + 1) shr 1)) shr 1;
+    if Levels[2][I] <> Expected then
+    begin
+      WriteLn('FAIL classic top edge width ', W, ' column ', I,
+        ' got ', Levels[2][I], ' expected ', Expected);
+      Halt(1);
+    end;
+  end;
+end;
+
+// A group with a saturated sample still contributes to the T0 bins.
+// On the original SSE path this pixel is near 9838. The scalar path
+// that ignored those samples gave 8788. Leave room for RCPPS variation.
+procedure CheckClassicT0;
+const
+  W = 96;
+  H = 72;
+var
+  Stats: TCalcThreadStats;
+  Stop: LongBool;
+  Levels: TATlevel;
+  Light: TLightPlane;
+  P: TASCparameter;
+  Worker: TAmbShadowCalcT0;
+  X, Y, I: Integer;
+begin
+  SetLength(Light, W * H);
+  for Y := 0 to H - 1 do
+    for X := 0 to W - 1 do
+    begin
+      I := Y * W + X;
+      // Crossing ridges, stepped terraces and subpixel depth in byte 7.
+      Light[I].Zpos := 1500 + Abs((2 * X + Y) mod 64 - 32)
+        + Abs((3 * Y + X) mod 48 - 24) + 10 * ((X div 17 + Y div 11) mod 2);
+      Light[I].RoughZposFine := (((29 * X + 61 * Y + 3 * X * Y) and 255) shl 8)
+        or ((X + Y) and 127);
+      // Include both mixed four-lane groups and entire groups of misses.
+      if ((17 * X + 23 * Y) mod 41 = 0) or
+         ((X >= 8) and (X < 12) and (Y mod 9 = 5)) then
+        Light[I].Zpos := $8000;
+    end;
+  Light[0].Zpos := 1500;
+  Light[1].Zpos := 1566;
+  Stop := False;
+  Stats := Default(TCalcThreadStats);
+  Stats.pLBcalcStop := @Stop;
+  P := Default(TASCparameter);
+  P.aWidth := W;
+  P.aHeight := H;
+  P.aYstep := 1;
+  P.aYEnd := H - 1;
+  P.aThreadID := 1;
+  P.aZScaleFactor := 0.25;
+  P.aZRThreshold := 0.75;
+  P.aPsiLight := @Light[0];
+  P.aPCTS := @Stats;
+  P.PATlevel := @Levels;
+  P.aATlevelCount := BuildATlevels(PtrInt(@Light[0]), W, H, @Levels,
+    P.aCorrMul, P.aZsub);
+  if P.aATlevelCount <> 2 then Halt(7);
+  Worker := TAmbShadowCalcT0.Create(True);
+  try
+    Worker.ASCpar := P;
+    Worker.Start;
+    Worker.WaitFor;
+    if Assigned(Worker.FatalException) then Halt(8);
+  finally
+    Worker.Free;
+  end;
+  I := Light[32 * W + 50].AmbShadow;
+  if Abs(I - 9838) > 64 then
+  begin
+    WriteLn('FAIL classic T0 shading ', I);
+    Halt(1);
+  end;
+end;
+
 var
   M, L: Integer;
 begin
   {$ifdef CPUI386}
   SupportSSE := True;
+  SupportMMX := True;
   {$endif}
   for M := 0 to 3 do
     for L := 2 to 3 do CheckDirections(M, L);
   WriteLn('PASS randomized ambient directions');
+  for M := 96 to 99 do CheckClassicEdges(M);
+  CheckClassicT0;
+  WriteLn('PASS classic shadow edges and T0');
 end.
