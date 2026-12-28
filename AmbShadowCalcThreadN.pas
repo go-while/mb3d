@@ -316,7 +316,7 @@ begin
         zp    := PATL2^ + 1;
         for y := 1 to iStep do
         begin
-          PATL^ := (PATL2^ + (zp + PWord(Integer(PATL2) + MWidth2step + 1)^) shr 1) shr 1;
+          PATL^ := (PATL2^ + 1 + (zp + PWord(Integer(PATL2) + MWidth2step)^) shr 1) shr 1;
           Inc(PATL, MWidth);
           Inc(PATL2, MWidth);
         end;
