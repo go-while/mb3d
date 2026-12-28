@@ -5,7 +5,7 @@ unit VisualThemesGUI;
 interface
 
 uses
-  SysUtils, Classes, Graphics, Controls, Forms, StdCtrls;
+  SysUtils, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls;
 
 type
   TVisualThemesFrm = class(TForm)
@@ -13,6 +13,7 @@ type
     StylesCmb: TComboBox;
     Label1: TLabel;
     ScopeLabel: TLabel;
+    PalettePreview: TPaintBox;
     DefaultThemeBtn: TButton;
     CancelBtn: TButton;
     procedure SaveAndExitBtnClick(Sender: TObject);
@@ -20,18 +21,8 @@ type
     procedure FormHide(Sender: TObject);
     procedure DefaultThemeBtnClick(Sender: TObject);
     procedure StylesCmbChange(Sender: TObject);
+    procedure PalettePreviewPaint(Sender: TObject);
     procedure CancelBtnClick(Sender: TObject);
-  private
-    FSurfaces: array of record
-      Control: TControl;
-      Color: TColor;
-      ParentColor: Boolean;
-    end;
-    FTheme: Integer;
-    procedure RememberSurface(C: TControl);
-    procedure ApplyTheme(Index: Integer);
-  protected
-    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     procedure ApplySavedTheme;
   end;
@@ -44,105 +35,23 @@ implementation
 {$R *.lfm}
 
 uses
-  ExtCtrls, ComCtrls, FileHandling;
+  Types, FileHandling, ThemeColors, ThemeEngine;
 
 const
   ThemeSetting = 35; // VisualTheme in Mandelbulb3D.ini
-  // LCL keeps native widget styling. Tint only the application backgrounds.
-  // Choose the light or dark variant to contrast with the system text color.
-  Palettes: array[0..4] of record
-    Name: string;
-    Light, Dark: TColor;
-  end = (
-    (Name: 'Default (System)'; Light: clBtnFace; Dark: clBtnFace),
-    (Name: 'Ocean';     Light: $00F9E4CD; Dark: $00463520),
-    (Name: 'Meadow';    Light: $00D8EDD7; Dark: $00303E22),
-    (Name: 'Sandstone'; Light: $00CDE6F7; Dark: $00243547),
-    (Name: 'Lavender';  Light: $00F7DDF0; Dark: $00452C3C)
-  );
-
-type
-  TSurfaceControl = class(TControl); // access protected ParentColor
 
 function SavedTheme: Integer;
 var
   I: Integer;
 begin
-  for I := Low(Palettes) to High(Palettes) do
-    if SameText(IniVal[ThemeSetting], Palettes[I].Name) then Exit(I);
-  Result := 0; // Older Delphi theme names have no LCL equivalent.
-end;
-
-procedure TVisualThemesFrm.RememberSurface(C: TControl);
-var
-  I: Integer;
-begin
-  if (C.Color <> clBtnFace) and (C.Color <> clDefault) then Exit;
-  I := Length(FSurfaces);
-  SetLength(FSurfaces, I + 1);
-  FSurfaces[I].Control := C;
-  FSurfaces[I].Color := C.Color;
-  FSurfaces[I].ParentColor := TSurfaceControl(C).ParentColor;
-  if C <> Self then C.FreeNotification(Self);
-end;
-
-procedure TVisualThemesFrm.Notification(AComponent: TComponent; Operation: TOperation);
-var
-  I: Integer;
-begin
-  inherited Notification(AComponent, Operation);
-  if Operation = opRemove then
-    for I := 0 to High(FSurfaces) do
-      if FSurfaces[I].Control = AComponent then FSurfaces[I].Control := nil;
-end;
-
-procedure TVisualThemesFrm.ApplyTheme(Index: Integer);
-var
-  I, J: Integer;
-  Form: TForm;
-  C: TControl;
-  Ink, Background: TColor;
-begin
-  if (Index < 0) or (Index > High(Palettes)) or (Index = FTheme) then Exit;
-  // Record system colors before changing any parent. Exclude custom paint
-  // surfaces, edits, swatches, status messages and all rendered images.
-  if Length(FSurfaces) = 0 then
-    for I := 0 to Screen.FormCount - 1 do
-    begin
-      Form := Screen.Forms[I];
-      if (Form.Owner <> Application) or Assigned(Form.OnPaint) then Continue;
-      RememberSurface(Form);
-      for J := 0 to Form.ComponentCount - 1 do
-        if (Form.Components[J].ClassType = TPanel) or
-           (Form.Components[J].ClassType = TTabControl) or
-           (Form.Components[J].ClassType = TTabSheet) then
-          RememberSurface(TControl(Form.Components[J]));
-    end;
-
-  Ink := ColorToRGB(clWindowText);
-  if 299 * (Ink and $FF) + 587 * ((Ink shr 8) and $FF) +
-     114 * ((Ink shr 16) and $FF) < 128000 then
-    Background := Palettes[Index].Light
-  else
-    Background := Palettes[Index].Dark;
-  for I := 0 to High(FSurfaces) do
-  begin
-    C := FSurfaces[I].Control;
-    if C = nil then Continue;
-    if Index = 0 then
-    begin
-      C.Color := FSurfaces[I].Color;
-      TSurfaceControl(C).ParentColor := FSurfaces[I].ParentColor;
-    end
-    else
-      C.Color := Background;
-  end;
-  FTheme := Index;
+  for I := 0 to ThemeCount - 1 do
+    if SameText(IniVal[ThemeSetting], ThemeName(I)) then Exit(I);
+  Result := 0; // Keep unknown names in the INI until the user saves a choice.
 end;
 
 procedure TVisualThemesFrm.ApplySavedTheme;
 begin
-  ApplyTheme(SavedTheme);
+  ApplyAppTheme(SavedTheme);
 end;
 
 procedure TVisualThemesFrm.SaveAndExitBtnClick(Sender: TObject);
@@ -151,7 +60,7 @@ var
 begin
   if StylesCmb.ItemIndex < 0 then Exit;
   OldName := IniVal[ThemeSetting];
-  IniVal[ThemeSetting] := Palettes[StylesCmb.ItemIndex].Name;
+  IniVal[ThemeSetting] := ThemeName(StylesCmb.ItemIndex);
   try
     SaveIni(True);
   except
@@ -164,7 +73,39 @@ end;
 
 procedure TVisualThemesFrm.StylesCmbChange(Sender: TObject);
 begin
-  ApplyTheme(StylesCmb.ItemIndex);
+  if StylesCmb.ItemIndex < 0 then Exit;
+  ApplyAppTheme(StylesCmb.ItemIndex);
+  PalettePreview.Invalidate;
+end;
+
+procedure TVisualThemesFrm.PalettePreviewPaint(Sender: TObject);
+var
+  Colors: TThemeColors;
+  Swatches: array[0..5] of TColor;
+  I, W, H: Integer;
+begin
+  if StylesCmb.ItemIndex < 0 then Exit;
+  Colors := GetThemeColors(StylesCmb.ItemIndex);
+  Swatches[0] := Colors.Field;
+  Swatches[1] := Colors.Surface;
+  Swatches[2] := Colors.Panel;
+  Swatches[3] := Colors.Accent;
+  Swatches[4] := Colors.Muted;
+  Swatches[5] := Colors.Text;
+
+  W := PalettePreview.ClientWidth - 2;
+  H := PalettePreview.ClientHeight - 2;
+  with PalettePreview.Canvas do
+  begin
+    Brush.Color := Colors.Border;
+    FillRect(PalettePreview.ClientRect);
+    for I := Low(Swatches) to High(Swatches) do
+    begin
+      Brush.Color := Swatches[I];
+      FillRect(Types.Rect(1 + I * W div Length(Swatches), 1,
+        1 + (I + 1) * W div Length(Swatches), 1 + H));
+    end;
+  end;
 end;
 
 procedure TVisualThemesFrm.CancelBtnClick(Sender: TObject);
@@ -183,10 +124,10 @@ var
   I: Integer;
 begin
   if StylesCmb.Items.Count = 0 then
-    for I := Low(Palettes) to High(Palettes) do
-      StylesCmb.Items.Add(Palettes[I].Name);
+    for I := 0 to ThemeCount - 1 do
+      StylesCmb.Items.Add(ThemeName(I));
   StylesCmb.ItemIndex := SavedTheme;
-  ApplySavedTheme;
+  StylesCmbChange(Sender);
 end;
 
 procedure TVisualThemesFrm.FormHide(Sender: TObject);
