@@ -63,20 +63,20 @@ var
   Row: array of Byte;
   Data, Dest: PWord;
 
-  procedure Next;
+  procedure NextHeaderChar;
   begin
     Stream.ReadBuffer(C, 1);
+    // A comment can follow a number directly. Its CR or LF still counts
+    // as white space, including the final separator before the raster.
+    if C = '#' then
+      repeat Stream.ReadBuffer(C, 1) until C in [#10, #13];
   end;
 
   function Number: Integer;
   var
     Digit: Integer;
   begin
-    repeat
-      while C in [#9..#13, ' '] do Next;
-      if C <> '#' then Break;
-      repeat Next until C in [#10, #13];
-    until False;
+    while C in [#9..#13, ' '] do NextHeaderChar;
     if not (C in ['0'..'9']) then raise Exception.Create('Invalid PGM header');
     Result := 0;
     repeat
@@ -84,14 +84,14 @@ var
       if Result > (High(Integer) - Digit) div 10 then
         raise Exception.Create('PGM number out of range');
       Result := Result * 10 + Digit;
-      Next;
+      NextHeaderChar;
     until not (C in ['0'..'9']);
     if not (C in [#9..#13, ' ']) or (Result < 1) then
       raise Exception.Create('Invalid PGM header');
   end;
 
 begin
-  Next;
+  NextHeaderChar;
   if not (C in [#9..#13, ' ']) then raise Exception.Create('Invalid PGM signature');
   W := Number;
   H := Number;
@@ -106,7 +106,7 @@ begin
   // single raster. Blindly skipping whitespace here loses real samples.
   if (C = #13) and (Stream.Size - Stream.Position = RasterBytes + 1) then
   begin
-    Next;
+    Stream.ReadBuffer(C, 1);
     if C <> #10 then raise Exception.Create('Invalid PGM line break');
   end;
   if Stream.Size - Stream.Position <> RasterBytes then

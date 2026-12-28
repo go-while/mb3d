@@ -239,6 +239,15 @@ begin
     Save('P5'#10'2 1'#10'65535'#13, #10#0#255#255);
     Reader.LoadFromFile(Path);
     Check((Reader.Buffer[0] = 2560) and (Reader.Buffer[1] = 65535), 'CR separator');
+    Save('P5# magic'#10'3# width'#13#10'1# height'#10'255# depth'#10, #35#10#13);
+    try
+      Reader.LoadFromFile(Path);
+    except
+      on E: Exception do Check(False, 'comments beside PGM header tokens');
+    end;
+    Check((Reader.Buffer[0] = 35) and (Reader.Buffer[1] = 10) and
+      (Reader.Buffer[2] = 13), 'PGM raster after last comment');
+    Reject('P5'#10'1 1'#10'255 # not a comment'#10, #9);
     Reject(Prefix + '65535'#10, Copy(Data, 1, 69));
     Reject('P5'#10'1 1'#10'7'#10, #8);
     Reject('P5'#10'1 1'#10'65536'#10, #0#0);
