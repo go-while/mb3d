@@ -323,6 +323,8 @@ end;
 
 procedure TFormulaGUIForm.Check4DandInfo;         //check for 4d rotation visible
 var p: TPoint;
+    L: TLabel;
+    X: Integer;
 begin
     Panel2.Visible := Is4Dtype(@Mand3DForm.MHeader);
     AdjustTC1height;
@@ -331,7 +333,13 @@ begin
     Button3.Visible := False;
     p := FNormalPos(Mand3DForm.HAddon.Formulas[TabControl1.TabIndex]);
     Button4.Visible := p.X >= 0;
-    if Button4.Visible then Button4.Top := p.Y;
+    if Button4.Visible then
+    begin
+      L := FindComponent('Label' + IntToStr(p.X + 1)) as TLabel;
+      Button4.SetBounds(Button4.Left, p.Y, Button4.Width, L.Height);
+      X := Button4.Left + Button4.Width + 4;
+      L.SetBounds(X, L.Top, L.Left + L.Width - X, L.Height);
+    end;
 end;
 
 function TFormulaGUIForm.FNormalPos(Formula: THAformula): TPoint;
@@ -476,6 +484,18 @@ begin
     bUserChange := b;
 end;
 
+// In LCL a right-aligned autosized label grows from its left edge. Give
+// the caption the space up to its edit and keep the full name on hover.
+procedure FitFieldLabel(L: TLabel; E: TEdit; X: Integer);
+begin
+    L.AutoSize := False;
+    L.ShowAccelChar := False;
+    L.Layout := tlCenter;
+    L.SetBounds(X, E.Top, E.Left - X - 4, E.Height);
+    L.Hint := L.Caption;
+    L.ShowHint := True;
+end;
+
 procedure TFormulaGUIForm.SetTabNames;
 var i, t, n, ti: Integer;
     ne: TNotifyEvent;
@@ -515,7 +535,8 @@ begin
                       else TabControl1.Tabs[t] := 'Fo.' + IntToStr(t + 1) + ' �';
       end;
     end;
-    if n = 5 then LabelItCount.Caption := 'Iterationcount' else LabelItCount.Caption := 'Weight';
+    if n = 5 then LabelItCount.Caption := 'Iterations' else LabelItCount.Caption := 'Weight';
+    FitFieldLabel(LabelItCount, EditItCount, 4);
     CheckBox1.Visible := n = 5;
     finally
       TabControl1.OnChange := ne;
@@ -530,7 +551,7 @@ var i, t: Integer;
     Formulaname: String;
 begin
     SetTabNames;
-    bAltHybrid := LabelItCount.Caption = 'Iterationcount';
+    bAltHybrid := (Mand3DForm.HAddon.bOptions1 and 3) <> 1;
     t := TabControl1.TabIndex;
     ExchangeFormulaRightBtn.Enabled := (t = 0) or (bAltHybrid and (t < 5));
     ExchangeFormulaLeftBtn.Enabled := (t > 0);
@@ -556,6 +577,7 @@ begin
         begin
           E.Text := FloatToStr(dOptionValue[i]);
           L.Caption := PTCustomFormula(Mand3DForm.MHeader.PHCustomF[t]).sOptionStrings[i];
+          FitFieldLabel(L, E, Button4.Left);
         end;
       end;
       Panel3.Visible := TabControl2.TabIndex = 2;
@@ -718,6 +740,10 @@ begin
     end;
     if TabControl2.TabIndex = 2 then Label20.Caption := 'Maxits hybrid part1:'
                                 else Label20.Caption := 'Max. iterations:';
+    FitFieldLabel(Label21, MinIterEdit, 4);
+    FitFieldLabel(Label17, RBailoutEdit, MinIterEdit.Left + MinIterEdit.Width + 4);
+    FitFieldLabel(Label20, MaxIterEdit, 4);
+    FitFieldLabel(Label19, MaxIterHybridPart2Edit, 4);
 
     Label28.Visible := TabControl2.TabIndex = 2;    //show/hide start of 2nd hybrid
     UpDown1.Visible := Label28.Visible;
@@ -1239,6 +1265,7 @@ begin
       end;
       ShowListBox(ListBoxEx15, True);
       Button3.Visible := True;
+      Button3.BringToFront;
     end;
 end;
 
@@ -1489,6 +1516,9 @@ begin
   LB.Visible := Visible;
   LB.Enabled := Visible;
   ShowScrollBar(LB.Handle, SB_VERT, Visible);
+  // These lists share the tab with the native edits, including the
+  // formula name field. Raise the list without stealing keyboard focus.
+  if Visible then LB.BringToFront;
 end;
 
 procedure TFormulaGUIForm.ExchangeFormulaLeftBtnClick(Sender: TObject); //exchange with prev F
