@@ -1687,6 +1687,10 @@ begin
                 PTHeaderCustomAddon(PCFAddon).Formulas[i].dOptionValue[0] := dCustomOption1;
                 PTHeaderCustomAddon(PCFAddon).Formulas[i].dOptionValue[1] := dZmul;
                 PTHeaderCustomAddon(PCFAddon).Formulas[i].dOptionValue[2] := dMinR;
+                // A loaded formula already supplied defaults beyond the three header fields.
+                if LoadFs then CopyTypeAndOptionFromCFtoHAddon(PHCustomF[i], PCFAddon, i)
+                else if CustomFname[0] <> 0 then
+                  PTHeaderCustomAddon(PCFAddon).Formulas[i].iOptionCount := 3;
                 PTHeaderCustomAddon(PCFAddon).Formulas[i].iFnr := 20; //FormulaGUIForm.ExternFormulaNr(CustomFname);
               end;
             end;
@@ -1702,6 +1706,9 @@ begin
             PTHeaderCustomAddon(PCFAddon).Formulas[0].dOptionValue[0] := dCustomOption1;
             PTHeaderCustomAddon(PCFAddon).Formulas[0].dOptionValue[1] := dZmul;
             PTHeaderCustomAddon(PCFAddon).Formulas[0].dOptionValue[2] := dMinR;
+            if LoadFs then CopyTypeAndOptionFromCFtoHAddon(PHCustomF[0], PCFAddon, 0)
+            else if CustomFname[0] <> 0 then
+              PTHeaderCustomAddon(PCFAddon).Formulas[0].iOptionCount := 3;
             PTHeaderCustomAddon(PCFAddon).Formulas[0].iFnr := 20;//FormulaGUIForm.ExternFormulaNr(CustomFname);
           end;
         end
@@ -1746,6 +1753,8 @@ begin
               Formulas[0].iFnr := 20; //FormulaGUIForm.ExternFormulaNr(CustomFname);
               Formulas[0].dOptionValue[0] := dPow;
               Formulas[0].dOptionValue[1] := 1 - 2 * (i and 1);  //fuzzy: power +  ymultiply 1/-1
+              if Fnr = 6 then Formulas[0].iOptionCount := 1  // Riemann
+              else if Fnr = 7 then Formulas[0].iOptionCount := 2;  // Fuzzy
               if Fnr = 4 then  //xyz to althybrid parsen...      read of @ programstart?
               begin  //load also additional  _SinePow2, IntP2, MaxClip
                 Formulas[0].dOptionValue[0] := 1;
