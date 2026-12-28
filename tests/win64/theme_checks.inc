@@ -101,7 +101,7 @@ var
       end;
       SpeedButton26Click(SpinEdit2);
       Pump;
-      Check(LabelF0.Showing and (LabelF0.Caption = 'Row 0'), 'Navigator formula panel ready');
+      Check(LabelF0.IsVisible and (LabelF0.Caption = 'Row 0'), 'Navigator formula panel ready');
       Wheel(LabelF0, -120);
       Check(LabelF0.Caption = 'Row 1', 'wheel over formula label');
       Wheel(TrackBarEx4, -120);
