@@ -118,7 +118,29 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..248] of TNativeFormula = (
+  Stock: array[0..259] of TNativeFormula = (
+    (Name: 'ABoxMod2'; DE: 2; Apply: NativeABoxMod2;
+     Digest: 'ED3EA4B01D74391CE1B7D1E169349310A27FE0C4D359933C22980B7A7516CA4C'),
+    (Name: 'AmazingBox2'; DE: 2; Apply: NativeAmazingBox2;
+     Digest: '55D09AD6DA56C9EFE1A91082C7FE38707FB8DEC3009A067F62452CFCD79D3177'),
+    (Name: 'Mandalay-KIFS'; DE: 2; Apply: NativeMandalayKIFS;
+     Digest: '8EF891D6E04A5C4FE8F843CF43F943F3F93ED730F75E1E13DBFA958A32B1E106'),
+    (Name: 'ABoxPlatinum'; DE: 2; Apply: NativeABoxPlatinum;
+     Digest: 'D4BF2E1502D7635BD603E81FA7F4298E8008A9B4E93A170B50EC06E5429C1D8A'),
+    (Name: '_AmazingBoxSSE2'; DE: 11; Apply: NativeAmazingBoxSSE2;
+     Digest: 'D990F5246B5B303F2F69BCBD59D31615A21C230980AF75C75B6345EE59BC7329'),
+    (Name: 'ABoxVaryScale'; DE: 11; Apply: NativeABoxVaryScale;
+     Digest: '1D60D2F9245126A8211F43E825FFD9BCAA3D4BF8FC7CB30E8EDE7BB581266491'),
+    (Name: 'ABoxVS_icen2'; DE: 11; Apply: NativeABoxVSicen2;
+     Digest: '50AF7CE30B60B370F86FE2970E07D4639A4C47EB6B4A9FEBEB9EC3108A7AB244'),
+    (Name: 'ABoxVSWavy'; DE: 11; Apply: NativeABoxVSWavy;
+     Digest: '10D7354EC50139B6D600EA35D8B1EF2867800CE279E208A5B9CBF2BBE61BE3F4'),
+    (Name: 'ABoxVS_icen1'; DE: 11; Apply: NativeABoxVSicen1;
+     Digest: '4E9D930BD83D272703529AA14BD2B10EAD18876AF41A1DC285CE9ABD632D5BD3'),
+    (Name: 'ATetraVS2'; DE: 11; Apply: NativeATetraVS2;
+     Digest: '7D710A17A3342A9329206C799BC00246E23AB3C61AF430D74EE443A32562079D'),
+    (Name: 'ASurfSmoothFold'; DE: 11; Apply: NativeASurfSmoothFold;
+     Digest: '62C836092AF68DA0EA2EB846E3ED2E8B2D06055D77F01D2E078AA778A7403252'),
     (Name: '_CondItcountR'; DE: -1; Apply: NativeCondItcountR;
      Digest: 'B8FCA542273C174AC174EDCA02C5032C432819E8EFAB4ED69A342B8C9CCF15F6'),
     (Name: '_CondItcountSwitch'; DE: -1; Apply: NativeCondItcountSwitch;

@@ -124,7 +124,7 @@ begin
   SurfApply(X, Y, Z, W, SurfMultiplier(P, R, OptionD(P, 16)), It);
 end;
 
-procedure NativeABoxSmoothFold(var X, Y, Z, W: Double; It: TPIteration3D);
+procedure SmoothBoxFold(var X, Y, Z, W: Double; It: TPIteration3D; Surface: Boolean);
 var
   P: Pointer;
   Sharpness: Cardinal;
@@ -160,7 +160,7 @@ begin
   FixBox := OptionD(P, 60);
   X := FoldAxis(X);
   Y := FoldAxis(Y);
-  Z := FoldAxis(Z);
+  if not Surface then Z := FoldAxis(Z);
   SurfVaryScale(It, 48);
   MinR2 := OptionD(P, 32);
   if MinR2 >= Double(0.99) then R := 1
@@ -178,7 +178,30 @@ begin
     if Delta < 0 then R := -R;
     R := Mid + R;
   end;
-  SurfApply(X, Y, Z, W, It^.VaryScale / R, It);
+  if Surface then
+  begin
+    R := It^.VaryScale / R;
+    W := W * R;
+    X := X * R;
+    Y := Y * R;
+    Z := Z * R;
+    // In this variant Z is the first row of the packed rotation.
+    RotateStock(Z, Y, X, P, 76);
+    Z := Z + It^.J3;
+    Y := Y + It^.J2;
+    X := X + It^.J1;
+  end
+  else SurfApply(X, Y, Z, W, It^.VaryScale / R, It);
+end;
+
+procedure NativeABoxSmoothFold(var X, Y, Z, W: Double; It: TPIteration3D);
+begin
+  SmoothBoxFold(X, Y, Z, W, It, False);
+end;
+
+procedure NativeASurfSmoothFold(var X, Y, Z, W: Double; It: TPIteration3D);
+begin
+  SmoothBoxFold(X, Y, Z, W, It, True);
 end;
 
 function VaryScaleRadius(X, Y, Z, AxisPower, RadiusPower: Double): Double;
