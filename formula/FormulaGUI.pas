@@ -286,8 +286,10 @@ var i, j: Integer;
 begin
     text := UpperCase(Trim(text));
     ListBoxEx11.Clear;
-    for j := 1 to FGUIFormDropDownButtonCount do
+    // The eleventh list holds the results, the twelfth holds dIFS transforms.
+    for j := 1 to 12 do
     begin
+      if j = 11 then Continue;
       LB := FindComponent('ListBoxEx' + IntToStr(j)) as TListBoxEx;
       if LB <> nil then
       begin
@@ -412,6 +414,7 @@ begin
       LBE.Clear;
       if i = 4 then LBE.Items.Add(' ');
     end;
+    ListBoxEx12.Clear;
     for i := 0 to 6 do AddFormulaName(InternFormulaNames[i], InternFormulasDEfunc[i]);
     AddFormulaName('Aexion C', 0);
     //TESTIFS disable if not wanted
