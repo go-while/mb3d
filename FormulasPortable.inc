@@ -197,10 +197,125 @@ begin
   BoxStep(x, y, z, nil, PIteration3D);
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_FOLD)}
+procedure PortableCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  BoxStep(x, y, z, @w, PIteration3D);
+end;
+
+const
+  CubeAbs: array[0..1] of QWord = ($7FFFFFFFFFFFFFFF, $7FFFFFFFFFFFFFFF);
+  CubeLarge: array[0..1] of Double = (LargeFold, LargeFold);
+  CubeOne: Double = 1.0;
+
+{$push}
+{$asmmode intel}
+procedure HybridCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D); assembler; nostackframe;
+asm
+  // Win64 leaf. Only pack the renderer's x,y,z,w immediately before C1.
+  // Leave all five arguments intact for a tail jump to the original code.
+  mov rax,[rsp+40]
+  lea r11,[rax-32]
+  cmp rcx,r11
+  jne @Portable
+  lea r11,[rax-24]
+  cmp rdx,r11
+  jne @Portable
+  lea r11,[rax-16]
+  cmp r8,r11
+  jne @Portable
+  lea r11,[rax-8]
+  cmp r9,r11
+  jne @Portable
+  mov r10,[rax+TIteration3D.PVar]
+  // Keep the sequential stores of BoxStep if options overlap the vector.
+  lea r11,[r10-40]
+  cmp r11,rax
+  jae @Fold
+  lea r11,[r10-8]
+  cmp r11,rcx
+  ja @Portable
+@Fold:
+  movupd xmm0,[rcx]
+  movsd xmm1,qword ptr [r8]
+  movhpd xmm1,qword ptr [r10-40]
+  movapd xmm4,xmm1
+  movupd xmm5,[rip+CubeAbs]
+  movupd xmm3,[rip+CubeLarge]
+  // Any unordered or oversized lane goes through BoxStep's wide check.
+  andpd xmm4,xmm5
+  cmpnlepd xmm4,xmm3
+  movapd xmm2,xmm0
+  andpd xmm2,xmm5
+  cmpnlepd xmm2,xmm3
+  orpd xmm4,xmm2
+  movmskpd r11d,xmm4
+  test r11d,r11d
+  jnz @Portable
+
+  // Abs(V + F) - (Abs(V - F) + V), rounded at each operation.
+  movapd xmm2,xmm1
+  unpckhpd xmm2,xmm2
+  movapd xmm3,xmm0
+  addpd xmm3,xmm2
+  andpd xmm3,xmm5
+  movapd xmm4,xmm0
+  subpd xmm4,xmm2
+  andpd xmm4,xmm5
+  addpd xmm4,xmm0
+  subpd xmm3,xmm4
+  movapd xmm0,xmm1
+  addsd xmm0,xmm2
+  andpd xmm0,xmm5
+  movapd xmm4,xmm1
+  subsd xmm4,xmm2
+  andpd xmm4,xmm5
+  addsd xmm4,xmm1
+  subsd xmm0,xmm4
+
+  // Sum (Z^2 + Y^2) + X^2. Both comparisons are strictly less than.
+  movapd xmm1,xmm0
+  mulsd xmm1,xmm1
+  movapd xmm4,xmm3
+  mulpd xmm4,xmm4
+  movapd xmm5,xmm4
+  unpckhpd xmm5,xmm5
+  addsd xmm1,xmm5
+  addsd xmm1,xmm4
+  ucomisd xmm1,qword ptr [r10-32]
+  jp @Portable
+  jb @Small
+  movsd xmm2,qword ptr [r10-16]
+  comisd xmm1,qword ptr [rip+CubeOne]
+  jae @Scale
+  divsd xmm2,xmm1
+  jmp @Scale
+@Small:
+  movsd xmm2,qword ptr [r10-24]
+@Scale:
+  movsd xmm4,qword ptr [r9]
+  mulsd xmm4,xmm2
+  movsd qword ptr [r9],xmm4
+  unpcklpd xmm2,xmm2
+  mulpd xmm3,xmm2
+  movupd xmm5,[rax+TIteration3D.J1]
+  addpd xmm3,xmm5
+  movupd [rcx],xmm3
+  mulsd xmm0,xmm2
+  addsd xmm0,qword ptr [rax+TIteration3D.J3]
+  movsd qword ptr [r8],xmm0
+  jmp @Done
+@Portable:
+  jmp PortableCubeDE
+@Done:
+end;
+{$pop}
+{$else}
 procedure HybridCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 begin
   BoxStep(x, y, z, @w, PIteration3D);
 end;
+{$endif}
 
 procedure HybridItTricorn(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 var
