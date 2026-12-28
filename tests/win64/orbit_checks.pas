@@ -176,6 +176,61 @@ begin
     Name + ' DE');
 end;
 
+// Match the control word in a render worker. The original callbacks keep
+// intermediate squares in x87 registers even below the binary64 range.
+procedure CheckBuiltinRange;
+var
+  Bits: QWord;
+  Tiny: Double;
+  CW: Word;
+
+  procedure SetPoint(X, Y, Z: Double);
+  begin
+    It.PVar := It.fHPVar[0];
+    It.x := X;
+    It.y := Y;
+    It.z := Z;
+    It.w := 1.125;
+    It.Rout := Sqr(X) + Sqr(Y) + Sqr(Z);
+  end;
+
+begin
+  Bits := QWord(423) shl 52;
+  Move(Bits, Tiny, SizeOf(Tiny)); // 2^-600
+  CW := Get8087CW;
+  Set8087CW($027F);
+  try
+    Prepare(0, [8, -1]);
+    SetPoint(Tiny, 0, 1);
+    HybridIntP8(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.z = 8 * Tiny) and (It.w = 1.125), 'eighth power near axis');
+
+    Prepare(5, [2, 0.5, 1, 1, 2, 0]);
+    SetPoint(Tiny, 0, 1);
+    HybridItIntPow2scale(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.x = -1) and (It.y = 0) and (It.z = -2 * Tiny),
+      'scaled square near axis');
+    SetPoint(0, 0, 1);
+    HybridItIntPow2scale(It.x, It.y, It.z, It.w, @It.C1);
+    Check(IsNan(It.x) and IsNan(It.y), 'scaled square undefined azimuth');
+
+    // The two absolute values round before the subtraction on i386.
+    // 0.1 is inside the fold, yet the folded value is not exactly 0.1.
+    SetPoint(0.1, 0, 0);
+    HybridCube(It.x, It.y, It.z, It.w, @It.C1);
+    Move(It.x, Bits, SizeOf(Bits));
+    Check((Bits = $3FE99999999999A0) and (It.w = 1.125), 'box fold');
+    SetPoint(0.1, 0, 0);
+    HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
+    Move(It.x, Bits, SizeOf(Bits));
+    Check((Bits = $3FE99999999999A0) and (It.w = 9), 'analytic box fold');
+    Check(Get8087CW = $027F, 'built-in precision');
+  finally
+    Set8087CW(CW);
+  end;
+end;
+
+
 procedure CheckBoxScale(S: Integer);
 var
   Name: string;
@@ -267,6 +322,7 @@ end;
 
 begin
   IniCustomF(@CF);
+  CheckBuiltinRange;
   CheckPowers;
   CheckQuaternion;
   CheckOtherBuiltins;

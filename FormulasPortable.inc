@@ -49,10 +49,9 @@ end;
 
 function BoxFold(V, F: Double): Double; inline;
 begin
-  if F < 0 then Result := Abs(V + F) - (Abs(V - F) + V)
-  else if V > F then Result := 2 * F - V
-  else if V < -F then Result := -2 * F - V
-  else Result := V;
+  // Match HybridCube and HybridCubeDE, including the two roundings
+  // inside the fold. A clamp changes later iterations of Bulbox.
+  Result := Abs(V + F) - (Abs(V - F) + V);
 end;
 
 // Return the signed factor so that only the analytic DE path changes w.
@@ -140,6 +139,75 @@ begin
 end;
 
 procedure HybridItIntPow2scale(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+{$if defined(CPUX86_64) and defined(WIN64)}
+var
+  PX, PY, PZ, PJ: PDouble;
+  Scale: Double;
+  TargetCW: Word;
+  SavedEnv: array[0..27] of Byte;
+begin
+  PX := @x;
+  PY := @y;
+  PZ := @z;
+  PJ := @PIteration3D^.J1;
+  Scale := OptionD(PIteration3D^.PVar, 72);
+  {$push}
+  {$asmmode intel}
+  asm
+    mov rcx,PX
+    mov rdx,PY
+    mov r8,PZ
+    mov r9,PJ
+    lea rax,SavedEnv
+    fnstenv [rax]
+    mov TargetCW,$027F
+    fldcw TargetCW
+
+    // Keep the scaled inputs and all intermediate exponents on the x87.
+    fld qword [r8]
+    fld qword [rdx]
+    fld qword [rcx]
+    fld Scale
+    fld1
+    fdivrp st(1),st(0)
+    fmul st(3),st(0)
+    fmul st(2),st(0)
+    fmulp st(1),st(0)       // X,Y,Z
+    fld st(1)
+    fmul st(0),st(2)
+    fld st(1)
+    fmul st(0),st(2)
+    fld st(0)
+    fadd st(0),st(2)        // R,XX,YY,X,Y,Z
+    fld st(0)
+    fsqrt
+    fmul st(0),st(6)
+    fadd st(0),st(0)
+    fchs
+    fmul Scale
+    fadd qword [r9+16]
+    fstp qword [r8]
+    fld st(5)
+    fmulp st(6),st(0)
+    fld st(0)
+    fsubrp st(6),st(0)      // R,XX,YY,X,Y,R-ZZ
+    fdivp st(5),st(0)       // XX,YY,X,Y,A (Win32 divides even at R=0)
+    fsubrp st(1),st(0)
+    fmul st(0),st(3)
+    fmul Scale
+    fadd qword [r9]
+    fstp qword [rcx]        // X,Y,A
+    fmulp st(1),st(0)
+    fmulp st(1),st(0)
+    fadd st(0),st(0)
+    fmul Scale
+    fadd qword [r9+8]
+    fstp qword [rdx]
+    fldenv [rax]            // Restore caller control and sticky exception flags.
+  end ['rax','rcx','rdx','r8','r9'];
+  {$pop}
+end;
+{$else}
 var
   Scale, Inv: Double;
 begin
@@ -150,6 +218,7 @@ begin
   z := z * Inv;
   SinePower2(x, y, z, PIteration3D, -1, Scale);
 end;
+{$endif}
 
 // Integer powers use the original Cartesian polynomials. The small
 // denominator adjustment is the constant at PVar + 24 in the x87 code.
@@ -241,6 +310,124 @@ begin
 end;
 
 procedure HybridIntP8(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+{$if defined(CPUX86_64) and defined(WIN64)}
+var
+  XAddr, YAddr, ZAddr, JuliaAddr: PDouble;
+  Params: Pointer;
+  SavedCW, TargetCW: Word;
+begin
+  XAddr := @x;
+  YAddr := @y;
+  ZAddr := @z;
+  JuliaAddr := @PIteration3D^.J1;
+  Params := PIteration3D^.PVar;
+  {$push}
+  {$asmmode intel}
+  asm
+    mov   rax, XAddr
+    mov   rdx, YAddr
+    mov   rcx, ZAddr
+    mov   r8, JuliaAddr
+    mov   r9, Params             // Unbiased PVar (i386 EDI was PVar + 88)
+    mov   TargetCW, $027F        // 53-bit precision, extended exponent, nearest
+    fnstcw SavedCW
+    fldcw TargetCW
+
+    fld   qword [rax]
+    fmul  st(0), st(0)
+    fld   qword [rdx]
+    fmul  st(0), st(0)
+    fld   qword [rcx]
+    fmul  st(0), st(0)           // sz, sy, sx
+    fld   st(2)
+    fadd  st(0), st(2)           // r = sx + sy
+    fld   st(0)
+    fmul  st(0), st(1)
+    fld   st(2)
+    fmul  st(0), st(0)           // zz, rr, r, sz, sy, sx
+
+    fld   st(2)
+    fmul  st(0), st(4)
+    fmul  qword [r9 + 144]       // 6
+    fsubr st(0), st(1)
+    fadd  st(0), st(2)           // zz - 6*(r*sz) + rr
+    fld   st(4)
+    fsub  st(0), st(4)           // sz - r
+    fmulp st(1), st(0)
+    fld   st(3)
+    fsqrt
+    fmulp st(1), st(0)
+    fmul  qword [rcx]
+    fmul  qword [r9 + 160]       // 8
+    fmul  qword [r9 - 16]        // Z multiplier
+    fchs
+    fadd  qword [r8 + 16]
+    fstp  qword [rcx]            // zz, rr, r, sz, sy, sx
+
+    fld   st(0)
+    fadd  st(0), st(2)
+    fmulp st(3), st(0)
+    fld   st(1)
+    fmul  qword [r9 + 208]       // 70
+    fadd  st(0), st(1)
+    fmulp st(1), st(0)
+    fxch  st(2)
+    fmulp st(3), st(0)
+    fxch  st(2)
+    fmul  qword [r9 + 192]       // 28
+    fsubp st(1), st(0)
+    fxch  st(1)
+    fmul  st(0), st(0)
+    fadd  qword [r9 + 24]        // rr*rr + table epsilon
+    fdivp st(1), st(0)
+    fadd  qword [r9 + 32]        // a, sy, sx
+
+    fld   st(1)
+    fmul  qword [r9 + 152]       // 7
+    fld   st(3)
+    fmul  qword [r9 + 152]
+    fsub  st(0), st(3)
+    fld   st(4)
+    fsubr st(2), st(0)           // sx, 7*sx - sy, sx - 7*sy, a, sy, sx
+    fmul  st(0), st(0)
+    fmul  st(2), st(0)
+    fld   st(4)
+    fmul  st(0), st(0)
+    fmul  st(2), st(0)
+    fxch  st(2)
+    faddp st(3), st(0)
+    fxch  st(2)
+    fmul  qword [r9 + 160]
+    fmul  qword [rax]
+    fmul  qword [rdx]
+    fmul  st(0), st(3)
+    fadd  qword [r8 + 8]
+    fstp  qword [rdx]            // yy, xx, a, sy, sx
+
+    fld   st(1)
+    fmul  qword [r9 + 208]
+    fadd  st(0), st(1)
+    fmul  st(0), st(1)
+    fxch  st(1)
+    fadd  st(0), st(2)
+    fmulp st(4), st(0)
+    fxch  st(4)
+    fmulp st(3), st(0)
+    fmul  st(0), st(0)
+    faddp st(3), st(0)
+    fxch  st(1)
+    fmul  qword [r9 + 192]
+    fsubp st(2), st(0)
+    fmulp st(1), st(0)
+    fadd  qword [r8]
+    fstp  qword [rax]
+
+    fnclex
+    fldcw SavedCW
+  end ['rax', 'rdx', 'rcx', 'r8', 'r9'];
+  {$pop}
+end;
+{$else}
 var
   SX, SY, SZ, XX, YY, ZZ, R, RR, A: Double;
 begin
@@ -260,6 +447,7 @@ begin
     x := (XX*XX + YY * (70*XX + YY) - 28 * (SX * (SY * (YY + XX)))) * A + J1;
   end;
 end;
+{$endif}
 
 procedure HybridFolding(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 var
