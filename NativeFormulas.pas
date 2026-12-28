@@ -85,6 +85,7 @@ end;
 {$I NativePolyhedra.inc}
 {$I NativePolyFolds.inc}
 {$I Native4D.inc}
+{$I NativeQuaternions.inc}
 {$I NativeBoxes.inc}
 {$I NativeBoxVariants.inc}
 {$I NativePowers.inc}
@@ -118,7 +119,51 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..259] of TNativeFormula = (
+  Stock: array[0..281] of TNativeFormula = (
+    (Name: '_Exp4D'; DE: 4; Apply: NativeExp4D;
+     Digest: '4148E6B72F2A99188B8AD9037EFB1ADF3CA870E805921D25A6C78C55DBB981A6'),
+    (Name: '_Log4D'; DE: 4; Apply: NativeLog4D;
+     Digest: 'A0584813A1F77B7AE22D2D9136115BCE8E333706BBBFCF698354ED2DE5C0E872'),
+    (Name: '_setw'; DE: 4; Apply: Nativesetw;
+     Digest: 'F9485FE0D9FA97EAB32BF2AD37B762FB4BC21C64A1CBBFFBFBFDC2522FC1A9C5'),
+    (Name: 'hyperd_1'; DE: 4; Apply: Nativehyperd1;
+     Digest: 'B971B4139036A56067FEC2B4F38DEF049DE0A0D4BD751F723BD41BBA7DEB20BD'),
+    (Name: '_Sin4Dplus'; DE: 4; Apply: NativeSin4Dplus;
+     Digest: '2A54876FE324EC05A4E47914694D32B3541CE602B66A1C12595B3F71E78D79C8'),
+    (Name: '_Atan4D'; DE: 4; Apply: NativeAtan4D;
+     Digest: '472E924F2110DAAF95C604F1906FFF05DFD2B1B5541734E71678666D9D5EAB1F'),
+    (Name: 'Makin4D p4a'; DE: 4; Apply: NativeMakin4Dp4a;
+     Digest: 'C9DAC3FB92C76F380DDC46B37538A88448F20D02F53B75B93BB7E547A49A6220'),
+    (Name: 'Barnsley2_4Dc'; DE: 4; Apply: NativeBarnsley24Dc;
+     Digest: '1624C83856245628DCAB2B28F5C8BF6B6BDCEC9D91EE18E512FA838001B95D53'),
+    (Name: 'Barnsley2_4Dnc'; DE: 4; Apply: NativeBarnsley24Dnc;
+     Digest: 'CCA6335B50691D953A311D8844082739D01164925E7AAE8A822768F36396889B'),
+    (Name: 'PG-bulb'; DE: 4; Apply: NativePGbulb;
+     Digest: '8BD6890D12E00AA95586286C88EB8DAA6D5C641853AA0A72FE4C60987D2A003F'),
+    (Name: 'Barnsley4Dc2'; DE: 4; Apply: NativeBarnsley4Dc2;
+     Digest: '32D281DE874FF09A73669AFDA6FE7BF011609A67D682449743AFE3DA0AA2B88F'),
+    (Name: 'Makin4D p8a'; DE: 4; Apply: NativeMakin4Dp8a;
+     Digest: '44DA3A5AFB611001129A481AE76246857F02B2D333F40D04C1330DE4A0B2FC73'),
+    (Name: 'Barnsley4Dc'; DE: 4; Apply: NativeBarnsley4Dc;
+     Digest: 'B332125AF8DAC6738C3096B0EC6A6B60FC15A22955D90B6B7EDD00143DDFE360'),
+    (Name: 'Barnsley4Dnc'; DE: 4; Apply: NativeBarnsley4Dnc;
+     Digest: '8338F1286AF79B04E4F2ADC504AACD638FED0AE0EF697942518D45745745C811'),
+    (Name: 'Magnet4D'; DE: 4; Apply: NativeMagnet4D;
+     Digest: '271CDE491CF07AF29FD353C7A817CB9ABBD59993B792F8A3A73248679553C260'),
+    (Name: '_Tanh4D'; DE: 4; Apply: NativeTanh4D;
+     Digest: '291AF532AC06126AEF12C8940A78FB9EAAD181A8A74F906E5BCCCB4A174FAD6D'),
+    (Name: 'QuatPow'; DE: 4; Apply: NativeQuatPow;
+     Digest: '59304D2E755EE101A06BA8DE4708088AC23E72D82E2618753D4BB4C5DC08B239'),
+    (Name: '_coordvspow'; DE: 4; Apply: Nativecoordvspow;
+     Digest: '3CE4F01D8D517493A8A3A0A0D800D7A9AEEC48CCFD2D4E8C2A5A0A290BCFF9CA'),
+    (Name: 'QuadrayBrot'; DE: 4; Apply: NativeQuadrayBrot;
+     Digest: '8D9BCFA73C34AFA2F6B30BC5DF3FCBEDB63192E7C8DAF2B71FCEE4130ACBBCC7'),
+    (Name: 'Beth1241'; DE: 4; Apply: NativeBeth1241;
+     Digest: '8DEDADEF6DDAFB8476CE9FAEA4E937FD7224AF9339B97264C611B6912B3CEF5B'),
+    (Name: 'Beth2422'; DE: 4; Apply: NativeBeth2422;
+     Digest: '1633CA68F2859D6FA09BDAB6D8D000B0DAFE08A64924B48B1C9E9255FFF35490'),
+    (Name: 'Beth1661dual'; DE: 4; Apply: NativeBeth1661dual;
+     Digest: '8A1123B687915B62DEB5C7E796822E9B7836F47EB2FE86AC564171746D2E2AFF'),
     (Name: 'ABoxMod2'; DE: 2; Apply: NativeABoxMod2;
      Digest: 'ED3EA4B01D74391CE1B7D1E169349310A27FE0C4D359933C22980B7A7516CA4C'),
     (Name: 'AmazingBox2'; DE: 2; Apply: NativeAmazingBox2;
