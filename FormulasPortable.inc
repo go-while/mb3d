@@ -713,10 +713,58 @@ begin
   Result := IsNaN(A) or IsNaN(B) or (A < B);
 end;
 
-function RunHybridIFS3D(PIteration3D: TPIteration3D; InitVectors: Boolean): Double;
+// Keep loop locals outside the caller's try/finally for FPC register allocation.
+procedure HybridIFSLoop(PIteration3D: TPIteration3D; InitVectors: Boolean);
 var
   n, Remaining, LastWrap, InsideBits: Integer;
   Distance: Double;
+begin
+  with ExtIteration(PIteration3D)^ do
+  begin
+    n := iStartFrom;
+    Remaining := nHybrid[n] and $7FFFFFFF;
+    LastWrap := -1;
+    while True do
+    begin
+      while Remaining = 0 do
+      begin
+        Inc(n);
+        if n > EndTo then
+        begin
+          if LastWrap = ItResultI then
+            raise Exception.Create('No counted shape in dIFS repeat range');
+          LastWrap := ItResultI;
+          n := iRepeatFrom;
+        end;
+        Remaining := nHybrid[n] and $7FFFFFFF;
+      end;
+      if not Assigned(fHybrid[n]) then
+        raise Exception.Create('Missing dIFS callback');
+      // The i386 driver passes the slot variable base in EDI.
+      PVar := fHPVar[n];
+      fHybrid[n](x, y, z, w, PIteration3D);
+      Dec(Remaining);
+      if nHybrid[n] < 0 then Continue;
+
+      Inc(ItResultI);
+      Distance := Rout / VaryScale;
+      if DIFSBelow(Distance, OTrap) then
+      begin
+        bTmp := ItResultI;
+        OTrap := Distance;
+        Dfree2 := Dfree1;
+        // The initializing entry skips on sign, the other on nonzero.
+        InsideBits := PInteger(@SmoothItD)^;
+        if ((InsideBits = 0) or (InitVectors and (InsideBits > 0))) and
+           DIFSBelow(Distance, RStopD) then Break;
+      end;
+      if ItResultI >= maxIt then Break;
+    end;
+  end;
+end;
+
+function RunHybridIFS3D(PIteration3D: TPIteration3D; InitVectors: Boolean): Double;
+var
   SavedPVar: Pointer;
 begin
   with ExtIteration(PIteration3D)^ do
@@ -736,47 +784,9 @@ begin
     OTrap := d65535;
     Dfree1 := 0;
     // On no improvement both entries keep Dfree2 and the first keeps bTmp.
-    n := iStartFrom;
-    Remaining := nHybrid[n] and $7FFFFFFF;
-    LastWrap := -1;
     SavedPVar := PVar;
     try
-      while True do
-      begin
-        while Remaining = 0 do
-        begin
-          Inc(n);
-          if n > EndTo then
-          begin
-            if LastWrap = ItResultI then
-              raise Exception.Create('No counted shape in dIFS repeat range');
-            LastWrap := ItResultI;
-            n := iRepeatFrom;
-          end;
-          Remaining := nHybrid[n] and $7FFFFFFF;
-        end;
-        if not Assigned(fHybrid[n]) then
-          raise Exception.Create('Missing dIFS callback');
-        // The i386 driver passes the slot variable base in EDI.
-        PVar := fHPVar[n];
-        fHybrid[n](x, y, z, w, PIteration3D);
-        Dec(Remaining);
-        if nHybrid[n] < 0 then Continue;
-
-        Inc(ItResultI);
-        Distance := Rout / VaryScale;
-        if DIFSBelow(Distance, OTrap) then
-        begin
-          bTmp := ItResultI;
-          OTrap := Distance;
-          Dfree2 := Dfree1;
-          // The initializing entry skips on sign, the other on nonzero.
-          InsideBits := PInteger(@SmoothItD)^;
-          if ((InsideBits = 0) or (InitVectors and (InsideBits > 0))) and
-             DIFSBelow(Distance, RStopD) then Break;
-        end;
-        if ItResultI >= maxIt then Break;
-      end;
+      HybridIFSLoop(PIteration3D, InitVectors);
     finally
       PVar := SavedPVar;
     end;
