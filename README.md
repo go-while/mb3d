@@ -31,7 +31,7 @@ This project builds on the work of many talented people:
 
 - Fully ported to **Free Pascal (FPC 3.2.2) / Lazarus 4.4** — Delphi support removed
 - **Headless CLI rendering** for scripting and automation
-- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 456 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
+- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 460 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
 
 ## BUILDING FROM SOURCE
 
@@ -114,11 +114,11 @@ before editing scenes in an experimental build.
   dIFS in separate parts. Interpolation does not support dIFS.
 - Of the 80 files under `M3Parameter`, the Win64 build can render the 79
   six-slot examples. `Test8.m3p` uses ID 45. Also try `koch-inspace.m3p`
-  in `M3Formulas`. The remaining stock formulas still need Win32.
+  in `M3Formulas`. All 460 stock formula files have native callbacks.
   `ABoxVSShapes` requires shape 1 through 17. `TrifoxComplexAngles` needs
   positive integer powers for the radius and angle.
 - Only native callbacks compiled into the application run on Win64.
-  Win64 includes native equivalents of 453 binary formulas and all 40
+  Win64 includes native equivalents of 457 binary formulas and all 40
   supplied Pascal source examples. Three of the source examples are
   already in `M3Formulas`. To install Edgar Malinovsky's 37 optional formulas,
   copy the `.m3f` files from `EM_JIT_M3Formulas` into `M3Formulas` before

@@ -91,6 +91,7 @@ end;
 {$I NativeCycles.inc}
 {$I NativeSpatial.inc}
 {$I NativeGeneral.inc}
+{$I NativeTessellations.inc}
 {$I NativeBoxes.inc}
 {$I NativeBoxVariants.inc}
 {$I NativePowers.inc}
@@ -124,7 +125,15 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..343] of TNativeFormula = (
+  Stock: array[0..347] of TNativeFormula = (
+    (Name: '_MobiusTpx'; DE: 0; Apply: NativeMobiusTpx;
+     Digest: 'EF05ACE52CD630C52C3C05EF2946FD459CB83E838184889DCF8060548F778DFD'),
+    (Name: '_IFS_tess'; DE: 0; Apply: NativeIFStess;
+     Digest: '9A1B891C0153FE7F051C5526CB3DA58DD3D7EC3647A3F03C89003D612DB2DA79'),
+    (Name: '_e_3Dtess'; DE: 0; Apply: Nativee3Dtess;
+     Digest: '4AC3403D3DB8362C48F998F99A5E8C11AB2B3E0DAA8C8EFAE374C6D11EFF5F7F'),
+    (Name: 'TetraFolding Pow2'; DE: 0; Apply: NativeTetraFoldingPow2;
+     Digest: '1D4E1CF592275A345758589AF82E72E67666FC7AEC54F2AE3882D5001928FD35'),
     (Name: '_PartlyJuliaR'; DE: -1; Apply: NativePartlyJuliaR;
      Digest: 'C1CD7D51EFEF0AED3126283BAE3682AFC990B16EAA800980989DB2C098444D26'),
     (Name: '_GenCWarp'; DE: -1; Apply: NativeGenCWarp;
