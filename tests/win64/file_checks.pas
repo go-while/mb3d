@@ -194,6 +194,25 @@ begin
     Stream.Position := 0;
     Check(ReadMandAddon(Stream, Converted, True) and (Converted.Formulas[5].iItCount = 7)
       and (Converted.Formulas[5].dOptionValue[15] = 4.5), 'old add-on');
+    Stream.Position := 0;
+    Check(ReadLegacyImageTail(Stream, 16, 48, Converted) and
+      (Stream.Position = SizeOf(Addon)), 'ID 16 short add-on without colors');
+    Stream.Clear;
+    Check(ReadLegacyImageTail(Stream, 0, 48, Converted) and
+      (Stream.Position = 0), 'ID 0 lights only');
+    Stream.Size := 1136;
+    FillChar(Stream.Memory^, 1136, $FF);
+    Stream.Position := 0;
+    Check(ReadLegacyImageTail(Stream, 4, 48, Converted) and
+      (Stream.Position = 1136), 'ID 4 padding only');
+    Stream.Size := 1136 + 48 * 4;
+    Stream.Position := 0;
+    Check(ReadLegacyImageTail(Stream, 7, 48, Converted) and
+      (Stream.Position = 1136) and (Converted.Formulas[5].iItCount = 7),
+      'ID 7 colors after opaque padding');
+    Stream.Size := Stream.Size - 1;
+    Stream.Position := 0;
+    Check(not ReadLegacyImageTail(Stream, 15, 48, Converted), 'ID 15 truncated colors');
   finally
     Stream.Free;
   end;

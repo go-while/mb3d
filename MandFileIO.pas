@@ -23,6 +23,10 @@ function MandLayout(const Disk: TDiskMandHeader10; Kind: TMandFileKind;
   out Layout: TMandLayout): Boolean;
 function ReadMandAddon(Stream: TStream; var Addon: THeaderCustomAddon;
   AllowLegacy: Boolean): Boolean;
+// For IDs 0 through 19, start after the light records and leave the
+// stream at the optional colors or at EOF.
+function ReadLegacyImageTail(Stream: TStream; MandId: Integer; PixelCount: Int64;
+  var Addon: THeaderCustomAddon): Boolean;
 function ReadMandScene(Stream: TStream; Kind: TMandFileKind;
   var Disk: TDiskMandHeader10; var Addon: THeaderCustomAddon;
   AllowLegacy: Boolean = False): Boolean;
@@ -124,6 +128,35 @@ begin
       end;
   end;
   Addon := A;
+  Result := True;
+end;
+
+function ReadLegacyImageTail(Stream: TStream; MandId: Integer; PixelCount: Int64;
+  var Addon: THeaderCustomAddon): Boolean;
+var
+  A: THeaderCustomAddon;
+  Remaining: Int64;
+begin
+  Result := False;
+  if (MandId < 0) or (MandId >= 20) or (PixelCount <= 0) then Exit;
+  if MandId >= 16 then
+  begin
+    if not ReadMandAddon(Stream, A, True) then Exit;
+  end else begin
+    // Before ID 16 the original reader skipped a fixed space after the
+    // light records. It did not interpret that space as formula settings.
+    Remaining := Stream.Size - Stream.Position;
+    if Remaining < 0 then Exit;
+    if Remaining <= SizeOf(THeaderCustomAddon) then
+    begin
+      Stream.Position := Stream.Size;
+      Exit(True);
+    end;
+    Stream.Seek(SizeOf(THeaderCustomAddon), soCurrent);
+  end;
+  Remaining := Stream.Size - Stream.Position;
+  if (Remaining <> 0) and (Remaining div SizeOf(Cardinal) < PixelCount) then Exit;
+  if MandId >= 16 then Addon := A;
   Result := True;
 end;
 

@@ -1987,13 +1987,9 @@ begin
       PixelBytes := Int64(Old.Width) * Old.Height * Bytes;
       if Stream.Size - Stream.Position < PixelBytes then Exit;
       Stream.Seek(PixelBytes, soCurrent);
-    end;
-    if MId >= 16 then
-    begin
-      if not ReadMandAddon(Stream, Addon, True) then Exit;
-      if (Kind = mfImage) and (Stream.Size <> Stream.Position) and
-         (Stream.Size - Stream.Position < Int64(Old.Width) * Old.Height * SizeOf(Cardinal)) then Exit;
-    end;
+      if not ReadLegacyImageTail(Stream, MId, Int64(Old.Width) * Old.Height, Addon) then Exit;
+    end
+    else if (MId >= 16) and not ReadMandAddon(Stream, Addon, True) then Exit;
     Result := UpgradeLegacy(Old, Header);
 end;
 
@@ -2230,7 +2226,7 @@ begin
   Display := nil;
   try
     try
-      // The validated add-on may have either of the historical lengths.
+      // The reader has skipped any legacy padding or decoded the add-on.
       ColorOffset := Stream.Position;
       MID := Header.MandId;
       tp := GetTileSize(@Header);
@@ -2281,8 +2277,7 @@ begin
         for i := 0 to j - 1 do with NewLights[i] do
           Shadow := (Shadow and $FC00) or ((Shadow and $3FF) shr 2);
       bTrigRepaint := True;
-      if (MID >= 16) and
-         (Stream.Size - ColorOffset >= Int64(j) * SizeOf(Cardinal)) then
+      if Stream.Size - ColorOffset >= Int64(j) * SizeOf(Cardinal) then
       begin
         Stream.Position := ColorOffset;
         ReadMandPixels(Stream, NewColors[0], Int64(j) * SizeOf(Cardinal));
