@@ -1295,12 +1295,31 @@ begin
     bmp.Free;
 end;
 
+// Some Wine themes paint the thumb but leave the channel white on white.
+// Request classic common controls for the Lighting sliders only.
+procedure UseClassicWineSliders(Form: TLightAdjustForm);
+var
+  I: Integer;
+  ThemeLib: HMODULE;
+  SetWindowTheme: function(Wnd: HWND; App, Classes: PWideChar): HRESULT; stdcall;
+begin
+  if GetProcAddress(GetModuleHandle('ntdll.dll'), 'wine_get_version') = nil then Exit;
+  ThemeLib := GetModuleHandle('uxtheme.dll');
+  if ThemeLib = 0 then Exit;
+  @SetWindowTheme := GetProcAddress(ThemeLib, 'SetWindowTheme');
+  if not Assigned(SetWindowTheme) then Exit;
+  for I := 0 to Form.ComponentCount - 1 do
+    if Form.Components[I] is TTrackBar then
+      SetWindowTheme(TTrackBar(Form.Components[I]).Handle, nil, PWideChar(WideString(' ')));
+end;
+
 procedure TLightAdjustForm.FormShow(Sender: TObject); //FormShow earlier than MainWindow.FormShow!!! -> IniDirs load onCreate
 var i: Integer;
 begin
     if bLFfirstShow then
     begin
       bLFfirstShow := False;
+      UseClassicWineSliders(Self);
     //  if Testing then Showmessage('M3D lightform show...');
       SetStartPreset;
       if FormsSticky[1] = 0 then
