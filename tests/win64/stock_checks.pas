@@ -4,7 +4,7 @@ program stock_checks;
 {$apptype console}
 {$ifndef CPU64}{$fatal This check exercises Win64 stock dispatch only}{$endif}
 
-uses Interfaces, SysUtils, Classes, Math, TypeDefinitions, DivUtils, FileHandling,
+uses Interfaces, SysUtils, Classes, Math, TypeDefinitions, Math3D, DivUtils, FileHandling,
      CustomFormulas;
 
 procedure Check(OK: Boolean; const What: String);
@@ -16,7 +16,8 @@ end;
 
 // Compare one step with the original Win32 callback or Pascal source body.
 procedure Probe(const Name: String; DE, Options, Constants, First: Integer;
-  X, Y, Z, W, J1, J2, J3, Scale: Double; J4: Double = -0.4375);
+  X, Y, Z, W, J1, J2, J3, Scale: Double; J4: Double = -0.4375;
+  Derivative: Double = 0);
 var
   CF: TCustomFormula;
   It: TIteration3Dext;
@@ -58,6 +59,7 @@ begin
     Near('J1', It.J1, J1); Near('J2', It.J2, J2); Near('J3', It.J3, J3);
     Near('J4', It.J4, J4);
     Near('VaryScale', It.VaryScale, Scale);
+    if Derivative <> 0 then Near('Deriv1', It.Deriv1, Derivative);
     Check(It.bFirstIt = First, Name + '.bFirstIt');
   finally
     FreeCF(@CF);
@@ -147,6 +149,20 @@ end;
 
 // The supplied source example has no Win32 FPC compiler. Compare the
 // native assignment to the exponential identity for sinh instead.
+procedure CheckSixAngles;
+var
+  Angles: array[0..5] of Double;
+  Rotation: TSMatrix4;
+  J: Integer;
+begin
+  // A non-axis-aligned Win32 reference. Intermediate Single rounding
+  // changes both low-order elements even with these exact input angles.
+  for J := 0 to 5 do Angles[J] := (7 * (37 * J + 117) - 4095) / 1024;
+  BuildRotMatrix4d(Angles, Rotation);
+  Check((PCardinal(@Rotation[2,0])^ = $3D59DA6A) and
+        (PCardinal(@Rotation[3,0])^ = $3E3FE6CD), 'six-angle rotation');
+end;
+
 procedure CheckSourceExample;
 var
   CF: TCustomFormula;
@@ -563,6 +579,22 @@ begin
     -0.6062011587772345, -1.2206958621600712, 0.33334352378668275, 3.375, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
   Probe('DodecahedronIFSex', 2, 12, 0, 0,
     -1.0757333191850795, -0.577683561110123, -0.9274009922999006, 2.9587499999999998, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('ABoxMod4d', 5, 3, 1, 0,
+    1.34375, -0.40625, -0.71875, 1.8125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 7.5);
+  Probe('ABoxVaryScale4d', 5, 6, 0, 1,
+    1.34375, -0.40625, -0.71875, 1.3125, 0.875, -0.15625, 0.1875, 2.0, -0.4375, 7.5);
+  Probe('Sierpinski4', 6, 11, 0, 0,
+    -0.09375, -0.53125, -0.75, 1.25, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 7.5);
+  Probe('Menger4', 6, 11, 0, 0,
+    -0.640625, 1.375, 0.703125, -0.625, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 11.25);
+  Probe('Octahedron4', 6, 11, 0, 0,
+    0.46875, -0.09375, 2.25, 0.25, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 7.5);
+  Probe('HalfOct4a', 6, 11, 0, 0,
+    -0.46875, -0.75, 0.75, 0.40625, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 7.5);
+  Probe('HalfOct4b', 6, 11, 0, 0,
+    -0.46875, -0.75, -0.59375, 1.75, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 7.5);
+  Probe('Menger4ex', 6, 15, 0, 0,
+    -0.640625, 1.375, 0.703125, -0.625, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 11.25);
   {$I expression_checks.inc}
   // Source examples use results from the original Pascal procedures.
   IniDirs[3] := 'EM_JIT_M3Formulas';
@@ -648,7 +680,8 @@ begin
   Probe('JIT_IQ_Bulb', 0, 1, 0, 0,
     0.878407624291565, -0.158244620627499, 0.18326161961124, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
   CheckExponentRange;
+  CheckSixAngles;
   CheckSourceExample;
   CheckOptionRanges;
-  Writeln('PASS 236 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
+  Writeln('PASS 244 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
 end.

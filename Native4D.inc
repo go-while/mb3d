@@ -101,8 +101,45 @@ begin
   w := Extended(ExtIteration(It)^.J4) + OptionD(It^.PVar, 16) + w;
 end;
 
+procedure FoldMenger4(var x, y, z, w: Double; Octa: Boolean);
+begin
+  x := Abs(x);
+  y := Abs(y);
+  z := Abs(z);
+  w := Abs(w);
+  if x < y then ExchangeStockAxes(x, y);
+  if x < z then ExchangeStockAxes(x, z);
+  if not Octa and (y < z) then ExchangeStockAxes(y, z);
+  if y < w then ExchangeStockAxes(y, w);
+  if x < w then ExchangeStockAxes(x, w);
+  if z < w then ExchangeStockAxes(z, w);
+  // The original stack enters the rotation as Y,X,Z,W or Z,X,Y,W.
+  ExchangeStockAxes(x, y);
+  if Octa then ExchangeStockAxes(x, z);
+end;
+
+procedure FoldHalfOct4(var x, y, z, w: Double; Second: Boolean);
+begin
+  SierpFold(x, y);
+  if x < y then ExchangeStockAxes(x, y);
+  SierpFold(x, z);
+  if x >= z then ExchangeStockAxes(x, z);
+  if Second then
+  begin
+    SierpFold(x, w);
+    if x >= w then ExchangeStockAxes(x, w);
+  end
+  else
+  begin
+    if x >= w then ExchangeStockAxes(x, w);
+    if y >= w then ExchangeStockAxes(y, w);
+    if z < w then ExchangeStockAxes(z, w);
+  end;
+end;
+
 type
-  TStockPinski4Kind = (pkMix4, pkMix4ex, pkSierpinski4ex);
+  TStockPinski4Kind = (pkMix4, pkMix4ex, pkSierpinski4ex, pkSierpinski4,
+    pkMenger4, pkOctahedron4, pkHalfOct4a, pkHalfOct4b, pkMenger4ex);
 
 procedure StockPinski4(var x, y, z, w: Double; It: TPIteration3D;
   Kind: TStockPinski4Kind);
@@ -118,19 +155,28 @@ var
 
 begin
   P := It^.PVar;
-  SierpFold(x, y);
-  SierpFold(x, z);
-  SierpFold(y, z);
-  SierpFold(x, w);
-  SierpFold(y, w);
-  SierpFold(z, w);
+  case Kind of
+    pkMenger4, pkMenger4ex, pkOctahedron4:
+      FoldMenger4(x, y, z, w, Kind = pkOctahedron4);
+    pkHalfOct4a, pkHalfOct4b:
+      FoldHalfOct4(x, y, z, w, Kind = pkHalfOct4b);
+    else
+    begin
+      SierpFold(x, y);
+      SierpFold(x, z);
+      SierpFold(y, z);
+      SierpFold(x, w);
+      SierpFold(y, w);
+      SierpFold(z, w);
+    end;
+  end;
   A := x;
   B := y;
   C := z;
   D := w;
-  if Kind <> pkMix4 then
+  if Kind in [pkMix4ex, pkSierpinski4ex, pkMenger4ex] then
   begin
-    // Both extended formulas use the second offset for X and the first for Y.
+    // The extended formulas use the second offset for X and the first for Y.
     A := A + OptionD(P, 128);
     B := B + OptionD(P, 120);
     C := C + OptionD(P, 136);
@@ -140,8 +186,8 @@ begin
   y := Row(68);
   z := Row(84);
   RotW := Row(100);
-  // MixPinski keeps the last row in an x87 register through the scale.
-  if Kind = pkSierpinski4ex then
+  // MixPinski and Menger keep the last row in an x87 register through the scale.
+  if not (Kind in [pkMix4, pkMix4ex, pkMenger4, pkMenger4ex]) then
   begin
     w := RotW;
     RotW := w;
@@ -150,7 +196,7 @@ begin
   B := y;
   C := z;
   D := RotW;
-  if Kind <> pkMix4 then
+  if Kind in [pkMix4ex, pkSierpinski4ex, pkMenger4ex] then
   begin
     A := A - OptionD(P, 128);
     B := B - OptionD(P, 120);
@@ -160,7 +206,7 @@ begin
   Scale := OptionD(P, 16);
   It^.Deriv1 := It^.Deriv1 * Scale;
   Delta := Scale - 1;
-  if Kind = pkSierpinski4ex then
+  if not (Kind in [pkMix4, pkMix4ex, pkMenger4, pkMenger4ex]) then
   begin
     Delta := -Delta;
     x := OptionD(P, 24) * Delta + A * Scale;
@@ -170,7 +216,7 @@ begin
   end
   else
   begin
-    // The MixPinski binaries exchange X and Y and use the full Z offset.
+    // The MixPinski and Menger binaries exchange X and Y and use the full Z offset.
     w := D * Scale - Delta * OptionD(P, 48);
     y := A * Scale - Delta * OptionD(P, 32);
     x := B * Scale - Delta * OptionD(P, 24);
@@ -192,4 +238,88 @@ end;
 procedure NativeSierpinski4ex(var x, y, z, w: Double; It: TPIteration3D);
 begin
   StockPinski4(x, y, z, w, It, pkSierpinski4ex);
+end;
+
+procedure NativeSierpinski4(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  StockPinski4(x, y, z, w, It, pkSierpinski4);
+end;
+
+procedure NativeMenger4(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  StockPinski4(x, y, z, w, It, pkMenger4);
+end;
+
+procedure NativeOctahedron4(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  StockPinski4(x, y, z, w, It, pkOctahedron4);
+end;
+
+procedure NativeHalfOct4a(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  StockPinski4(x, y, z, w, It, pkHalfOct4a);
+end;
+
+procedure NativeHalfOct4b(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  StockPinski4(x, y, z, w, It, pkHalfOct4b);
+end;
+
+procedure NativeMenger4ex(var x, y, z, w: Double; It: TPIteration3D);
+begin
+  StockPinski4(x, y, z, w, It, pkMenger4ex);
+end;
+
+procedure NativeABoxMod4d(var x, y, z, w: Double; It: TPIteration3D);
+var
+  P: Pointer;
+  Edge, R, Scale: Double;
+begin
+  P := It^.PVar;
+  Edge := OptionD(P, 24);
+  x := Abs(x + Edge) - Edge;
+  y := Abs(y + Edge) - Edge;
+  z := Abs(z + Edge) - Edge;
+  w := Abs(w + Edge) - Edge;
+  Scale := OptionD(P, 16);
+  R := Sqr(w) + Sqr(z) + Sqr(y) + Sqr(x) + PDouble(P)^;
+  if R <= 1 then Scale := Scale / R;
+  It^.Deriv1 := It^.Deriv1 * Scale;
+  x := x * Scale + It^.J1;
+  y := y * Scale + It^.J2;
+  z := z * Scale + It^.J3;
+  w := w * Scale + ExtIteration(It)^.J4 + OptionD(P, 32);
+end;
+
+procedure NativeABoxVaryScale4d(var x, y, z, w: Double; It: TPIteration3D);
+var
+  P: Pointer;
+  Edge, R, Exponent, Scale, MinR2: Double;
+
+  function Fold(V: Double): Double; inline;
+  begin
+    Result := Abs(V + Edge) - (Abs(V - Edge) + V);
+  end;
+
+begin
+  P := It^.PVar;
+  SurfVaryScale(It, 48);
+  Edge := OptionD(P, 40);
+  x := Fold(x);
+  y := Fold(y);
+  z := Fold(z);
+  w := Fold(w);
+  R := Sqr(z) + Sqr(y) + Sqr(x) + Sqr(w);
+  MinR2 := OptionD(P, 32);
+  Exponent := OptionS(P, 52);
+  // Logarithmic power at the origin also enters the inner branch.
+  if (Exponent <> 1) and (R > 0) then R := Exp(Ln(R) * Exponent);
+  Scale := It^.VaryScale;
+  if not (R >= MinR2) then Scale := Scale / MinR2
+  else if R <= 1 then Scale := Scale / R;
+  It^.Deriv1 := It^.Deriv1 * Scale;
+  z := z * Scale + It^.J3;
+  y := y * Scale + It^.J2;
+  x := x * Scale + It^.J1;
+  w := w * Scale + OptionD(P, 60) + ExtIteration(It)^.J4;
 end;

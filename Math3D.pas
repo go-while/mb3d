@@ -2580,6 +2580,24 @@ begin
     for x := 0 to 3 do Smatrix4[x, x] := 1;
 end;
 
+{$IFDEF WIN64}
+// The i386 default build rounds a whole dot product to Single. SSE's
+// Single multiply and add would round each term before summing it.
+procedure MultiplyRotation4(var Left: TSMatrix4; const Right: TSMatrix4);
+var
+  I, J: Integer;
+  A, B, C, D: Double;
+begin
+  for I := 0 to 3 do
+  begin
+    A := Left[I,0]; B := Left[I,1]; C := Left[I,2]; D := Left[I,3];
+    for J := 0 to 3 do
+      Left[I,J] := A * Right[0,J] + B * Right[1,J] +
+                   C * Right[2,J] + D * Right[3,J];
+  end;
+end;
+{$ENDIF}
+
 procedure BuildRotMatrix4d(angles: array of Double; var ms4: TSMatrix4);
 var s1, c1: Double;      //yz xz xy xw yw zw
     SM4: TSMatrix4;
@@ -2597,7 +2615,11 @@ begin
       SM4[i2[i],i2[i]] := c1;
       SM4[i1[i],i2[i]] := -s1;
       SM4[i2[i],i1[i]] := s1;
+      {$IFDEF WIN64}
+      MultiplyRotation4(SM4, ms4);
+      {$ELSE}
       Multiply2SMatrix4(@SM4, @ms4);
+      {$ENDIF}
       ms4 := SM4;
     end;
 end;

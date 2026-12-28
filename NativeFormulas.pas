@@ -117,7 +117,23 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..235] of TNativeFormula = (
+  Stock: array[0..243] of TNativeFormula = (
+    (Name: 'ABoxMod4d'; DE: 5; Apply: NativeABoxMod4d;
+     Digest: '98374C8EAF64078C6872B6B46E1C07F234511A16CDD42E11A45587612B45096E'),
+    (Name: 'ABoxVaryScale4d'; DE: 5; Apply: NativeABoxVaryScale4d;
+     Digest: '6902245FF21C9AB4DDEE1E3681FED14052C869A8C6B8F4990FB740E8408A0C09'),
+    (Name: 'Sierpinski4'; DE: 6; Apply: NativeSierpinski4;
+     Digest: '458CEA5F2DDBCE637AF2CA6558BAFA20FCA89E25910142AA248B4938FB1FCBEF'),
+    (Name: 'Menger4'; DE: 6; Apply: NativeMenger4;
+     Digest: '449188C44037CCA4B150AF0ADF24592761311FA17B41735E567ACEA0DA5A6237'),
+    (Name: 'Octahedron4'; DE: 6; Apply: NativeOctahedron4;
+     Digest: '3653DFB9FFC6B66F99444204F3725E9C6B4FB5DA3E9E5FC3F23E41772CA58548'),
+    (Name: 'HalfOct4a'; DE: 6; Apply: NativeHalfOct4a;
+     Digest: 'ADF0CA5F71737492FF7AE5EA21E57EA07637FD44CEEA4794FA7D4C190A9D3A16'),
+    (Name: 'HalfOct4b'; DE: 6; Apply: NativeHalfOct4b;
+     Digest: '4FA9A8C8342BF6BA36EA870892AB8173CE010BB7B7CBA672D8CBA65CFE1C0291'),
+    (Name: 'Menger4ex'; DE: 6; Apply: NativeMenger4ex;
+     Digest: 'AD26EBB9F8F3466B12DF84762101EEE5B37DCD04BBDF70C2E9F779ACC8D649EA'),
     (Name: 'HalfOctIFS'; DE: 2; Apply: NativeHalfOctIFS;
      Digest: 'B96077C7A0CE291ABA52493681EAD7D4771563C05FF5DC8D5B137A690E5537AF'),
     (Name: 'Sierpinski3'; DE: 2; Apply: NativeSierpinski3;
