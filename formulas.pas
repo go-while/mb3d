@@ -43,7 +43,9 @@ procedure HybridQuatSSE2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 procedure HybridItIntPow2SSE2(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 procedure HybridCustomIFS;
 procedure TestHybrid(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+{$ifdef MB3D_I386_FORMULAS}
 procedure HybridCustomIFStest;
+{$endif}
 procedure HybridFloatPow(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 procedure HybridSuperCube2(var x, y, z, w: Double; PIteration3D: TPIteration3D);   //Bulbox
 procedure HybridFolding(var x, y, z, w: Double; PIteration3D: TPIteration3D);

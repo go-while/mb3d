@@ -15,6 +15,8 @@ type
   end;
   PNativeFormula = ^TNativeFormula;
 
+procedure NativePlaneTest(var X, Y, Z, W: Double; It: TPIteration3D);
+
 // Only installed files with the exact stock contents can select a callback.
 // Return the checked bytes so the option parser never needs to reopen them.
 function ReadNativeFormula(const FileName: String; out Body: RawByteString): PNativeFormula;
@@ -81,6 +83,53 @@ end;
 {$I NativeRelief.inc}
 {$I NativeShapeFolds.inc}
 {$I NativeMaps.inc}
+
+// Original built-in no. 8. The orbit stays unchanged. An optional XY
+// map supplies the color trap in the basis used by the Win32 routine.
+procedure NativePlaneTest(var X, Y, Z, W: Double; It: TPIteration3D);
+var
+  P: Pointer;
+  Ext: TPIteration3Dext;
+  NX, NY, NZ, U0, U1, U2, V0, V1, V2, Inv, Scale: Double;
+  Map, Channel: Integer;
+  Pos, Sample: TVec3D;
+begin
+  P := It^.PVar;
+  NX := OptionD(P, 32);
+  NY := OptionD(P, 24);
+  NZ := OptionD(P, 16);
+  It^.Rout := ((Z * NZ + X * NX) + Y * NY) - OptionD(P, 40);
+  if OptionI(P, 68) = 0 then It^.Rout := Abs(It^.Rout);
+  Map := OptionI(P, 52);
+  if Map = 0 then Exit;
+  Channel := OptionI(P, 56) and 3;
+  if Channel > High(Sample) then
+    raise Exception.Create('Invalid testIFS map channel');
+  if Abs(NX) > s011 then
+  begin
+    Inv := 1 / Sqrt(Sqr(NZ) + Sqr(NX));
+    U0 := NZ * Inv;
+    U1 := 0;
+    U2 := Inv;
+  end
+  else
+  begin
+    Inv := 1 / Sqrt(Sqr(NZ) + Sqr(NY));
+    U0 := 0;
+    U1 := -NZ * Inv;
+    U2 := NY * Inv;
+  end;
+  V0 := NY * U2 - NZ * U1;
+  V1 := NZ * U0 - NX * U2;
+  V2 := NX * U1 - NY * U0;
+  Scale := OptionD(P, 48);
+  Pos[0] := (U0 * X + U1 * Y + U2 * Z) * Scale;
+  Pos[1] := (V0 * X + V2 * Z + V1 * Y) * Scale;
+  Pos[2] := 0;
+  Ext := ExtIteration(It);
+  Sample := Ext^.PMapFunc2(@Pos, Map, Ext^.FormulaMaps);
+  It^.Dfree1 := (Sample[Channel] + OptionS(P, 60)) * OptionS(P, 64);
+end;
 {$I NativeOperators.inc}
 {$I NativePolyhedra.inc}
 {$I NativePolyFolds.inc}
@@ -116,6 +165,11 @@ begin
      (Formula.pCodePointer = @NativeSphereHMVoid) or
      (Formula.pCodePointer = @NativeMapTranslate) then
     MapNr := OptionI(Formula.pConstPointer16, 12)
+  else if Formula.pCodePointer = @NativePlaneTest then
+  begin
+    MapNr := OptionI(Formula.pConstPointer16, 52);
+    if MapNr = 0 then Exit(False);
+  end
   else if Formula.pCodePointer = @NativeABoxMapSFold then
     MapNr := OptionI(Formula.pConstPointer16, 44)
   else Exit(False);

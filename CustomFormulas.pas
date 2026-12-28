@@ -241,7 +241,18 @@ begin
         if (Mode = 1) and (DE >= 20) then
           Exit('dIFS cannot be used in an interpolation hybrid.');
       end
-      else if (iFnr < 0) or (iFnr > 9) or (iFnr in [7, 8]) then
+      else if iFnr = 8 then
+      begin
+        DE := 20;
+        if Mode = 1 then Exit('dIFS cannot be used in an interpolation hybrid.');
+        if (iOptionCount < 0) or (iOptionCount > 10) then
+          Exit('Invalid testIFS option count.');
+        if (dOptionValue[5] <> 0) and
+           (not (dOptionValue[5] >= 0.5) or not (dOptionValue[5] <= 32000) or
+            not (dOptionValue[6] >= 0) or not (dOptionValue[6] <= 2)) then
+          Exit('Invalid testIFS color map or channel.');
+      end
+      else if (iFnr < 0) or (iFnr > 9) or (iFnr = 7) then
       begin
         Name := IntToStr(iFnr);
         if (iFnr >= 20) and (CustomFname[0] <> 0) then
@@ -514,7 +525,11 @@ begin
              bCPmemReserved := True;   }
            end;
         8: begin
+             {$IFDEF CPUI386}
              TIFSIteration(pCodePointer) := HybridCustomIFStest;
+             {$ELSE}
+             ThybridIteration(pCodePointer) := NativePlaneTest;
+             {$ENDIF}
              iDEoption := testIFSDEoption;
            end;
         9: ThybridIteration(pCodePointer) := AexionC;

@@ -116,14 +116,78 @@ end;
 var
   Maps: TFormulaMaps;
   MapCalls: Integer;
+  MapPosition: TVec3D;
 
 function MapSample(Pos: TPVec3D; Number: Integer; Owner: TPFormulaMaps): TVec3D;
 begin
   Check((Number = 10) and (Owner = @Maps), 'worker map selection');
   Inc(MapCalls);
+  MapPosition := Pos^;
   Result[0] := 0.25;
   Result[1] := 0.5;
   Result[2] := 0.75;
+end;
+
+procedure CheckLegacyPlane;
+var
+  Addon: THeaderCustomAddon;
+  CF: TCustomFormula;
+  Apply: ThybridIteration;
+  ID: Integer;
+begin
+  Addon := Default(THeaderCustomAddon);
+  with Addon.Formulas[0] do
+  begin
+    iFnr := 8;
+    iItCount := 1;
+    iOptionCount := 10;
+    dOptionValue[2] := 1;
+    dOptionValue[3] := 3;
+    dOptionValue[4] := 2;
+    dOptionValue[5] := 10;
+    dOptionValue[6] := 2;
+    dOptionValue[7] := -0.125;
+    dOptionValue[8] := 2;
+    dOptionValue[9] := 1;
+    Check(PortableFormulaError(Addon) = '', 'internal plane accepted');
+    IniCustomF(@CF);
+    try
+      ParseCFfromOld(8, @CF, dOptionValue);
+      FillCustomVBufWithVars(@CF, dOptionValue);
+      Check(NativeFormulaMap(CF, ID) and (ID = 10), 'internal plane map');
+      Apply := ThybridIteration(CF.pCodePointer);
+      It := Default(TIteration3Dext);
+      It.PVar := CF.pConstPointer16;
+      It.FormulaMaps := @Maps;
+      It.PMapFunc2 := MapSample;
+      It.x := 2;
+      It.y := -3;
+      It.z := 4;
+      MapCalls := 0;
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 1) and (MapPosition[0] = 8) and (MapPosition[1] = 6)
+        and (It.Dfree1 = 1.25) and (It.Rout = -1), 'signed X plane projection');
+      dOptionValue[2] := 0;
+      dOptionValue[1] := 1;
+      dOptionValue[9] := 0;
+      FillCustomVBufWithVars(@CF, dOptionValue);
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 2) and (MapPosition[0] = 8) and (MapPosition[1] = 4)
+        and (It.Rout = 6), 'absolute Y plane projection');
+      dOptionValue[6] := 3;
+      Check(PortableFormulaError(Addon) <> '', 'invalid plane map channel');
+      dOptionValue[5] := 0;
+      FillCustomVBufWithVars(@CF, dOptionValue);
+      Check(not NativeFormulaMap(CF, ID), 'plain plane has no map');
+      It.Dfree1 := 0.375;
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 2) and (It.Dfree1 = 0.375), 'no map preserves trap');
+      Addon.bOptions1 := 1;
+      Check(PortableFormulaError(Addon) <> '', 'interpolated plane refused');
+    finally
+      FreeCF(@CF);
+    end;
+  end;
 end;
 
 procedure CheckMap(const Name: String; Sphere: Boolean; Expected: Double);
@@ -440,6 +504,7 @@ var
   Init: Boolean;
 begin
   CheckHybrids;
+  CheckLegacyPlane;
   CheckMap('HeightMap2IFS', False, 0.03125);
   CheckMap('SphereHeightMap', True, 0.125);
   CheckMap('SphereHMVoid', True, 0.115);

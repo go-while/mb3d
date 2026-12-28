@@ -490,11 +490,6 @@ begin
   raise Exception.Create('Custom dIFS requires the i386 formula engine');
 end;
 
-procedure HybridCustomIFStest;
-begin
-  raise Exception.Create('Test dIFS requires the i386 formula engine');
-end;
-
 procedure TestHybrid(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 begin
   raise Exception.Create('Test hybrid requires the i386 formula engine');

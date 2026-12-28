@@ -135,8 +135,9 @@ before editing scenes in an experimental build.
   counted formula runs for more than 116 full repeat cycles, Win64 treats
   that point as inside. This lets a switch cross the maximum threshold of
   100 and finish a 16-step Lyapunov pattern without an endless loop.
-  For other `.m3f` files and the two internal
-  test formulas, use Win32 with trusted input. An unsupported active slot
+  The legacy `testIFS` plane (built-in 8) also works, including optional
+  XY color maps on channels 0 through 2. Built-in 7 and unrecognized
+  `.m3f` files require Win32 and trusted input. An unsupported active slot
   stops the Win64 load. Both builds accept up to six slots and parameter
   ID 44 through the normal loader.
 - To render `Test8.m3p` on Win64, use a new output path and run
