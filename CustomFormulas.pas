@@ -142,6 +142,21 @@ begin
     (Round(V) >= 1) and (Round(V) <= Upper);
 end;
 
+// Animation interpolates these Double options before the worker packs
+// them as integers. Map zero leaves the color trap untouched.
+function ValidPlaneMap(Number, Channel: Double): Boolean;
+var
+  ID, C: Integer;
+begin
+  if not ((Number >= Low(Integer)) and (Number <= High(Integer))) then Exit(False);
+  ID := Round(Number);
+  if ID = 0 then Exit(True);
+  if (ID < 1) or (ID > 32000) then Exit(False);
+  if not ((Channel >= Low(Integer)) and (Channel <= High(Integer))) then Exit(False);
+  C := Round(Channel);
+  Result := (C >= 0) and (C <= 2);
+end;
+
 // Count selectors take a one-based slot number. An omitted number has
 // the default from the corresponding installed file. A zero-count slot
 // was never prepared, so it cannot be activated by a selector.
@@ -247,9 +262,7 @@ begin
         if Mode = 1 then Exit('dIFS cannot be used in an interpolation hybrid.');
         if (iOptionCount < 0) or (iOptionCount > 10) then
           Exit('Invalid testIFS option count.');
-        if (dOptionValue[5] <> 0) and
-           (not (dOptionValue[5] >= 0.5) or not (dOptionValue[5] <= 32000) or
-            not (dOptionValue[6] >= 0) or not (dOptionValue[6] <= 2)) then
+        if not ValidPlaneMap(dOptionValue[5], dOptionValue[6]) then
           Exit('Invalid testIFS color map or channel.');
       end
       else if (iFnr < 0) or (iFnr > 9) or (iFnr = 7) then

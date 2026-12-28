@@ -25,7 +25,7 @@ begin
   for I := 0 to 20 do
   begin
     Addon.Formulas[0].iFnr := I;
-    Check((PortableFormulaError(Addon) = '') = (I in [0..6,9]), 'slot 1 id '+IntToStr(I));
+    Check((PortableFormulaError(Addon) = '') = (I in [0..6,8,9]), 'slot 1 id '+IntToStr(I));
   end;
   Addon.Formulas[0].iFnr := 4;
   Addon.Formulas[5].iFnr := 20;
