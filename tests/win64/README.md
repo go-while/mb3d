@@ -224,8 +224,8 @@ Use the desktop setup above with a clean application directory. In place
 of the theme check, include `tests/win64/mc_display.inc` and call
 `CheckMCDisplay;`. Save a colorful, valid v18 text export in
 `mc-scene.txt` alongside the EXE. Choose a scene that fits the private
-desktop with room for the tool panels. The probe declines the optional
-color adjustment on import. Avoid scenes requiring other dialogs.
+desktop with room for the tool panels. Choose No if the optional
+color adjustment dialog appears on import to keep the original lighting.
 The probe uses a 1600 × 1200 desktop and a 640 × 480 scene.
 
 Inspect `display.log`, the toolbar and hint BMPs, and the imported and
