@@ -87,6 +87,7 @@ end;
 {$I Native4D.inc}
 {$I NativeQuaternions.inc}
 {$I NativeRadial.inc}
+{$I NativeRotations.inc}
 {$I NativeBoxes.inc}
 {$I NativeBoxVariants.inc}
 {$I NativePowers.inc}
@@ -120,7 +121,29 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..311] of TNativeFormula = (
+  Stock: array[0..322] of TNativeFormula = (
+    (Name: '_RotateRnd'; DE: -1; Apply: NativeRotateRnd;
+     Digest: '6F8A024B25A11D5FE5212BF6530E9907364F0E3605751F219C6A6A13260B3009'),
+    (Name: '_TranslateRnd'; DE: -1; Apply: NativeTranslateRnd;
+     Digest: 'CDFD21414CC8F12996685F7CD8AA9CF37E3059D107533B8AC0B097FCE54E8400'),
+    (Name: '_RotatePlaneOnIts'; DE: -1; Apply: NativeRotatePlaneOnIts;
+     Digest: 'CEB4174DF948A6D058CB8CCF6D305D9EC725C7A68E8B7D41884FFECD60522035'),
+    (Name: '_RotateXYonIts'; DE: -1; Apply: NativeRotateXYonIts;
+     Digest: '2773C03919D3769C5B7A169DD1E233B53FAB92648C000748152D4B50EC667888'),
+    (Name: '_gnarl2D_2fast'; DE: -1; Apply: Nativegnarl2D2fast;
+     Digest: '1A9824A67B46776BC0EEC782096FF7F3FBB11476679636104FDE234CF4DA79E0'),
+    (Name: '_dynamicfast'; DE: -1; Apply: Nativedynamicfast;
+     Digest: '15D5DE5DE5C34A323613EA9A221AB18185A3620BDE8C9D53B4D0809DC9E1190E'),
+    (Name: '_gnarl2Dfast'; DE: -1; Apply: Nativegnarl2Dfast;
+     Digest: '8763B30806F69B84608DE01615A9CBFC399B8658941D70739C4BE8CC7D708B01'),
+    (Name: '_gnarl3Dfast'; DE: -1; Apply: Nativegnarl3Dfast;
+     Digest: '80A99F211AA9C3773F1ECC0FFA2AF8BF5632893A71B7FDD91A82A276764B87F4'),
+    (Name: '_RotateXYonItsP'; DE: -1; Apply: NativeRotateXYonItsP;
+     Digest: 'DB177B7D96DAD637AAE3D4747E35B2EB01A5B444AF40E01EE5F01E6AA4A9FFDA'),
+    (Name: 'GenIntPower'; DE: 0; Apply: NativeGenIntPower;
+     Digest: 'AD1F01A76525A8AF2D532D2C899A3CFD0878D9DD9D27B4C5E199A389B48B883C'),
+    (Name: '_IntPowRotateC'; DE: -1; Apply: NativeIntPowRotateC;
+     Digest: 'F8B91561497E567AA4BF1F3712A30CAFE8462D1F4759AC9F090A1FA00495A10B'),
     (Name: 'ManowarBulb'; DE: 0; Apply: NativeManowarBulb;
      Digest: '5FDB657B9094180CDD97E77AC82F792B094CF9F73E429D7DBBDAE0C5647AE629'),
     (Name: '_DEComb_ISph_Plane'; DE: 0; Apply: NativeDECombISphPlane;

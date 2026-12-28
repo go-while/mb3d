@@ -56,7 +56,7 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
   For 60 shapes and 12 transforms it compares a complete orbit with Win32 reference values
   for the transformed point, scale, color, distance and winning iteration.
   Six height-map checks isolate sampler choice, distance and trap color.
-- **Stock** compares 312 native callbacks with Win32 reference vectors and
+- **Stock** compares 323 native callbacks with Win32 reference vectors and
   all 40 supplied source examples with independent Pascal vectors. It
   checks `JITTrigExample` against the exponential identity for 17 inputs.
   Other cases cover packed options, shape and power ranges, iteration
