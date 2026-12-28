@@ -574,7 +574,7 @@ object FormulaGUIForm: TFormulaGUIForm
       OnClick = JITFormulaBtnClick
     end
     object Edit16: TEdit
-      Tag = 14
+      Tag = 15
       Left = 151
       Top = 408
       Width = 137
