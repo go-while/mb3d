@@ -442,6 +442,7 @@ type
     procedure UpdateScaledImageFull;
     procedure SetEulerEditsFromHeader;
     procedure FirstShowUpdate;
+    procedure LayoutToolbar(Sender: TObject);
     procedure SetM3Dini;
     procedure LoadStartupParas;
     procedure ModColOnImage(X, Y: Integer);
@@ -559,6 +560,25 @@ uses Math, DivUtils, ImageProcess, ClipBrd, ShellApi, formulas,
      {$IFDEF FPC_DIAG}, DiagHarness{$ENDIF};
 
 {$R *.lfm}
+
+type
+  // Wine can show an empty themed tooltip. Keep the LCL's sizing, wrapping
+  // and timers but use its ordinary rectangular background and DrawText.
+  TWineHintWindow = class(THintWindow)
+  protected
+    function UseBGThemes: Boolean; override;
+    function UseFGThemes: Boolean; override;
+  end;
+
+function TWineHintWindow.UseBGThemes: Boolean;
+begin
+  Result := False;
+end;
+
+function TWineHintWindow.UseFGThemes: Boolean;
+begin
+  Result := False;
+end;
 
 function TMand3DForm.GetCalcRect: TRect;
 var //TileRect: TRect;
@@ -1788,6 +1808,9 @@ end;
 procedure TMand3DForm.FormCreate(Sender: TObject);
 var i: Integer;
 begin
+    if not HeadlessMode and
+       (GetProcAddress(GetModuleHandle('ntdll.dll'), 'wine_get_version') <> nil) then
+      Forms.HintWindowClass := TWineHintWindow;
     OutMessage('Welcome to Mandelbulb 3D!');
     OutMessage('Visit the official web site for news and updates: https://mb3d.overwhale.com');
     OutMessage('');
@@ -3187,6 +3210,8 @@ end;
 procedure TMand3DForm.FirstShowUpdate;  //after light+formula windows were made
 var i: Integer;
 begin
+    // At this point the group boxes have their final caption and frame metrics.
+    if not HeadlessMode then LayoutToolbar(Panel2);
     if not HeadlessMode and Assigned(VisualThemesFrm) then
       VisualThemesFrm.ApplySavedTheme;
     Label3.Caption := 'M3D Version ' + ProgramVersionStr(M3dVersion, M3dSubRevision);
@@ -3351,9 +3376,67 @@ begin
     {$ENDIF}
 end;
 
+procedure TMand3DForm.LayoutToolbar(Sender: TObject);
+var
+  Gap, X, Y, H, FirstRow, AspectX: Integer;
+begin
+  if csDestroying in ComponentState then Exit;
+  Gap := Scale96ToForm(3);
+
+  // LCL group children already start below the caption. The Delphi
+  // offsets reserved that space twice and clipped the last row.
+  Label11.Top := 0;
+  Label25.Top := 0;
+  Label12.Top := 0;
+  Edit11.Top := Max(Label11.Height, Max(Label25.Height, Label12.Height)) + 1;
+  Edit12.Top := Edit11.Top;
+  UpDown2.Top := Edit11.Top;
+  CheckBox10.Top := Max(Edit11.BoundsRect.Bottom, Max(Edit12.BoundsRect.Bottom,
+    UpDown2.BoundsRect.Bottom)) + 1;
+  CheckBox11.Top := CheckBox10.Top;
+  CheckBox11.Left := CheckBox10.BoundsRect.Right + Gap;
+  AspectX := Max(CheckBox11.BoundsRect.Right, UpDown2.BoundsRect.Right) + Gap;
+  Label4.SetBounds(AspectX, 0, Label4.Width, Label4.Height);
+  SpeedButton19.SetBounds(AspectX, Label4.Height, SpeedButton19.Width, SpeedButton19.Height);
+  SpeedButton20.SetBounds(AspectX, SpeedButton19.BoundsRect.Bottom,
+    SpeedButton20.Width, SpeedButton20.Height);
+  SpeedButton21.SetBounds(AspectX, SpeedButton20.BoundsRect.Bottom,
+    SpeedButton21.Width, SpeedButton21.Height);
+  GroupBox1.ClientWidth := Max(Label4.BoundsRect.Right, SpeedButton21.BoundsRect.Right) + Gap;
+  GroupBox2.Width := Max(GroupBox2.Width, Canvas.TextWidth(GroupBox2.Caption) + Scale96ToForm(18));
+  SpeedButton35.Left := (GroupBox2.ClientWidth - SpeedButton35.Width) div 2;
+  UpDown1.Left := (GroupBox2.ClientWidth - UpDown1.Width) div 2;
+  SpeedButton35.Top := Gap;
+  UpDown1.Top := SpeedButton35.BoundsRect.Bottom;
+  H := Max(SpeedButton21.BoundsRect.Bottom, Max(CheckBox10.BoundsRect.Bottom,
+    CheckBox11.BoundsRect.Bottom)) + GroupBox1.Height - GroupBox1.ClientHeight;
+  H := Max(H, UpDown1.BoundsRect.Bottom + GroupBox2.Height - GroupBox2.ClientHeight) + Gap;
+
+  // Keep the tabs on the first row and wrap Viewing and Image as a pair.
+  FirstRow := Max(SpeedButton15.BoundsRect.Bottom, PageControl2.BoundsRect.Bottom) + Gap;
+  X := PageControl2.BoundsRect.Right + Gap;
+  Y := 1;
+  if X + GroupBox2.Width + GroupBox1.Width + 2 * Gap > Panel2.ClientWidth then
+  begin
+    X := Gap;
+    Y := FirstRow;
+  end;
+  GroupBox2.SetBounds(X, Y, GroupBox2.Width, H);
+  GroupBox1.SetBounds(GroupBox2.BoundsRect.Right + Gap, Y, GroupBox1.Width, H);
+  Panel2.Height := Max(FirstRow, Y + H + Gap);
+end;
+
 procedure TMand3DForm.FormShow(Sender: TObject);
 begin
     Caption := 'Mandelbulb 3D    v' + ProgramVersionStr(M3dVersion, M3dSubRevision);
+    if not HeadlessMode then
+    begin
+      // Include the docked right panel and the actual window frame.
+      Constraints.MinWidth := Width - ClientWidth + Panel1.Width +
+        PageControl2.BoundsRect.Right + Scale96ToForm(3);
+      Panel2.OnResize := LayoutToolbar;
+      LayoutToolbar(Panel2);
+    end;
     SetM3Dini;
 //SaveFormulaBytes;
 end;

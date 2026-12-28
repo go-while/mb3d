@@ -217,3 +217,16 @@ For manual checks, move the Lighting sliders with the keyboard and mouse,
 try the five preset thumbnails, and switch themes while a formula is
 open. Check focus, selected and disabled states. Repeat with the system
 theme at 100%, 125% and 150% scaling on Windows and Wine.
+
+## Monte Carlo window and toolbar
+
+Use the desktop setup above with a clean application directory. In place
+of the theme check, include `tests/win64/mc_display.inc` and call
+`CheckMCDisplay;`. Save a colorful, valid v18 text export in
+`mc-scene.txt` alongside the EXE. Choose a scene that fits the private
+desktop with room for the tool panels and needs no confirmation dialogs.
+The probe uses a 1600 × 1200 desktop and a 640 × 480 scene.
+
+Inspect `display.log`, the toolbar and hint BMPs, and the imported and
+rendered windows. The check compares the sampled raw colors with both the
+Windows bitmap and the unobstructed screen after one actual MC pass.

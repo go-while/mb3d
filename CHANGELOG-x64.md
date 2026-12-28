@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refresh the Monte Carlo preview after painting the color or depth buffer. Keep the final batch image in sync with completed samples.
+- Wrap Viewing and Image on narrow main windows and use plain LCL tooltips under Wine.
 - Restore mouse-wheel scrolling over Navigator formula names, values and sliders. Clamp the list to the last three available options when switching formulas.
 - Draw slider tracks directly on Wine, including with system colors. Restore the dots marking active formulas and lights.
 - Expand Prefs → Themes to style buttons, checkboxes, radio buttons, tabs, text fields and slider tracks as well as window backgrounds. Add Glossy, Carbon, Graphite and a live palette preview. Choose Default (System) to restore system colors.

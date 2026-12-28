@@ -70,6 +70,8 @@ procedure CalcPixelColorSqr(SL: PCardinal; PsiLight: TPsiLight5; PLVals: Pointer
 function CalcPixelColorSvec(SVcol: TPSVec; var InSD: TLightSD; PsiLight: TPsiLight5; PLVals: Pointer; PLV: TPPaintLightVals): TSVec;
 function CalcPixelColorSvecTrans(SVcol: TPSVec; var InSD: TLightSD; PsiLight: TPsiLight5; PLVals: Pointer; PLV: TPPaintLightVals): TSVec;  //get back the diffuse color
 procedure PaintMC(MCparas: TPMandHeader10; const DoSync: boolean);
+function FinishMCPaint: Boolean;
+procedure PublishMCBitmap;
 procedure CalcPosLightShape(var flux, transp: Single; LightNr: Integer; PLVals: TPLightVals);
 procedure CalcColors(iDif, iSpe: TPSVec; PsiLight: TPsiLight5; PLVals: TPLightVals);
 procedure CalcColorsInside(iDif, iSpe: TPSVec; PsiLight: TPsiLight5; PLVals: TPLightVals);
@@ -83,7 +85,7 @@ var
   MCRepaintCounter: Integer = 0;
   RepYThreads: Integer = 0;
   MCYact: Integer = 0;
-  MCThreadActive: Integer = 0;
+  PendingMCPaint: TPaintThreadMC = nil;
   PaintRowsTActive: array[0..15] of Integer;
 //  MCPTtime: Double;
 
@@ -1882,11 +1884,59 @@ begin
   end;
 end;
 
+// ScanLine writes change RawImage.Data. The cached GDI bitmap can still
+// contain the startup prompt. Publish on the main thread, like Navigator.
+procedure PublishMCBitmap;
+var
+  Info: TBitmapInfo;
+  B: Graphics.TBitmap;
+  Pixels: Pointer;
+begin
+  B := MCForm.Image1.Picture.Bitmap;
+  if (B.Width < 1) or (B.Height < 1) then Exit;
+  Pixels := B.ScanLine[0];
+  Info := Default(TBitmapInfo);
+  Info.bmiHeader.biSize := SizeOf(Info.bmiHeader);
+  Info.bmiHeader.biWidth := B.Width;
+  Info.bmiHeader.biHeight := -B.Height;
+  Info.bmiHeader.biPlanes := 1;
+  Info.bmiHeader.biBitCount := 32;
+  Info.bmiHeader.biCompression := BI_RGB;
+  SetDIBitsToDevice(B.Canvas.Handle, 0, 0, B.Width, B.Height, 0, 0, 0,
+    B.Height, Pixels, Info, DIB_RGB_COLORS);
+  B.Modified := True;
+  MCForm.Image1.Invalidate;
+end;
+
+// Join before replacing the bitmap or sample arrays. During normal preview
+// Timer2 calls this only after Finished, so the UI stays responsive.
+function FinishMCPaint: Boolean;
+var
+  Worker: TPaintThreadMC;
+begin
+  Worker := PendingMCPaint;
+  if Worker = nil then Exit(True);
+  try
+    Worker.WaitFor;
+    Result := Worker.PaintParameter.pLocalCounter = MCRepaintCounter;
+    if Result and Assigned(MCForm) and not (csDestroying in MCForm.ComponentState) then
+    begin
+      if Worker.FatalException <> nil then
+        raise Exception.Create('Monte Carlo could not paint the image');
+      PublishMCBitmap;
+    end;
+  finally
+    PendingMCPaint := nil;
+    Worker.Free;
+  end;
+end;
+
 procedure PaintMC(MCparas: TPMandHeader10; const DoSync: boolean);
 var MCPaintThread: TPaintThreadMC;
 begin
   //  MCForm.Label14.Caption := IntToStr(Round(MCPTtime));  //test
-    if MCThreadActive <> 0 then Exit;
+    if DoSync then FinishMCPaint
+    else if PendingMCPaint <> nil then Exit;
     MCPaintThread := TPaintThreadMC.Create(True);
     MCPaintThread.MCparas := MCparas;
     with MCPaintThread.PaintParameter do
@@ -1909,7 +1959,8 @@ begin
       pIgamma := (MCparas.Light.TBoptions shr 21) and $FC;
       withZBuffer := MCForm.withZBuffer;
       paintZBuffer := MCForm.paintZBuffer;
-      MCrecordExt := @MCForm.siLightMCExt[0];
+      if Length(MCForm.siLightMCExt) = 0 then MCrecordExt := nil
+      else MCrecordExt := @MCForm.siLightMCExt[0];
       if pSoftClip then
       begin
         pIgamma := Max(0, pIgamma - 20);
@@ -1928,12 +1979,9 @@ begin
       end
       else pIGamma := 0;
     end;
-    MCPaintThread.FreeOnTerminate := True;
-    MCThreadActive := 1;
-    if DoSync then
-      MCPaintThread.Execute
-    else
-      MCPaintThread.Start;
+    MCPaintThread.Start;
+    PendingMCPaint := MCPaintThread;
+    if DoSync then FinishMCPaint;
 end;
 
 { TPaintRowsThread }
@@ -2438,7 +2486,7 @@ var x, y: Integer;
 begin
 //    d := getHiQmillis;
     with PaintParameter do
-    try
+    begin
       sv1[3] := 0;
       sv2[3] := 0;
       for y := 0 to pHeight - 1 do
@@ -2484,6 +2532,7 @@ begin
             end;
           end
           else PSL^ := defCol;
+          PSL^ := PSL^ or $FF000000;
           Inc(PSL);
           Inc(PsiLight);
           Inc(x);
@@ -2491,9 +2540,6 @@ begin
         end;
       end;
   //    if MCRepaintCounter = pLocalCounter then MCPTtime := getHiQmillis - d; //test
-      MCForm.Image1.Picture.Bitmap.Modified := True;
-    finally
-      MCThreadActive := 0;
     end;
 end;
 
@@ -2507,7 +2553,7 @@ var x, y: Integer;
     GrayLevel: Integer;
 begin
     with PaintParameter do
-    try
+    begin
       if (not withZBuffer) or (not Assigned(MCrecordExt)) then
         raise Exception.Create('TPaintThreadMC.PaintZBuffer: Illegal state');
 
@@ -2529,6 +2575,7 @@ begin
           end
           else
             PSL^ := $000000;
+          PSL^ := PSL^ or $FF000000;
           Inc(PSL);
           Inc(PsiLight);
           Inc(PsiLightExt);
@@ -2537,9 +2584,6 @@ begin
             Break;
         end;
       end;
-      MCForm.Image1.Picture.Bitmap.Modified := True;
-    finally
-      MCThreadActive := 0;
     end;
 end;
 

@@ -278,6 +278,7 @@ begin
     SaveDialog6.InitialDir := IniDirs[2];
     SetDialogName(SaveDialog6, FName);
     if SaveDialog6.Execute then begin
+      if (Timer2.Enabled and SizeOK) then PaintMC(@MCparas, True) else FinishMCPaint;
       case SaveDialog6.FilterIndex of
         1: SaveBMP(SaveDialog6.FileName, Image1.Picture.Bitmap, pf24bit);
         2: SavePNG(SaveDialog6.FileName, Image1.Picture.Bitmap, False);
@@ -308,6 +309,7 @@ begin
     begin
       Inc(MCRepaintCounter);
       PaintMC(@MCparas, False);
+      Timer2.Enabled := True;
     end;
 end;
 
@@ -458,6 +460,7 @@ end;
 procedure TMCForm.FormDestroy(Sender: TObject);
 begin
     OPDmc.Free;
+    FinishMCPaint;
     FBatchEntries.Free;
     FCurrBatchWorkList.Free;
 end;
@@ -558,12 +561,18 @@ end;
 
 procedure TMCForm.Timer2Timer(Sender: TObject);
 begin
-    if MCThreadActive = 0 then
+    if PendingMCPaint <> nil then
     begin
-      Timer2.Enabled := False;
-      UpdateParas;
-      MCRepaint;
+      if not PendingMCPaint.Finished then Exit;
+      if FinishMCPaint then
+      begin
+        Timer2.Enabled := False;
+        Exit;
+      end;
     end;
+    Timer2.Enabled := False;
+    UpdateParas;
+    MCRepaint;
 end;
 
 procedure TMCForm.Timer3Timer(Sender: TObject);
@@ -775,12 +784,14 @@ end;
 
 procedure TMCForm.SetFormSize;
 begin
-    ClientWidth := Panel3.Width + MCparas.Width;
     if(BatchPnl.Visible) then
       ClientWidth := Panel3.Width + MCparas.Width + BatchPnl.Width
     else
       ClientWidth := Panel3.Width + MCparas.Width;
     ClientHeight := ToolbarPnl.Height + BottomPnl.Height + MCparas.Height;
+    // Wine can preserve pixels from the old top edge after resizing.
+    if HandleAllocated then
+      RedrawWindow(Handle, nil, 0, RDW_INVALIDATE or RDW_ERASE or RDW_ALLCHILDREN);
 end;
 
 procedure TMCForm.Button3Click(Sender: TObject);  //import paras
@@ -809,6 +820,7 @@ begin
     FName := ChangeFileExtSave(Mand3DForm.Caption, '');
     if Copy(FName, 1, 13) = 'Mandelbulb 3D' then FName := 'main params';
     Caption := FName;
+    FinishMCPaint;
     SetLength(siLightMC, 0);
     SetLength(siLightMCExt, 0);
     FitImageSize;
@@ -877,6 +889,7 @@ var x, y, wid, SLoffset, sop: Integer;
     sv, sv2: TSVec;
     pmc, pmc2, pmc3, pmc4, pmc5: TPMCrecord;
 begin
+    FinishMCPaint;
     wid := MCparas.Width;
   //  l := l - 2 * wid - 2;
     sop := SizeOf(TMCrecord);
@@ -912,7 +925,7 @@ begin
         s1 := s1 + s2;
 
         ScaleSVectorV(@sv, 1 / s1);
-        PCardinal(l)^ := SVecToCol(sv);
+        PCardinal(l)^ := SVecToCol(sv) or $FF000000;
 
 {        dT1 := MCRGBtoDouble(@pmc.Ysum);
         dtmp := 0;                    //todo: Ysum  avrg of all 5 pixles to subtract...
@@ -931,7 +944,7 @@ begin
         Inc(l, 4);
       end;
     end;
-    Image1.Picture.Bitmap.Modified := True;
+    PublishMCBitmap;
 end;
 
 procedure TMCForm.SaveM3C;
@@ -1024,6 +1037,7 @@ begin
         Authors := DecodeMandAuthors(Disk);
         MCHAddon := Addon;
         IniHeaderPointers;
+        FinishMCPaint;
         siLightMC := Pixels;
         SetDialogName(SaveDialog3, OPDmc.FileName);
         SaveFName := OPDmc.FileName;
@@ -1171,11 +1185,13 @@ end;
 procedure TMCForm.StartCalc;
 begin
     if withZBuffer and (Length(siLightMCExt) <> MCparas.Width * MCparas.Height) then begin
+      FinishMCPaint;
       SetLength(siLightMCExt, MCparas.Width * MCparas.Height);
       FillChar(siLightMCExt[0], Length(siLightMCExt) * SizeOf(TMCrecordExt), 0);
     end;
     if Length(siLightMC) <> MCparas.Width * MCparas.Height then
     begin
+      FinishMCPaint;
       SetLength(siLightMC, MCparas.Width * MCparas.Height);
       FillChar(siLightMC[0], Length(siLightMC) * SizeOf(TMCrecord), 0);
       AvrgSqrNoise := 1;
@@ -1445,6 +1461,7 @@ var
 begin
   if (FCurrBatchWorkList.Count > 0) then begin
     BatchEntry := TBatchEntry(FCurrBatchWorkList[0]);
+    if SizeOK then PaintMC(@MCparas, True);
     FileExt := GetFileExt(BatchEntry.OutputImageFilename);
     if (FileExt='jpg') or (FileExt='jpeg') then
       SaveJPEGfromBMP(BatchEntry.OutputImageFilename, Image1.Picture.Bitmap, 95)
@@ -1556,8 +1573,10 @@ end;
 procedure TMCForm.WithZBufferCbxClick(Sender: TObject);
 begin
   withZBuffer := WithZBufferCbx.Checked;
-  if not withZBuffer then
+  if not withZBuffer then begin
+    FinishMCPaint;
     SetLength(siLightMCExt, 0);
+  end;
   EnableControls;
 end;
 
