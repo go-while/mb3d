@@ -78,6 +78,7 @@ end;
 {$I NativeIFSTransforms.inc}
 {$I NativeShapeSolids.inc}
 {$I NativeSurfaces.inc}
+{$I NativeRelief.inc}
 {$I NativeShapeFolds.inc}
 {$I NativeMaps.inc}
 {$I NativeOperators.inc}
@@ -115,7 +116,29 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..214] of TNativeFormula = (
+  Stock: array[0..225] of TNativeFormula = (
+    (Name: 'discoballIFS'; DE: 20; Apply: NativediscoballIFS;
+     Digest: 'F34D095ECB396DF0F4929301E809131A0E71DF91CA54FE5C740108DA10A702D4'),
+    (Name: 'foldcut8-IFS'; DE: 20; Apply: Nativefoldcut8IFS;
+     Digest: 'D04581AAC87D22BE924A3078A41476E2F0B8C49DF910EA11179141FC5453BE13'),
+    (Name: 'heartKluchIFS'; DE: 20; Apply: NativeheartKluchIFS;
+     Digest: '6497270D69CE5FEABFE02F677BF3806957B8A83ED0B013200673029F6FC8ABD7'),
+    (Name: 'tetratubeIFS'; DE: 20; Apply: NativetetratubeIFS;
+     Digest: '960EC52475F18FB7677A1607FB47E8CE6DD183DCF131F7E02E0B2DEACBA2DE67'),
+    (Name: 'foldcut12-IFS'; DE: 20; Apply: Nativefoldcut12IFS;
+     Digest: '871DA41658E9B3EE8FD7EF25641A95A587A84CE34C6B3E71FD467C807A0A0C01'),
+    (Name: 'Seashell'; DE: 20; Apply: NativeSeashell;
+     Digest: '7EF4D0879C66D8EDE4DDDD2B7FED19776A07E020ACDBE9969F3540C2D4EFB468'),
+    (Name: 'dodecatubeIFS'; DE: 20; Apply: NativedodecatubeIFS;
+     Digest: '337CAD6AAE72E85001EC9FF31ADADB2AE6E5E4202C085FAF08047CAFE42DF9B7'),
+    (Name: 'NewFoldCutIFS'; DE: 20; Apply: NativeNewFoldCutIFS;
+     Digest: '2DF1AA3FE7DAD4D4E2E153489960AE9D14254CAF7A9274E024EE4AD5D377FEDC'),
+    (Name: 'helistairsIFS'; DE: 20; Apply: NativehelistairsIFS;
+     Digest: 'EBCE09BE81C6CD6F1136DB34F8C6E8F0E134D93BB4F5BEA3D313FD401C0A6A01'),
+    (Name: 'RoomDoorsIFS'; DE: 20; Apply: NativeRoomDoorsIFS;
+     Digest: 'C33227480934951857681E03E47C8C5E957E6128570C21DE0B31761275EA4876'),
+    (Name: 'RandCubesIFS'; DE: 20; Apply: NativeRandCubesIFS;
+     Digest: '59AF8F13B1E1F7F4A4A48AD77418B2106FE8D3BD251B21F4450AA838A8F82658'),
     (Name: 'SphereHeightMap'; DE: 20; Apply: NativeSphereHeightMap;
      Digest: '0F2D8CE50C9224C97E27C0458FBB0D9DA4BA25B3573C36BB2CC2FFE7C7A0DA2D'),
     (Name: 'CylinderHeightMap'; DE: 20; Apply: NativeCylinderHeightMap;

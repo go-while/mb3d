@@ -53,7 +53,7 @@ zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`
   and unsupported modes.
 - **dIFS** checks both iteration entry points, repeated transforms,
   inside flags, hybrid selection and the winning distance and color.
-  For 49 shapes and 12 transforms it compares a complete orbit with Win32 reference values
+  For 60 shapes and 12 transforms it compares a complete orbit with Win32 reference values
   for the transformed point, scale, color, distance and winning iteration.
   Six height-map checks isolate sampler choice, distance and trap color.
 - **Stock** compares 226 native callbacks with Win32 reference vectors and
