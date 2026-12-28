@@ -225,6 +225,35 @@ begin
     Move(It.x, Bits, SizeOf(Bits));
     Check((Bits = $3FE99999999999A0) and (It.w = 9), 'analytic box fold');
     Check(Get8087CW = $027F, 'built-in precision');
+
+    // The fold, and in the second case the scaled result, exceed the
+    // binary64 range before the Julia term brings the value back.
+    Prepare(4, [1, 0.5, 1]);
+    SetPoint(1e308, 0, 0);
+    It.J1 := It.x;
+    HybridCube(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.x = 0) and (It.w = 1.125), 'large fold cancellation');
+    Prepare(4, [2, 0.5, 1]);
+    SetPoint(0, 1e308, 0);
+    It.J2 := It.y;
+    HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.y = -It.J2) and (It.w = 2.25), 'large analytic fold');
+
+    {$ifdef WIN64}
+    // Check that a call from outside a render worker restores its mode.
+    Set8087CW($037F);
+    SetPoint(1e308, 0, 0);
+    HybridCube(It.x, It.y, It.z, It.w, @It.C1);
+    Check(Get8087CW = $037F, 'large fold restored precision');
+    Prepare(0, [8, -1]);
+    SetPoint(Tiny, 0, 1);
+    HybridIntP8(It.x, It.y, It.z, It.w, @It.C1);
+    Check(Get8087CW = $037F, 'power restored precision');
+    Prepare(5, [2, 0.5, 1, 1, 2, 0]);
+    SetPoint(Tiny, 0, 1);
+    HybridItIntPow2scale(It.x, It.y, It.z, It.w, @It.C1);
+    Check(Get8087CW = $037F, 'scaled square restored precision');
+    {$endif}
   finally
     Set8087CW(CW);
   end;

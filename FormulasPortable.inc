@@ -54,35 +54,152 @@ begin
   Result := Abs(V + F) - (Abs(V - F) + V);
 end;
 
-// Return the signed factor so that only the analytic DE path changes w.
-function BoxStep(var x, y, z: Double; It: TPIteration3D): Double; inline;
+// Headroom for both additions in the fold. Scaling the input by 1/4
+// also works for Folding Int Pow, which stores the result before power.
+const LargeFold = 4.0e307;
+
+{$if defined(CPUX86_64) and defined(WIN64)}
+// For an extreme coordinate even Abs(V - F) + V can exceed MaxDouble.
+// Keep all three folds in x87 registers through the scale and the Julia
+// addition. The result can be small even if a fold or product is huge.
+procedure WideBoxStep(var x, y, z: Double; WAddr: PDouble; It: TPIteration3D);
 var
-  F, R2: Double;
+  PX, PY, PZ, PJ: PDouble;
+  Params: Pointer;
+  SavedEnv: array[0..27] of Byte;
+  TargetCW: Word;
+begin
+  PX := @x;
+  PY := @y;
+  PZ := @z;
+  PJ := @It^.J1;
+  Params := It^.PVar;
+  {$push}
+  {$asmmode intel}
+  asm
+    mov rcx,PX
+    mov rdx,PY
+    mov r8,PZ
+    mov r11,WAddr
+    mov r9,Params
+    mov r10,PJ
+    lea rax,SavedEnv
+    fnstenv [rax]
+    mov TargetCW,$027F
+    fldcw TargetCW
+
+    fld qword ptr [rcx]
+    fsub qword ptr [r9-40]
+    fabs
+    fadd qword ptr [rcx]
+    fld qword ptr [rcx]
+    fadd qword ptr [r9-40]
+    fabs
+    fsubrp st(1),st(0)
+    fld qword ptr [rdx]
+    fsub qword ptr [r9-40]
+    fabs
+    fadd qword ptr [rdx]
+    fld qword ptr [rdx]
+    fadd qword ptr [r9-40]
+    fabs
+    fsubrp st(1),st(0)
+    fld qword ptr [r8]
+    fsub qword ptr [r9-40]
+    fabs
+    fadd qword ptr [r8]
+    fld qword ptr [r8]
+    fadd qword ptr [r9-40]
+    fabs
+    fsubrp st(1),st(0)                 // Z, Y, X
+
+    fld st(0)
+    fmul st(0),st(1)
+    fld st(2)
+    fmul st(0),st(3)
+    faddp
+    fld st(3)
+    fmul st(0),st(4)
+    faddp                               // R2, Z, Y, X
+    fcom qword ptr [r9-32]
+    fnstsw ax
+    test ah,1
+    jz @@outside
+    fstp st(0)
+    fld qword ptr [r9-24]
+    jmp @@scale
+  @@outside:
+    fld1
+    fcom st(1)
+    fnstsw ax
+    test ah,1
+    jnz @@unit
+    fstp st(0)
+    fdivr qword ptr [r9-16]
+    jmp @@scale
+  @@unit:
+    fcompp
+    fld qword ptr [r9-16]
+  @@scale:
+    test r11,r11
+    jz @@coords
+    fld qword ptr [r11]
+    fmul st(0),st(1)
+    fstp qword ptr [r11]
+  @@coords:
+    fmul st(3),st(0)
+    fmul st(2),st(0)
+    fmulp
+    fadd qword ptr [r10+16]
+    fstp qword ptr [r8]
+    fadd qword ptr [r10+8]
+    fstp qword ptr [rdx]
+    fadd qword ptr [r10]
+    fstp qword ptr [rcx]
+    lea rax,SavedEnv
+    fldenv [rax]
+  end ['rax','rcx','rdx','r8','r9','r10','r11'];
+  {$pop}
+end;
+{$endif}
+
+procedure BoxStep(var x, y, z: Double; WAddr: PDouble; It: TPIteration3D); inline;
+var
+  F, R2, Factor: Double;
 begin
   with It^ do
   begin
     F := OptionD(PVar, 40);
+    {$if defined(CPUX86_64) and defined(WIN64)}
+    if (Abs(x) > LargeFold) or (Abs(y) > LargeFold) or
+       (Abs(z) > LargeFold) or (Abs(F) > LargeFold) then
+    begin
+      WideBoxStep(x, y, z, WAddr, It);
+      Exit;
+    end;
+    {$endif}
     x := BoxFold(x, F);
     y := BoxFold(y, F);
     z := BoxFold(z, F);
     R2 := Sqr(z) + Sqr(y) + Sqr(x);
-    if R2 < OptionD(PVar, 32) then Result := OptionD(PVar, 24)
-    else if R2 < 1 then Result := OptionD(PVar, 16) / R2
-    else Result := OptionD(PVar, 16);
-    x := x * Result + J1;
-    y := y * Result + J2;
-    z := z * Result + J3;
+    if R2 < OptionD(PVar, 32) then Factor := OptionD(PVar, 24)
+    else if R2 < 1 then Factor := OptionD(PVar, 16) / R2
+    else Factor := OptionD(PVar, 16);
+    if WAddr <> nil then WAddr^ := WAddr^ * Factor;
+    x := x * Factor + J1;
+    y := y * Factor + J2;
+    z := z * Factor + J3;
   end;
 end;
 
 procedure HybridCube(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 begin
-  BoxStep(x, y, z, PIteration3D);
+  BoxStep(x, y, z, nil, PIteration3D);
 end;
 
 procedure HybridCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 begin
-  w := w * BoxStep(x, y, z, PIteration3D);
+  BoxStep(x, y, z, @w, PIteration3D);
 end;
 
 procedure HybridItTricorn(var x, y, z, w: Double; PIteration3D: TPIteration3D);
@@ -449,6 +566,14 @@ begin
 end;
 {$endif}
 
+function FoldForPower(V, F: Double): Double; inline;
+begin
+  if (Abs(V) > LargeFold) or (Abs(F) > LargeFold) then
+    Result := 4 * BoxFold(V * 0.25, F * 0.25)
+  else
+    Result := BoxFold(V, F);
+end;
+
 procedure HybridFolding(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 var
   F: Double;
@@ -459,9 +584,9 @@ begin
   PowerStep := TPhybridIteration(PByte(PIteration3D^.PVar) - 48 - SizeOf(PowerStep))^;
   if not Assigned(PowerStep) then
     raise Exception.Create('Missing built-in power for Folding Int Pow');
-  x := BoxFold(x, F);
-  y := BoxFold(y, F);
-  z := BoxFold(z, F);
+  x := FoldForPower(x, F);
+  y := FoldForPower(y, F);
+  z := FoldForPower(z, F);
   PowerStep(x, y, z, w, PIteration3D);
 end;
 
