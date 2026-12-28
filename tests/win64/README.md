@@ -122,3 +122,27 @@ For a desktop check, open `M3Parameter/ABoxScale2Start.m3p`, press
 command-line render at the same size. Save an image with and without its
 color buffer and reopen both. The storage tests alone do not measure the
 largest image the GUI can render.
+
+## Community formulas
+
+For an optional Win64 build, use a separate checkout of
+[gannjondal/mb3d-formulas at 2939998](https://github.com/gannjondal/mb3d-formulas/tree/293999807d62912597484118ad0e50e6b91c2f4a).
+From the MB3D source root run
+
+```
+python tools/prepare_optional_sources.py gnj PATH_TO_FORMULAS --write
+python tools/prepare_optional_sources.py gnj PATH_TO_FORMULAS
+```
+
+The first command verifies the pinned files and writes `lib/gnj/NativeGnj.inc`.
+The second compares it against a fresh translation. Build Win64 with
+`-dMB3D_GNJ` and a separate unit directory. Copy the original `.m3f`
+files you need to `M3Formulas` next to the executable. Three names have two
+accepted revisions. Install only one version of a given name at a time.
+The application checks the entire normalized file against the compiled
+registry. It never interprets user-provided code.
+
+The optional formulas come from the linked LGPL-2.1 project. Keep the
+original authors' credits, license, corresponding sources and preparation
+script with any custom build you distribute. The standard build needs no
+community checkout or generated include.

@@ -920,6 +920,21 @@ const
      Digest: '63F56F378DA4F44E6B21129735EEC10741421EDC2E55AFB432AE85A3A803E663')
   );
 
+{$IFDEF MB3D_GNJ}
+{$I lib/gnj/NativeGnj.inc}
+
+// Three Gannjondal names each have two published files. The preliminary
+// name lookup only determines eligibility. Loading requires an exact hash.
+function FindGnj(const Name, Digest: String): PNativeFormula;
+var I: Integer;
+begin
+  for I := Low(GnjStock) to High(GnjStock) do
+    if SameText(Name, GnjStock[I].Name) and
+       ((Digest = '') or (Digest = GnjStock[I].Digest)) then Exit(@GnjStock[I]);
+  Result := nil;
+end;
+{$ENDIF}
+
 function FindStock(const Name: String): PNativeFormula;
 var I: Integer;
 begin
@@ -931,7 +946,11 @@ begin
     if SameText(Name, StockExpressions[I].Name) then Exit(@StockExpressions[I]);
   for I := Low(DiagnosticStock) to High(DiagnosticStock) do
     if SameText(Name, DiagnosticStock[I].Name) then Exit(@DiagnosticStock[I]);
+  {$IFDEF MB3D_GNJ}
+  Result := FindGnj(Name, '');
+  {$ELSE}
   Result := nil;
+  {$ENDIF}
 end;
 
 function NativeFormulaName(const Name: String): Boolean;
@@ -980,7 +999,8 @@ function ReadNativeFormula(const FileName: String; out Body: RawByteString): PNa
 var
   Entry: PNativeFormula;
   Stream: TFileStream;
-  Size: Int64;
+  Size, Limit: Int64;
+  Digest: String;
 begin
   Result := nil;
   Body := '';
@@ -991,7 +1011,11 @@ begin
     Stream := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
     try
       Size := Stream.Size;
-      if (Size < 1) or (Size > 8192) then Exit;
+      Limit := 8192;
+      {$IFDEF MB3D_GNJ}
+      if (Size > Limit) and (FindGnj(Entry^.Name, '') <> nil) then Limit := 16384;
+      {$ENDIF}
+      if (Size < 1) or (Size > Limit) then Exit;
       SetLength(Body, Size);
       Stream.ReadBuffer(Body[1], Size);
     finally
@@ -1002,7 +1026,12 @@ begin
     on E: EInOutError do Exit;
   end;
   Body := StringReplace(Body, #13#10, #10, [rfReplaceAll]);
-  if StockDigest(Body) = Entry^.Digest then Result := Entry;
+  Digest := StockDigest(Body);
+  if Digest = '' then Exit;
+  if Digest = Entry^.Digest then Exit(Entry);
+  {$IFDEF MB3D_GNJ}
+  Result := FindGnj(Entry^.Name, Digest);
+  {$ENDIF}
 end;
 
 end.

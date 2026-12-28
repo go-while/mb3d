@@ -157,6 +157,10 @@ before editing scenes in an experimental build.
   image per file, at least 5 by 5 pixels. The loader keeps sample values
   as heights, so use the full 0 through 65535 range for 16-bit maps.
   A maximum above 255 selects two bytes per binary sample, high byte first.
+- To include the Gannjondal community formulas in a separate Win64 build,
+  see the [optional build instructions](tests/win64/README.md#community-formulas).
+  This adds 56 names, with 59 exact file revisions. It requires the matching
+  external files and leaves the normal build unchanged.
 - Current scene, image, Monte Carlo, animation, tiling and voxel files
   use the Win32 disk header on both builds. Win64 writes version 5 animations.
   It also reads older built-in animations with the 704-byte keyframe header.
