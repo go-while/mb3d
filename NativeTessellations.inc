@@ -1,68 +1,93 @@
+{$push}
+{$asmmode intel}
 procedure NativeMobiusTpx(var x, y, z, w: Double; It: TPIteration3D);
 var
-  P: Pointer;
-  K: PDouble;
-  X1, Y1, Z1, X2, Y2, Z2, R, R1, R2, F, Den: Double;
-
-  // Triplex product of the original point and a coefficient, followed
-  // by a translation. The stock polar-axis case has two nonzero lanes.
-  procedure Affine(Offset: Integer; out A, B, C: Double);
-  var
-    U, V, W1, S, T: Double;
-  begin
-    U := OptionD(P, Offset);
-    V := OptionD(P, Offset + 8);
-    W1 := OptionD(P, Offset + 16);
-    S := Sqrt(Sqr(U) + Sqr(V));
-    T := R * S;
-    if (T = 0) or IsNan(T) then
-    begin
-      A := -z * W1;
-      B := z * W1;
-    end
-    else
-    begin
-      T := 1 - z * W1 / T;
-      A := T * (x * U - y * V);
-      B := T * (U * y + x * V);
-    end;
-    C := R * W1 + S * z;
-    A := A + OptionD(P, Offset + 24);
-    B := B + OptionD(P, Offset + 32);
-    C := C + OptionD(P, Offset + 40);
-  end;
-
+  Numerator, Denominator: array[0..2] of Double;
+  R, S, Den: Double;
+  SavedCW, TargetCW: Word;
 begin
-  P := It^.PVar;
-  K := PDouble(P);
-  R := Sqrt(Sqr(x) + Sqr(y));
-  Affine(64, X2, Y2, Z2);
-  Den := Sqr(X2) + Sqr(Y2) + Sqr(Z2);
-  if IsNan(Den) or (Den <= K[0]) then
-  begin
-    x := K[1];
-    y := K[1];
-    z := K[1];
-    Exit;
-  end;
-  Affine(16, X1, Y1, Z1);
-  Den := 1 / Den;
-  R1 := Sqrt(Sqr(X1) + Sqr(Y1));
-  R2 := Sqrt(Sqr(X2) + Sqr(Y2));
-  F := R1 * R2;
-  if (F = 0) or IsNan(F) then
-  begin
-    x := Z1 * Z2;
-    y := -Z1 * Z2;
-  end
-  else
-  begin
-    F := Z1 * Z2 / F + 1;
-    x := (X1 * X2 + Y1 * Y2) * Den * F;
-    y := (X2 * Y1 - X1 * Y2) * Den * F;
-  end;
-  z := (R2 * Z1 - R1 * Z2) * Den;
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov rax,It; mov r9,[rax+TIteration3D.PVar]
+    mov rcx,x; mov rdx,y; mov r8,z
+
+    // Spill the radii after FSQRT. Their squares and products can be
+    // outside the Double exponent range even for finite, nonzero radii.
+    fld qword ptr [rcx]; fmul st(0),st(0)
+    fld qword ptr [rdx]; fmul st(0),st(0)
+    faddp st(1),st(0); fsqrt; fstp R
+
+    // First c*p+d, then a*p+b. Options run backwards from r10.
+    lea r10,[r9-64]; lea r11,Denominator
+  @Affine:
+    fld qword ptr [r10]; fmul st(0),st(0)
+    fld qword ptr [r10-8]; fmul st(0),st(0)
+    faddp st(1),st(0); fsqrt; fstp S
+    fld R; fmul S; ftst; fnstsw ax; test ah,$40; jnz @Polar
+    fld qword ptr [r8]; fmul qword ptr [r10-16]
+    fdivrp st(1),st(0); fld1; fsubrp st(1),st(0)  // 1 - z*W/(R*S)
+    fld qword ptr [rcx]; fmul qword ptr [r10]
+    fld qword ptr [rdx]; fmul qword ptr [r10-8]
+    fsubp st(1),st(0); fmul st(0),st(1); fstp qword ptr [r11]
+    fld qword ptr [r10]; fmul qword ptr [rdx]
+    fld qword ptr [rcx]; fmul qword ptr [r10-8]
+    faddp st(1),st(0); fmulp st(1),st(0); fstp qword ptr [r11+8]
+    jmp @Height
+  @Polar:
+    fstp st(0)
+    fld qword ptr [r8]; fchs; fmul qword ptr [r10-16]; fstp qword ptr [r11]
+    fld qword ptr [r8]; fmul qword ptr [r10-16]; fstp qword ptr [r11+8]
+  @Height:
+    fld R; fmul qword ptr [r10-16]; fld S; fmul qword ptr [r8]
+    faddp st(1),st(0); fstp qword ptr [r11+16]
+    // Stock rounds each component both before and after translation.
+    fld qword ptr [r11]; fadd qword ptr [r10-24]; fstp qword ptr [r11]
+    fld qword ptr [r11+8]; fadd qword ptr [r10-32]; fstp qword ptr [r11+8]
+    fld qword ptr [r11+16]; fadd qword ptr [r10-40]; fstp qword ptr [r11+16]
+    lea rax,Numerator; cmp r11,rax; je @Divide
+
+    // Compare the live norm, but divide by its stored Double below.
+    fld qword ptr [r11]; fmul st(0),st(0)
+    fld qword ptr [r11+8]; fmul st(0),st(0); faddp st(1),st(0)
+    fld qword ptr [r11+16]; fmul st(0),st(0); faddp st(1),st(0)
+    fst Den; fcomp qword ptr [r9]; fnstsw ax; test ah,$41; jnz @Pole
+    lea r10,[r9-16]; lea r11,Numerator; jmp @Affine
+  @Pole:
+    fld qword ptr [r9+8]
+    fst qword ptr [rcx]; fst qword ptr [rdx]; fstp qword ptr [r8]
+    jmp @Restore
+  @Divide:
+    // r11 = numerator, r10 = denominator. Reuse R and S for R1 and R2.
+    lea r10,Denominator
+    fld1; fdiv Den; fstp Den
+    fld qword ptr [r11]; fmul st(0),st(0)
+    fld qword ptr [r11+8]; fmul st(0),st(0)
+    faddp st(1),st(0); fsqrt; fstp R
+    fld qword ptr [r10]; fmul st(0),st(0)
+    fld qword ptr [r10+8]; fmul st(0),st(0)
+    faddp st(1),st(0); fsqrt; fstp S
+    fld R; fmul S; ftst; fnstsw ax; test ah,$40; jnz @PolarQuotient
+    fld qword ptr [r11+16]; fmul qword ptr [r10+16]
+    fdivrp st(1),st(0); fld1; faddp st(1),st(0)
+    fld qword ptr [r11]; fmul qword ptr [r10]
+    fld qword ptr [r11+8]; fmul qword ptr [r10+8]
+    faddp st(1),st(0); fmul Den; fmul st(0),st(1); fstp qword ptr [rcx]
+    fld qword ptr [r10]; fmul qword ptr [r11+8]
+    fld qword ptr [r11]; fmul qword ptr [r10+8]
+    fsubp st(1),st(0); fmul Den; fmulp st(1),st(0); fstp qword ptr [rdx]
+    jmp @QuotientZ
+  @PolarQuotient:
+    fstp st(0)
+    fld qword ptr [r11+16]; fmul qword ptr [r10+16]; fstp qword ptr [rcx]
+    fld qword ptr [r11+16]; fchs; fmul qword ptr [r10+16]; fstp qword ptr [rdx]
+  @QuotientZ:
+    fld S; fmul qword ptr [r11+16]; fld R; fmul qword ptr [r10+16]
+    fsubp st(1),st(0); fmul Den; fstp qword ptr [r8]
+  @Restore:
+    fnclex; fldcw SavedCW
+  end ['rax','rcx','rdx','r8','r9','r10','r11'];
 end;
+{$pop}
 
 procedure Nativee3Dtess(var x, y, z, w: Double; It: TPIteration3D);
 var
@@ -216,37 +241,16 @@ begin
   z := z * Scale - OptionD(P, 32);
 end;
 
+{$push}
+{$asmmode intel}
 procedure NativeTetraFoldingPow2(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
-  M: array[0..8] of Double;
-  I, First, Second: Integer;
-  Edge, R, Factor, X1: Double;
-
-  procedure FoldPass(Flip: Integer; Gain: Double);
-  var
-    A, B, C: Double;
-    U: Integer;
-  begin
-    // Each pass reflects one axis of the previous rotation matrix.
-    if Flip >= 0 then
-      for U := 0 to 8 do
-        if ((U div 3) = Flip) xor ((U mod 3) = Flip) then M[U] := -M[U];
-    A := x * M[0] + y * M[1] + z * M[2];
-    B := x * M[3] + y * M[4] + z * M[5];
-    C := x * M[6] + y * M[7] + z * M[8];
-    if OptionI(P, 100) = 1 then
-      A := -(A - (Abs(A + Edge) - Abs(A - Edge)))
-    else A := Edge - Abs(A - Edge);
-    A := A * Gain;
-    x := A * M[0] + B * M[3] + C * M[6];
-    y := A * M[1] + B * M[4] + C * M[7];
-    z := A * M[2] + B * M[5] + C * M[8];
-  end;
-
+  M: array[0..8] of Single;
+  I, First, Second, Pass, Flip: Integer;
+  SavedCW, TargetCW: Word;
 begin
   P := It^.PVar;
-  Edge := OptionD(P, 56);
   for I := 0 to 8 do M[I] := OptionS(P, 60 + I * 4);
   case OptionI(P, 96) of
     0: begin First := 2; Second := 1; end;
@@ -254,25 +258,96 @@ begin
     2: begin First := 0; Second := 1; end;
     else begin First := 1; Second := 0; end;
   end;
-  FoldPass(-1, OptionD(P, 108));
-  FoldPass(First, 1);
-  FoldPass(Second, 1);
-  FoldPass(First, 1);
-  R := Sqr(x) + (Sqr(y) + OptionD(P, 40));
-  if R < 0 then
+  for Pass := 0 to 3 do
   begin
-    x := 0; y := 0; z := 0;
-  end
-  else if (R = 0) or IsNan(R) then
-  begin
-    x := It^.J1; y := It^.J2; z := It^.J3;
-  end
-  else
-  begin
-    Factor := OptionD(P, 48) - Sqr(z) / R;
-    X1 := (Sqr(x) - Sqr(y)) * OptionD(P, 16) * Factor + It^.J1;
-    y := x * y * OptionD(P, 24) * Factor + It^.J2;
-    z := z * Sqrt(R) * OptionD(P, 32) + It^.J3;
-    x := X1;
+    case Pass of
+      0: Flip := -1;
+      2: Flip := Second;
+      else Flip := First;
+    end;
+    if Flip >= 0 then
+      for I := 0 to 8 do
+        if ((I div 3) = Flip) xor ((I mod 3) = Flip) then M[I] := -M[I];
+
+    // Stock stores only the three outputs of a complete fold pass.
+    // Keep both rotations, the fold and the first pass gain on x87.
+    asm
+      mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+      mov rcx,x; mov rdx,y; mov r8,z; mov r9,P; lea r10,M
+      fld qword ptr [r8]; fld qword ptr [rdx]; fld qword ptr [rcx]
+      fld st(0); fmul dword ptr [r10+24]
+      fld st(2); fmul dword ptr [r10+28]; faddp st(1),st(0)
+      fld st(3); fmul dword ptr [r10+32]; faddp st(1),st(0)
+      fld st(1); fmul dword ptr [r10]
+      fld st(3); fmul dword ptr [r10+4]; faddp st(1),st(0)
+      fld st(4); fmul dword ptr [r10+8]; faddp st(1),st(0)
+      fxch st(2); fmul dword ptr [r10+12]
+      fxch st(3); fmul dword ptr [r10+16]; faddp st(3),st(0)
+      fxch st(3); fmul dword ptr [r10+20]; faddp st(2),st(0)
+
+      // Stack is A, B, C. Fold A, then multiply by the transpose.
+      cmp dword ptr [r9-100],1; je @Tglad
+      fsub qword ptr [r9-56]; fabs; fchs; fadd qword ptr [r9-56]
+      jmp @Gain
+    @Tglad:
+      fld st(0); fadd qword ptr [r9-56]; fabs
+      fld st(1); fsub qword ptr [r9-56]; fabs; fchs
+      faddp st(1),st(0); fsubp st(1),st(0); fchs
+    @Gain:
+      cmp Flip,0; jge @Transpose
+      fmul qword ptr [r9-108]
+    @Transpose:
+      fld st(0); fmul dword ptr [r10+8]
+      fld st(2); fmul dword ptr [r10+20]; faddp st(1),st(0)
+      fld st(3); fmul dword ptr [r10+32]; faddp st(1),st(0)
+      fld st(1); fmul dword ptr [r10]
+      fld st(3); fmul dword ptr [r10+12]; faddp st(1),st(0)
+      fld st(4); fmul dword ptr [r10+24]; faddp st(1),st(0)
+      fxch st(2); fmul dword ptr [r10+4]
+      fxch st(3); fmul dword ptr [r10+16]; faddp st(3),st(0)
+      fxch st(3); fmul dword ptr [r10+28]; faddp st(2),st(0)
+      fstp qword ptr [rcx]; fstp qword ptr [rdx]; fstp qword ptr [r8]
+      fnclex; fldcw SavedCW
+    end ['rcx','rdx','r8','r9','r10'];
   end;
+
+  // R = x*x + (y*y + HRadius) stays live through the comparison,
+  // both divisions and FSQRT. Round only after adding the Julia terms.
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov rcx,x; mov rdx,y; mov r8,z; mov r9,P; mov r10,It
+    fld qword ptr [rcx]; fmul st(0),st(0)
+    fld qword ptr [rdx]; fmul st(0),st(0)
+    fld qword ptr [r9-40]; faddp st(1),st(0); faddp st(1),st(0)
+    fldz; fcomp st(1); fnstsw ax
+    test ah,$40; jnz @JuliaOnly        // zero or unordered
+    test ah,$01; jz @NegativeRadius   // 0 > R
+
+    fld qword ptr [rcx]; fmul st(0),st(0)
+    fld qword ptr [rdx]; fmul st(0),st(0); fchs; faddp st(1),st(0)
+    fmul qword ptr [r9-16]
+    fld qword ptr [r9-48]; fld qword ptr [r8]; fmul st(0),st(0)
+    fdiv st(0),st(3); fchs; faddp st(1),st(0)
+    fmulp st(1),st(0); fadd qword ptr [r10+TIteration3D.J1]
+
+    fld qword ptr [rcx]; fmul qword ptr [rdx]; fmul qword ptr [r9-24]
+    fld qword ptr [r9-48]; fld qword ptr [r8]; fmul st(0),st(0)
+    fdiv st(0),st(4); fchs; faddp st(1),st(0)
+    fmulp st(1),st(0); fadd qword ptr [r10+TIteration3D.J2]
+
+    fld qword ptr [r8]; fld st(3); fsqrt; fmulp st(1),st(0)
+    fmul qword ptr [r9-32]; fadd qword ptr [r10+TIteration3D.J3]
+    jmp @Store
+  @NegativeRadius:
+    fldz; fldz; fldz; jmp @Store
+  @JuliaOnly:
+    fld qword ptr [r10+TIteration3D.J1]
+    fld qword ptr [r10+TIteration3D.J2]
+    fld qword ptr [r10+TIteration3D.J3]
+  @Store:
+    fstp qword ptr [r8]; fstp qword ptr [rdx]; fstp qword ptr [rcx]
+    fstp st(0)
+    fnclex; fldcw SavedCW
+  end ['rax','rcx','rdx','r8','r9','r10'];
 end;
+{$pop}

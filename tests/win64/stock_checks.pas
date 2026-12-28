@@ -86,6 +86,27 @@ var
     try
       PutStringInCustomF(Tag, Name);
       Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
+      if Name = '_MobiusTpx' then Values[2] := 1;
+      if Name = 'TetraFolding Pow2' then
+      begin
+        Values[6] := 0; Values[7] := 0; Values[8] := 0;
+        Values[10] := 1;
+      end;
+      if Name = '_PartlyJuliaR' then
+      begin
+        Values[1] := 0;
+        Values[10] := 2;
+      end;
+      if Name = '_setw' then
+      begin
+        Values[0] := 1; Values[1] := 1024;
+        Values[4] := 1;
+      end;
+      if (Name = 'ASurfSmoothFold') or (Name = 'ABoxSmoothFold') then
+      begin
+        Values[1] := 1;
+        Values[4] := 512;
+      end;
       if Name = '_sqr_3D' then Values[0] := Scale;
       if Pos('Tglad', Name) = 1 then
       begin
@@ -108,6 +129,26 @@ var
     finally
       FreeCF(@CF);
     end;
+  end;
+
+  procedure CheckTinyPower(const Name: String; Count: Integer);
+  begin
+    It := Default(TIteration3Dext);
+    It.x := 1/8;
+    It.J1 := 1/8; It.J2 := -1/4; It.J3 := 3/8;
+    Run('_sqr_3D', 8);
+    Run(Name, Count);
+    Check((It.x = It.J1) and (It.y = It.J2) and (It.z = It.J3),
+      Name + ' radius after repeated squaring');
+  end;
+
+  procedure CheckSharpness(const Name: String);
+  begin
+    It := Default(TIteration3Dext);
+    It.x := 4; It.w := 1;
+    Run(Name, 1);
+    Check((It.x = -4) and (It.y = 0) and (It.z = 0),
+      Name + ' finite sharpness quotient');
   end;
 
   procedure CheckProjection(const Name: String);
@@ -231,6 +272,34 @@ begin
   Check((PQWord(@It.x)^ = QWord($3FED93AA156CF8C5)) and
         (PQWord(@It.y)^ = QWord($BFC492B86802EA33)) and
         (PQWord(@It.z)^ = QWord($BFC4BCC2F32BAF6E)), 'Riemann2 shifted radius');
+  // A positive 2^-768 radius must survive until the power or division.
+  CheckTinyPower('MandelView', 1);
+  CheckTinyPower('IQ-bulb', 1);
+  CheckTinyPower('IQ-bulb old', 1);
+  CheckTinyPower('General', 1);
+  CheckTinyPower('ManowarBulb', 2);
+  It := Default(TIteration3Dext);
+  It.x := 1/8; It.z := 1;
+  Run('_sqr_3D', 8);
+  Run('_MobiusTpx', 1);
+  Check((It.x = -1) and (It.y = 0) and (It.z = 1), '_MobiusTpx polar branch');
+  It := Default(TIteration3Dext);
+  It.z := 1/8; It.J3 := 1/8;
+  Run('_sqr_3D', 8);
+  Run('_PartlyJuliaR', 1);
+  Check(It.J3 = 1/8, '_PartlyJuliaR inner seed');
+  It := Default(TIteration3Dext);
+  It.x := 1/8; It.z := 1; It.J1 := 1/4;
+  Run('_sqr_3D', 8);
+  Run('TetraFolding Pow2', 1);
+  Check(It.x = -3/4, 'TetraFolding Pow2 tiny radius');
+  // 2^1024 is finite until weighting in the original x87 calculation.
+  It := Default(TIteration3Dext);
+  It.x := 1; It.y := 2; It.z := 1;
+  Run('_setw', 1);
+  Check((It.w = 1) and (It.J4 = 1), '_setw zero weight');
+  CheckSharpness('ASurfSmoothFold');
+  CheckSharpness('ABoxSmoothFold');
   Check(OK2, 'Benesi2Pow6 after repeated squaring');
 end;
 

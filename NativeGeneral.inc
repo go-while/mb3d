@@ -40,7 +40,7 @@ begin
           1: begin A := Y; B := Z; C := X; end;
           else begin A := Z; B := X; C := Y; end;
         end;
-        if Mode < 12 then B := Sqrt(Sqr(B) + Sqr(C))
+        if Mode < 12 then B := StockRadius(B, C, 0)
         else
         begin
           if Warp and (Mode in [17, 23]) then ExchangeStockAxes(B, C);
@@ -110,7 +110,7 @@ begin
   Power := OptionD(P, 16);
   Theta := GeneralAngle(x, y, z, Power, PDouble(P)^, OptionI(P, 36), OptionI(P, 40), False);
   Phi := GeneralAngle(x, y, z, OptionD(P, 24), PDouble(P)^, OptionI(P, 44), OptionI(P, 48), False);
-  Radius := StockLogPower(Sqrt(Sqr(x) + (Sqr(y) + Sqr(z))), Power);
+  Radius := StockRadiusPower(x, y, z, Power);
   GeneralPoint(x, y, z, Radius, OptionD(P, 32), Theta, Phi, OptionI(P, 64));
   if A = -1 then x := x + Abs(It^.J1) else x := x + It^.J1;
   if B = -1 then y := y + Abs(It^.J2) else y := y + It^.J2;
@@ -129,7 +129,7 @@ begin
   RotateStock(X1, Y1, Z1, P, 12);
   Theta := GeneralAngle(X1, Y1, Z1, OptionD(P, 52), 0, OptionI(P, 64), 0, True);
   Phi := GeneralAngle(X1, Y1, Z1, OptionD(P, 60), 0, OptionI(P, 68), 0, True);
-  Radius := Sqrt(Sqr(X1) + (Sqr(Y1) + Sqr(Z1)));
+  Radius := StockRadius(X1, Y1, Z1);
   GeneralPoint(X1, Y1, Z1, Radius, 1, Theta, Phi, OptionI(P, 72));
   F := OptionD(P, 80);
   X1 := It^.J1 * (1 - F) + X1 * F;
@@ -141,32 +141,79 @@ begin
   It^.J3 := z * F + Z1 * (1 - F);
 end;
 
+{$push}
+{$asmmode intel}
+// The conical and cylindrical selectors divide before the original
+// radius leaves the x87 stack. In particular 0 / a tiny positive square
+// is still zero, so it must select the inside of the transition.
+function PartlyJuliaRadius(X, Y, Z: Double; P: Pointer): Double;
+var
+  Value: Double;
+  TargetCW, SavedCW: Word;
+begin
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r10,P
+    mov ecx,[r10-88]
+    cmp ecx,-2; je @CheckZ
+    cmp ecx,-4; jne @Shape
+  @CheckZ:
+    fld Z; fsub qword ptr [r10-32]; fldz; fcompp
+    fnstsw ax; test ah,$41; jnz @Shape
+    fld1; jmp @Store
+  @Shape:
+    fld X; fsub qword ptr [r10-16]
+    fld Y; fsub qword ptr [r10-24]
+    cmp ecx,1; je @Box
+    cmp ecx,4; je @Box
+    cmp ecx,-4; je @Box
+    fmul st(0),st(0); fxch st(1); fmul st(0),st(0); fxch st(1)
+    cmp ecx,3; je @Cylinder
+    cmp ecx,-2; je @Cone
+    cmp ecx,2; je @ConeSquared
+    fld Z; fsub qword ptr [r10-32]; fmul st(0),st(0)
+    faddp; faddp; fsqrt; jmp @Divide
+  @Cylinder:
+    faddp; fsqrt; jmp @Divide
+  @Cone:
+    faddp; fsqrt; fld Z; fsub qword ptr [r10-32]; fdivp; jmp @Divide
+  @ConeSquared:
+    faddp; fld Z; fsub qword ptr [r10-32]; fmul st(0),st(0)
+    fdivp; fsqrt; jmp @Divide
+  @Box:
+    fabs; fxch st(1); fabs; fxch st(1)
+    cmp ecx,1; jne @MaxXY
+    fld Z; fsub qword ptr [r10-32]; fabs
+    fcom st(1); fnstsw ax; test ah,$41; jnz @UseY
+    fstp st(1); jmp @MaxXY
+  @UseY:
+    fstp st(0)
+  @MaxXY:
+    fcom st(1); fnstsw ax; test ah,$41; jnz @UseX
+    fstp st(1); jmp @MaxDone
+  @UseX:
+    fstp st(0)
+  @MaxDone:
+    cmp ecx,1; je @Divide
+    fld Z; fsub qword ptr [r10-32]; fabs; fdivp
+  @Divide:
+    fdiv qword ptr [r10-40]
+  @Store:
+    fstp Value
+    fnclex; fldcw SavedCW
+  end ['rax','rcx','r10'];
+  Result := Value;
+end;
+{$pop}
+
 procedure NativePartlyJuliaR(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
   A, B, C, R, F, Center: Double;
-  Kind: Integer;
   Inside: Boolean;
 begin
   P := It^.PVar;
-  A := x - OptionD(P, 16);
-  B := y - OptionD(P, 24);
-  C := z - OptionD(P, 32);
-  Kind := OptionI(P, 88);
-  if ((Kind = -2) or (Kind = -4)) and (C < 0) then R := 1
-  else
-  begin
-    case Kind of
-       1: R := Max(Abs(A), Max(Abs(B), Abs(C)));
-       2: R := Sqrt((Sqr(A) + Sqr(B)) / Sqr(C));
-       3: R := Sqrt(Sqr(A) + Sqr(B));
-      -2: R := Sqrt(Sqr(A) + Sqr(B)) / C;
-      -4, 4: R := Max(Abs(A), Abs(B)) / Abs(C);
-      else R := Sqrt(Sqr(A) + (Sqr(B) + Sqr(C)));
-    end;
-    R := R / OptionD(P, 40);
-  end;
-
+  R := PartlyJuliaRadius(x, y, z, P);
   Inside := OptionI(P, 76) = 1;
   A := OptionD(P, 56);
   B := OptionD(P, 64);

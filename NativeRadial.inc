@@ -1,5 +1,44 @@
 {$push}
 {$asmmode intel}
+// Keep the squares in the x87 exponent range. Each input can survive
+// eight _sqr_3D calls even when its square no longer fits in Double.
+function StockRadius(X, Y, Z: Double): Double;
+var
+  Value: Double;
+  SavedCW, TargetCW: Word;
+begin
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    fld X; fmul st(0),st(0)
+    fld Y; fmul st(0),st(0)
+    fld Z; fmul st(0),st(0)
+    faddp; faddp; fsqrt; fstp Value
+    fnclex; fldcw SavedCW
+  end;
+  Result := Value;
+end;
+
+// Even a radius outside Double can have a representable fractional
+// power. The original code passes the live FSQRT result to FYL2X.
+function StockRadiusPower(X, Y, Z, Exponent: Double): Double;
+var
+  Value: Double;
+  SavedCW, TargetCW: Word;
+begin
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    fld Exponent
+    fld X; fmul st(0),st(0)
+    fld Y; fmul st(0),st(0)
+    fld Z; fmul st(0),st(0)
+    faddp; faddp; fsqrt; fyl2x
+    fld1; fld st(1); fprem; f2xm1; faddp; fscale
+    fstp Value; fstp st(0)
+    fnclex; fldcw SavedCW
+  end;
+  Result := Value;
+end;
+
 // FPATAN keeps its extra precision until the exponent multiplication.
 // Rounding the angle first changes high powers near a quadrant boundary.
 function ScaledStockAngle(Y, X, Exponent: Double): Double;
@@ -30,10 +69,10 @@ begin
   A := OptionD(P, 16);
   B := OptionD(P, 24);
   ZMul := OptionD(P, 32);
-  Radius := StockLogPower(Sqrt(Sqr(X) + (Sqr(Y) + Sqr(Z))), A);
+  Radius := StockRadiusPower(X, Y, Z, A);
   if Axis = iqBulb then
   begin
-    SinCosD(ScaledStockAngle(Sqrt(Sqr(X) + Sqr(Z)), Y, A), S, C);
+    SinCosD(ScaledStockAngle(StockRadius(X, Z, 0), Y, A), S, C);
     SinCosD(ScaledStockAngle(X, Z, B), U, V);
     X := S * U * Radius;
     Y := C * Radius;
@@ -41,7 +80,7 @@ begin
   end
   else
   begin
-    SinCosD(ScaledStockAngle(Sqrt(Sqr(Y) + Sqr(Z)), X, A), S, C);
+    SinCosD(ScaledStockAngle(StockRadius(Y, Z, 0), X, A), S, C);
     SinCosD(ScaledStockAngle(Y, Z, B), U, V);
     if Axis = iqNormal then
     begin
@@ -96,11 +135,11 @@ var
 begin
   P := It^.PVar;
   B := OptionD(P, 24);
-  R := Sqrt(Sqr(x) + (Sqr(y) + Sqr(z)));
-  Rxy := StockLogPower(R, OptionD(P, 16));
+  R := StockRadius(x, y, z);
+  Rxy := StockRadiusPower(x, y, z, OptionD(P, 16));
   if OptionI(P, 36) = 0 then Rz := Rxy else Rz := StockLogPower(R, B);
-  Theta := ArcTan2(Sqrt(Sqr(x) + Sqr(z)), R + y);
-  Phi := ArcTan2(z, x);
+  Theta := StockAngle(StockRadius(x, z, 0), R + y);
+  Phi := StockAngle(z, x);
   if (OptionI(P, 40) = 0) and (x < 0) then
     if z < 0 then Phi := Phi + Pi else Phi := Phi - Pi;
   SinCosD((Theta + Theta) * B, S, C);
@@ -119,7 +158,7 @@ begin
   SinCosD(ScaledStockAngle(y,x, A), S1, C1);
   SinCosD(ScaledStockAngle(z,y, A), S2, C2);
   SinCosD(ScaledStockAngle(z,x, A), S3, C3);
-  R := StockLogPower(Sqrt(Sqr(x) + (Sqr(y) + Sqr(z))), A);
+  R := StockRadiusPower(x, y, z, A);
   x := (C1*C3 - S2*S3*S1) * R + It^.J1;
   y := S1*C2*R + It^.J2;
   z := (S2*C3*S1 + C1*S3) * R * B + It^.J3;
@@ -274,9 +313,9 @@ begin
   A := OptionD(P, 16);
   M := OptionD(P, 32);
   H := OptionD(P, 40);
-  R := StockLogPower(Sqrt(Sqr(x) + (Sqr(y) + Sqr(z))), A);
+  R := StockRadiusPower(x, y, z, A);
   SinCosD(ScaledStockAngle(y,x, A), S, C);
-  SinCosD(ScaledStockAngle(z,Sqrt(Sqr(y)+Sqr(x)), A), U, V);
+  SinCosD(ScaledStockAngle(z, StockRadius(y, x, 0), A), U, V);
   PrevX := It^.Dfree1 * M;
   PrevY := It^.Dfree2 * M;
   PrevZ := It^.Deriv2 * M;
@@ -430,11 +469,6 @@ begin
   x := XX - YY - ZZ + It^.J1;
 end;
 
-function SymmetryRadius(X, Y, Z: Extended): Extended; inline;
-begin
-  Result := Sqrt(Sqr(X) + (Sqr(Y) + Sqr(Z)));
-end;
-
 // Both stock power sequences split the logarithmic product into an
 // integer and a fraction. An infinite product has an undefined fraction.
 procedure NativeMakinNSRtri(var x, y, z, w: Double; It: TPIteration3D);
@@ -448,11 +482,11 @@ begin
   ShapeFoldSinCos(Extended(StockAngle(y, x)) * N, SinXY, CosXY);
   ShapeFoldSinCos(Extended(StockAngle(z, y)) * N, SinYZ, CosYZ);
   ShapeFoldSinCos(Extended(StockAngle(x, z)) * N, SinZX, CosZX);
-  Radius := StockLogPower(SymmetryRadius(x, y, z), N);
+  Radius := StockRadiusPower(x, y, z, N);
   z := SinYZ * CosZX;
   x := CosXY * SinZX;
   y := SinXY * CosYZ;
-  Scale := Radius / SymmetryRadius(x, y, z);
+  Scale := Radius / StockRadius(x, y, z);
   x := x * Scale + It^.J1;
   y := y * Scale + It^.J2;
   z := z * Scale * OptionD(P, 24) + It^.J3;

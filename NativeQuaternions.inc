@@ -154,24 +154,51 @@ begin
   z := z + It^.J3 * S;
 end;
 
+{$push}
+{$asmmode intel}
 procedure Nativesetw(var x, y, z, w: Double; It: TPIteration3D);
 var
-  P: Pointer;
-  A, B, C, K, V: Double;
+  Partial: Double;
+  SavedCW, TargetCW: Word;
 begin
-  P := It^.PVar;
-  A := OptionD(P, 28); B := OptionD(P, 36); C := OptionD(P, 44);
-  if OptionI(P, 12) = 0 then w := (x*A + (y*B + z*C)) / (A+B+C)
-  else
-  begin
-    K := OptionD(P, 20);
-    V := StockLogPower(Abs(x), K)*A + StockLogPower(Abs(y), K)*B;
-    V := V + StockLogPower(Abs(z), K)*C;
-    // The distributed callback divides the exponent by one.
-    w := StockLogPower(V / (A+B+C), K);
-  end;
-  ExtIteration(It)^.J4 := w;
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov rax,It; mov r10,[rax+TIteration3D.PVar]
+    mov rcx,x; mov rdx,y; mov r8,z; mov r9,w
+    cmp dword ptr [r10-12],0; je @Linear
+
+    // Weight each power in x87 range, even for zero weights. Stock
+    // stores only the weighted X and the X+Y partial sum as Doubles.
+    fld qword ptr [r10-20]; fld qword ptr [rcx]; fabs; fyl2x
+    fld1; fld st(1); fprem; f2xm1; faddp; fscale; fxch st(1); fstp st(0)
+    fmul qword ptr [r10-28]; fstp Partial
+    fld qword ptr [r10-20]; fld qword ptr [rdx]; fabs; fyl2x
+    fld1; fld st(1); fprem; f2xm1; faddp; fscale; fxch st(1); fstp st(0)
+    fmul qword ptr [r10-36]; fadd Partial; fstp Partial
+    fld qword ptr [r10-20]; fld qword ptr [r8]; fabs; fyl2x
+    fld1; fld st(1); fprem; f2xm1; faddp; fscale; fxch st(1); fstp st(0)
+    fmul qword ptr [r10-44]; fadd Partial
+    fld qword ptr [r10-28]; fadd qword ptr [r10-36]; fadd qword ptr [r10-44]
+    fdivp
+
+    // The final power uses the signed quotient and exponent K / 1.
+    fld qword ptr [r10-20]; fld1; fdivp; fxch st(1); fyl2x
+    fld1; fld st(1); fprem; f2xm1; faddp; fscale; fxch st(1); fstp st(0)
+    jmp @Store
+  @Linear:
+    fld qword ptr [rcx]; fmul qword ptr [r10-28]
+    fld qword ptr [rdx]; fmul qword ptr [r10-36]
+    fld qword ptr [r8]; fmul qword ptr [r10-44]
+    faddp; faddp
+    fld qword ptr [r10-28]; fadd qword ptr [r10-36]; fadd qword ptr [r10-44]
+    fdivp
+  @Store:
+    fst qword ptr [r9]
+    fstp qword ptr [rax+TIteration3Dext.J4-TIteration3Dext.C1]
+    fnclex; fldcw SavedCW
+  end ['rax','rcx','rdx','r8','r9','r10'];
 end;
+{$pop}
 
 {$push}
 {$asmmode intel}

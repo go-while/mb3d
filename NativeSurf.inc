@@ -125,6 +125,109 @@ begin
 end;
 
 procedure SmoothBoxFold(var X, Y, Z, W: Double; It: TPIteration3D; Surface: Boolean);
+{$if defined(CPUX86_64) and defined(WIN64)}
+var
+  SavedCW, TargetCW: Word;
+begin
+  {$push}
+  {$asmmode intel}
+  asm
+    // Round to 53 bits but keep the x87 exponent range through both ratios.
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    mov r11,It; mov r10,[r11+TIteration3D.PVar]
+    mov ecx,3; mov r9,X
+  @@Axis:
+    fld qword ptr [r9]; fabs; fld st(0)
+    mov eax,[r10-52]
+  @@Power:
+    // ST = base, original magnitude, ... . Zero and one leave the base
+    // unchanged. Each square consumes one more bit (at most 31 squares).
+    shr eax,1; jz @@Powered
+    jnc @@Even
+    fld st(0); jmp @@Square
+  @@Even:
+    fld1; fxch st(1)
+  @@Square:
+    fmul st(0),st(0)
+    shr eax,1; jnc @@NextBit
+    fmul st(1),st(0)
+  @@NextBit:
+    test eax,eax; jnz @@Square
+    fstp st(0)
+  @@Powered:
+    test ecx,ecx; jz @@BallRatio
+    // B = |axis|^sharpness * FixBox. Keep B for the denominator.
+    fmul qword ptr [r10-60]; fxch st(1)
+    fld qword ptr [r10-40]; fadd st(0),st(0); fsub st(0),st(1)
+    fmul st(0),st(2); faddp st(1),st(0)
+    fld1; faddp st(2),st(0); fdivrp st(1),st(0)
+    test byte ptr [r9+7],$80; jz @@NextAxis
+    fchs
+  @@NextAxis:
+    dec ecx; jz @@Vary
+    mov r9,Y; cmp ecx,2; je @@Axis
+    mov r9,Z; cmp Surface,0; je @@Axis
+    fld qword ptr [r9]
+  @@Vary:
+    // ST = Z, Y, X. Only VaryScale is stored before the radius calculation.
+    cmp dword ptr [r11+TIteration3D.bFirstIt],0; jg @@Update
+    inc dword ptr [r11+TIteration3D.bFirstIt]
+    fld qword ptr [r10-16]; fstp qword ptr [r11+TIteration3D.VaryScale]
+  @@Update:
+    fld qword ptr [r11+TIteration3D.VaryScale]
+    fld1; fld st(1); fabs; fsubrp st(1),st(0)
+    fmul qword ptr [r10-48]; faddp st(1),st(0)
+    fstp qword ptr [r11+TIteration3D.VaryScale]
+    fld qword ptr [r10-32]; fcomp qword ptr [r10]
+    fnstsw ax; test ah,1; jnz @@Ball
+    fld1; jmp @@Scale
+  @@Ball:
+    fld st(2); fmul st(0),st(0)
+    fld st(2); fmul st(0),st(0); faddp st(1),st(0)
+    fld st(1); fmul st(0),st(0); faddp st(1),st(0)
+    fld1; fadd qword ptr [r10-32]; fmul qword ptr [r10-8]
+    fld1; fsub qword ptr [r10-32]; fmul qword ptr [r10-8]
+    fxch st(2); fsub st(0),st(1)
+    ftst; fnstsw ax; mov edx,eax
+    fabs; fdiv st(0),st(2); fld st(0)
+    // ECX = 0 selects the ball continuation. Odd powers use sqrt(T)^N,
+    // even powers use T^(N div 2). The accumulator fills the eighth slot.
+    xor ecx,ecx; mov eax,[r10-64]
+    shr eax,1; jnc @@Power
+    fsqrt; rcl eax,1; jmp @@Power
+  @@BallRatio:
+    // ST = power, T, midpoint, half-width, Z, Y, X. EDX holds FTST's C0.
+    fmul qword ptr [r10-72]
+    fld1; fadd st(0),st(1); fxch st(2); faddp st(1),st(0)
+    fdivrp st(1),st(0); fmulp st(2),st(0); fxch st(1)
+    test edx,$100; jz @@AddMid
+    fchs
+  @@AddMid:
+    faddp st(1),st(0)
+  @@Scale:
+    fld qword ptr [r11+TIteration3D.VaryScale]; fdivrp st(1),st(0)
+    mov r9,W; fld qword ptr [r9]; fmul st(0),st(1); fstp qword ptr [r9]
+    fmul st(3),st(0); fmul st(2),st(0); fmulp st(1),st(0)
+    cmp Surface,0; je @@Translate
+    // Packed Single rotation operates on Z, Y, X without coordinate spills.
+    fld st(0); fmul dword ptr [r10-100]
+    fld st(2); fmul dword ptr [r10-104]; faddp st(1),st(0)
+    fld st(3); fmul dword ptr [r10-108]; faddp st(1),st(0)
+    fld st(1); fmul dword ptr [r10-76]
+    fld st(3); fmul dword ptr [r10-80]; faddp st(1),st(0)
+    fld st(4); fmul dword ptr [r10-84]; faddp st(1),st(0)
+    fxch st(2); fmul dword ptr [r10-88]
+    fxch st(3); fmul dword ptr [r10-92]; faddp st(3),st(0)
+    fxch st(3); fmul dword ptr [r10-96]; faddp st(2),st(0)
+  @@Translate:
+    mov r9,Z; fadd qword ptr [r11+TIteration3D.J3]; fstp qword ptr [r9]
+    mov r9,Y; fadd qword ptr [r11+TIteration3D.J2]; fstp qword ptr [r9]
+    mov r9,X; fadd qword ptr [r11+TIteration3D.J1]; fstp qword ptr [r9]
+    fnclex; fldcw SavedCW
+  end ['rax','rcx','rdx','r9','r10','r11'];
+  {$pop}
+end;
+{$else}
 var
   P: Pointer;
   Sharpness: Cardinal;
@@ -193,6 +296,7 @@ begin
   end
   else SurfApply(X, Y, Z, W, It^.VaryScale / R, It);
 end;
+{$endif}
 
 procedure NativeABoxSmoothFold(var X, Y, Z, W: Double; It: TPIteration3D);
 begin
