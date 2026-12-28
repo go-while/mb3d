@@ -44,8 +44,66 @@ begin
   Result := PInteger(PByte(P) - Distance)^;
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_ROTATE)}
+{$push}
+{$asmmode intel}
+procedure RotateStock(var X, Y, Z: Double; P: Pointer;
+  Distance: PtrUInt); overload; assembler; nostackframe;
+asm
+  // Win64 leaf. RCX/RDX/R8 point to X/Y/Z. R9 becomes M after subtracting
+  // the fifth argument above the return address and 32 bytes of home space.
+  sub r9,qword ptr [rsp+40]
+  // Accumulate A and B in parallel, C separately, in X then Y then Z order.
+  movsd xmm0,qword ptr [rcx]
+  movapd xmm1,xmm0
+  unpcklpd xmm0,xmm0
+  movss xmm2,dword ptr [r9]
+  movss xmm3,dword ptr [r9-12]
+  unpcklps xmm2,xmm3
+  cvtps2pd xmm2,xmm2
+  mulpd xmm0,xmm2
+  cvtss2sd xmm3,dword ptr [r9-24]
+  mulsd xmm1,xmm3
+
+  movsd xmm4,qword ptr [rdx]
+  movapd xmm5,xmm4
+  unpcklpd xmm4,xmm4
+  movss xmm2,dword ptr [r9-4]
+  movss xmm3,dword ptr [r9-16]
+  unpcklps xmm2,xmm3
+  cvtps2pd xmm2,xmm2
+  mulpd xmm4,xmm2
+  addpd xmm0,xmm4
+  cvtss2sd xmm3,dword ptr [r9-28]
+  mulsd xmm5,xmm3
+  addsd xmm1,xmm5
+
+  movsd xmm4,qword ptr [r8]
+  movapd xmm5,xmm4
+  unpcklpd xmm4,xmm4
+  movss xmm2,dword ptr [r9-8]
+  movss xmm3,dword ptr [r9-20]
+  unpcklps xmm2,xmm3
+  cvtps2pd xmm2,xmm2
+  mulpd xmm4,xmm2
+  addpd xmm0,xmm4
+  cvtss2sd xmm3,dword ptr [r9-32]
+  mulsd xmm5,xmm3
+  addsd xmm1,xmm5
+
+  // All inputs are read before any write, even for overlapping arguments.
+  movsd qword ptr [rcx],xmm0
+  movhpd qword ptr [rdx],xmm0
+  movsd qword ptr [r8],xmm1
+end;
+{$pop}
+
+procedure RotateStock(var X, Y, Z: Double; P: Pointer; Distance: PtrUInt;
+  Transpose: Boolean); overload; inline;
+{$else}
 procedure RotateStock(var X, Y, Z: Double; P: Pointer; Distance: PtrUInt;
   Transpose: Boolean = False); inline;
+{$endif}
 var
   M: PSingle;
   A, B, C: Double;
