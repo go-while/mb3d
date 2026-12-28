@@ -73,6 +73,17 @@ begin
   Result := TPIteration3Dext(PByte(It) - PtrUInt(@TPIteration3Dext(nil)^.C1));
 end;
 
+procedure StoreFormulaXMM(It: TPIteration3D; A, B, C, D: Double); inline;
+begin
+  with ExtIteration(It)^ do
+  begin
+    FormulaXMM[0] := A;
+    FormulaXMM[1] := B;
+    FormulaXMM[2] := C;
+    FormulaXMM[3] := D;
+  end;
+end;
+
 {$I NativeMenger.inc}
 {$I NativeSurf.inc}
 {$I NativeTransforms.inc}

@@ -281,7 +281,7 @@ end;
 procedure NativeAmazingBoxSSE2(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
-  R, M: Double;
+  R, M, FoldedY2: Double;
 
   function Fold(V: Double): Double; inline;
   var L: Double;
@@ -294,9 +294,12 @@ var
 begin
   P := It^.PVar;
   x := Fold(x); y := Fold(y); z := Fold(z);
-  R := Sqr(x) + Sqr(z) + Sqr(y);
+  FoldedY2 := Sqr(y);
+  R := Sqr(x) + Sqr(z) + FoldedY2;
   M := SurfMultiplier(P, R, OptionD(P, 16));
   x := x * M; y := y * M; z := z * M; w := w * M;
+  // ADDSD updates the low lane of XMM1 and keeps the folded Y square.
+  StoreFormulaXMM(It, x, y, R, FoldedY2);
 end;
 
 procedure NativeABoxMod2(var x, y, z, w: Double; It: TPIteration3D);

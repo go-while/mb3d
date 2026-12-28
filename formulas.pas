@@ -178,6 +178,17 @@ begin
     Result := TPIteration3Dext(PByte(It) - PtrUInt(@TPIteration3Dext(nil)^.C1));
 end;
 
+// A fresh driver call starts a separate orbit even when the worker
+// reuses its iteration record. CopyVec4SSE2 reloads both registers with
+// the original input before each of the two interpolation callbacks.
+procedure StartFormulaOrbit(It: TPIteration3D); inline;
+begin
+  It^.bFirstIt := 0;
+  {$ifndef MB3D_I386_FORMULAS}
+  with ExtIteration(It)^ do FillChar(FormulaXMM, SizeOf(FormulaXMM), 0);
+  {$endif}
+end;
+
 // FillCustomVBufWithVars packs the option values backwards from PVar.
 function OptionD(Data: Pointer; Distance: PtrUInt): Double; inline;
 begin
@@ -2634,17 +2645,23 @@ begin
       w := 0;
       Rout  := x * x + y * y + z * z;
       OTrap := Rout;
-      bFirstIt  := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       S1 := PSingle(@nHybrid[0])^;
       S2 := PSingle(@nHybrid[1])^;
       repeat
         Rold := Rout;
         mCopyVec4(@Y1, @x);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         PVar := fHPVar[0];
         fHybrid[0](x, y, z, w, PIteration3D);
         mCopyVec4(@x1, @x);
         mCopyVec4(@x, @Y1);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         PVar := fHPVar[1];
         fHybrid[1](x, y, z, w, PIteration3D);
         XX := Sqrt(Sqr(x1[0]) + Sqr(x1[1]) + Sqr(x1[2]));
@@ -2847,15 +2864,21 @@ begin
       if (DEoption and $18) = 16 then w := Rout else w := 1;
       S1 := PSingle(@nHybrid[0])^;
       S2 := PSingle(@nHybrid[1])^;
-      bFirstIt  := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       repeat
         Rold := Rout;
         mCopyVec4(@Y1, @x);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         PVar := fHPVar[0];
         fHybrid[0](x, y, z, w, PIteration3D);
         mCopyVec4(@x1, @x);
         mCopyVec4(@x, @Y1);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         PVar := fHPVar[1];
         fHybrid[1](x, y, z, w, PIteration3D);
         XX := Sqrt(Sqr(x1[0]) + Sqr(x1[1]) + Sqr(x1[2]));
@@ -3131,17 +3154,23 @@ begin
       end;
       Rout := x*x + y*y + z*z + w*w;
       OTrap := Rout;
-      bFirstIt := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       S1 := PSingle(@nHybrid[0])^;
       S2 := PSingle(@nHybrid[1])^;
       repeat
         Rold := Rout;
         mCopyVec4(@Y1, @x);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         PVar := fHPVar[0];
         fHybrid[0](x, y, z, w, PIteration3D);
         mCopyVec4(@x1, @x);
         mCopyVec4(@x, @Y1);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         PVar := fHPVar[1];
         fHybrid[1](x, y, z, w, PIteration3D);
         XX := Sqrt(Sqr(x1[0]) + Sqr(x1[1]) + Sqr(x1[2]) + Sqr(x1[3]));
@@ -3185,7 +3214,7 @@ begin
       end;
       Rout := x*x + y*y + z*z + w*w;
       OTrap := Rout;
-      bFirstIt := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       case (DEoption and $38) of
         16:  Deriv1 := Rout;
@@ -3197,11 +3226,17 @@ begin
       repeat
         Rold := Rout;
         mCopyVec4(@Y1, @x);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         DT := Deriv1;
         PVar := fHPVar[0];
         fHybrid[0](x, y, z, w, PIteration3D);
         mCopyVec4(@x1, @x);
         mCopyVec4(@x, @Y1);
+        {$ifndef MB3D_I386_FORMULAS}
+        Move(Y1, FormulaXMM, SizeOf(FormulaXMM));
+        {$endif}
         DD := Deriv1;
         Deriv1 := DT;
         PVar := fHPVar[1];
@@ -3503,7 +3538,7 @@ begin
       n     := iStartFrom;
       bTmp  := nHybrid[n] and $7FFFFFFF;
       PVar  := fHPVar[n];
-      bFirstIt  := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       repeat
         Rold := Rout;
@@ -3567,7 +3602,7 @@ begin
       n     := iStartFrom;
       bTmp  := nHybrid[n] and $7FFFFFFF;
       PVar  := fHPVar[n];
-      bFirstIt  := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       repeat
         Rold := Rout;
@@ -3628,7 +3663,7 @@ begin
       n     := iStartFrom;
       bTmp  := nHybrid[n] and $7FFFFFFF;
       PVar  := fHPVar[n];
-      bFirstIt  := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       repeat
         Rold := Rout;
@@ -3790,7 +3825,7 @@ begin
         32:  begin Deriv1 := 1; Deriv2 := 0; Deriv3 := 0; end;
       else w := 1;
       end;
-      bFirstIt  := 0;
+      StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       repeat
         Rold := Rout;

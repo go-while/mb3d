@@ -93,6 +93,7 @@ begin
     (Sqr(SumIm) + Sqr(SumRe) + PDouble(It^.PVar)^));
   x := SumRe * Factor;
   y := SumIm * Factor;
+  StoreFormulaXMM(It, Factor, Factor, Sqr(It^.Dfree1), Sqr(It^.Dfree2));
 end;
 
 procedure NativePseudoXDB(var x, y, z, w: Double; It: TPIteration3D);

@@ -63,8 +63,10 @@ begin
   Check(PtrUInt(@It.C1) - PtrUInt(@It) = 56, 'formula argument offset');
   Check(PtrUInt(@It.J1) - PtrUInt(@It.C1) = 24, 'Julia offset');
   {$ifdef CPU64}
-  Check((SizeOf(It) = 548) and (SizeOf(It.pInitialization) = 48)
+  Check((SizeOf(It) = 580) and (SizeOf(It.pInitialization) = 48)
     and (PtrUInt(@It.FormulaMaps) - PtrUInt(@It) = 540)
+    and (PtrUInt(@It.FormulaXMM) - PtrUInt(@It) = 548)
+    and (SizeOf(It.FormulaXMM) = 4 * SizeOf(Double))
     and (PtrUInt(@It.OTrap) - PtrUInt(@It.J1) = 220), 'Win64 iteration layout');
   {$else}
   Check((SizeOf(It) = 456) and (SizeOf(It.pInitialization) = 24)

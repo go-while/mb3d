@@ -299,14 +299,12 @@ var
   P: Pointer;
   A, M, H, R, S, C, U, V, PrevX, PrevY, PrevZ: Double;
 begin
-  // The Win32 formula keeps the preceding point in XMM0/XMM1 across
-  // calls. Win64 uses the same orbit scratch as KaliLinCombSSE2sm.
+  // The original reads the two previous XMM0 lanes and the upper lane
+  // of XMM1. Dfree and Deriv are independent state owned by the orbit.
   if It^.bFirstIt = 0 then
   begin
     Inc(It^.bFirstIt);
-    It^.Dfree1 := 0;
-    It^.Dfree2 := 0;
-    It^.Deriv2 := 0;
+    StoreFormulaXMM(It, 0, 0, 0, 0);
     Exit;
   end;
   P := It^.PVar;
@@ -316,14 +314,14 @@ begin
   R := StockRadiusPower(x, y, z, A);
   SinCosD(ScaledStockAngle(y,x, A), S, C);
   SinCosD(ScaledStockAngle(z, StockRadius(y, x, 0), A), U, V);
-  PrevX := It^.Dfree1 * M;
-  PrevY := It^.Dfree2 * M;
-  PrevZ := It^.Deriv2 * M;
+  with ExtIteration(It)^ do
+  begin
+    PrevX := FormulaXMM[0] * M;
+    PrevY := FormulaXMM[1] * M;
+    PrevZ := FormulaXMM[3] * M;
+  end;
   RotateStock(PrevX, PrevY, PrevZ, P, 44);
-  It^.Dfree1 := x;
-  It^.Dfree2 := y;
-  // The stock code reloads the upper lane of the z,w pair.
-  It^.Deriv2 := w;
+  StoreFormulaXMM(It, x, y, z, w);
   x := C * V * R + (x * H + (PrevX + It^.J1));
   y := S * V * R + (y * H + (PrevY + It^.J2));
   z := U * R * OptionD(P, 24) + (z * H + (PrevZ + It^.J3));

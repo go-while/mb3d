@@ -122,6 +122,7 @@ begin
   W := Abs(W);
   R := Sqr(X) + Sqr(Z) + Sqr(Y);
   SurfApply(X, Y, Z, W, SurfMultiplier(P, R, OptionD(P, 16)), It);
+  StoreFormulaXMM(It, X, Y, Z, W);
 end;
 
 procedure SmoothBoxFold(var X, Y, Z, W: Double; It: TPIteration3D; Surface: Boolean);

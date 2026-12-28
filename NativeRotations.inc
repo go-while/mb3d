@@ -260,7 +260,8 @@ begin
   if Flip then ExchangeStockAxes(A, B);
 end;
 
-procedure RotateIntegerPower(var X, Y, Z: Double; Power, Axis: Integer);
+function RotateIntegerPower(var X, Y, Z: Double; Power, Axis: Integer;
+  RotateC: Boolean): Double;
 var Flip: Boolean;
 
   procedure Pair(var A, B: Double);
@@ -289,31 +290,42 @@ var Flip: Boolean;
 begin
   Flip := Axis >= 6;
   if Flip then Dec(Axis, 6);
+  // SUB 1 followed by JNS wraps for Low(Integer). The two original
+  // routines split the cases in a different order for this one selector.
+  if Axis = Low(Integer) then
+    if RotateC then Axis := 5 else Axis := 2;
+  // Return the high lane of XMM1 after the final shuffle. The scalar
+  // multiply of Z which follows in Win32 leaves that lane untouched.
+  if Axis <= 0 then
+  begin
+    Pair(X, Y);
+    Exit(0);
+  end;
   case Axis of
-    0: Pair(X, Y);
-    1: Pair(X, Z);
-    2: Pair(Y, Z);
-    3: Around(X, Y, Z);
-    4: Around(X, Z, Y);
+    1: begin Pair(X, Z); Result := X end;
+    2: begin Pair(Y, Z); Result := Y end;
+    3: begin Around(X, Y, Z); Result := Z end;
+    4: begin Around(X, Z, Y); Result := Z end;
   else
-    if Axis < 0 then Pair(X, Y) else Around(Y, Z, X);
+    Around(Y, Z, X);
+    Result := Z;
   end;
 end;
 
-procedure ApplyIntegerRotations(var X, Y, Z: Double; P: Pointer);
+function ApplyIntegerRotations(var X, Y, Z: Double; P: Pointer; RotateC: Boolean): Double;
 begin
-  RotateIntegerPower(X, Y, Z, OptionI(P, 16), OptionI(P, 20));
+  Result := RotateIntegerPower(X, Y, Z, OptionI(P, 16), OptionI(P, 20), RotateC);
   if OptionI(P, 24) <> 0 then
-    RotateIntegerPower(X, Y, Z, OptionI(P, 28), OptionI(P, 32));
+    Result := RotateIntegerPower(X, Y, Z, OptionI(P, 28), OptionI(P, 32), RotateC);
   if OptionI(P, 36) <> 0 then
-    RotateIntegerPower(X, Y, Z, OptionI(P, 40), OptionI(P, 44));
+    Result := RotateIntegerPower(X, Y, Z, OptionI(P, 40), OptionI(P, 44), RotateC);
 end;
 
 procedure NativeGenIntPower(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
   N: Integer;
-  R2, R, Scale, Magnitude: Double;
+  R2, R, Scale, Magnitude, Upper: Double;
 begin
   P := It^.PVar;
   N := OptionI(P, 12);
@@ -331,16 +343,17 @@ begin
   x := x * Scale;
   y := y * Scale;
   z := z * Scale;
-  ApplyIntegerRotations(x, y, z, P);
+  Upper := ApplyIntegerRotations(x, y, z, P, False);
   x := x * Magnitude + It^.J1;
   y := y * Magnitude + It^.J2;
   z := z * Magnitude * OptionD(P, 52) + It^.J3;
+  StoreFormulaXMM(It, x, y, z, Upper);
 end;
 
 procedure NativeIntPowRotateC(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
-  R, Scale: Double;
+  R, Scale, Upper: Double;
 begin
   P := It^.PVar;
   R := Sqrt(Sqr(It^.J3) + (Sqr(It^.J1) + Sqr(It^.J2)));
@@ -349,8 +362,9 @@ begin
   It^.J2 := It^.J2 * Scale;
   It^.J3 := It^.J3 * Scale;
   if OptionI(P, 12) <> 0 then ExchangeStockAxes(It^.J1, It^.J2);
-  ApplyIntegerRotations(It^.J1, It^.J2, It^.J3, P);
+  Upper := ApplyIntegerRotations(It^.J1, It^.J2, It^.J3, P, True);
   It^.J1 := It^.J1 * R;
   It^.J2 := It^.J2 * R;
   It^.J3 := It^.J3 * R * OptionD(P, 52);
+  StoreFormulaXMM(It, It^.J1, It^.J2, It^.J3, Upper);
 end;

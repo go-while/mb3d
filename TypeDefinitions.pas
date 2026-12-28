@@ -138,6 +138,9 @@ type
     OTrapDE:    Double;
     {$IFNDEF CPUI386}
     FormulaMaps: TPFormulaMaps;
+    // The Win32 ManowarBulb reads XMM0 and XMM1 left by the preceding
+    // callback. Keep those four doubles private to this Win64 orbit.
+    FormulaXMM: array[0..3] of Double;
     {$ENDIF}
 
  //   maxIt2:     Integer;     //for DEcomb with different Maxits

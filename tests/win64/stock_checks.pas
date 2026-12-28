@@ -363,6 +363,115 @@ begin
         (PCardinal(@Rotation[3,0])^ = $3E3FE6CD), 'six-angle rotation');
 end;
 
+// The i386 formulas pass two registers from one callback to the next.
+// Drive actual two-slot orbits so a standalone step cannot hide the loss.
+procedure CheckManowarHybrids;
+var
+  Power, Bulb: TCustomFormula;
+  It: TIteration3Dext;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  Axis: Integer;
+
+  // Put a simple point into ManowarBulb after a real producer step.
+  // Its output then isolates the two saved XY values and the high ZW lane.
+  procedure CheckProducer(const Name: String; X, Y, Z, W, RX, RY, RZ: Double);
+  var
+    Producer: TCustomFormula;
+    Options: array[0..15] of Double;
+    Apply: ThybridIteration;
+  begin
+    IniCustomF(@Producer);
+    try
+      PutStringInCustomF(Tag, Name);
+      Check(LoadCustomFormulaFromHeader(Tag, Producer, Options), 'load ' + Name);
+      if Name = 'GenIntPower' then
+      begin
+        Options[2] := 1;
+        Options[3] := 0;
+      end;
+      FillCustomVBufWithVars(@Producer, Options);
+      It := Default(TIteration3Dext);
+      It.x := X; It.y := Y; It.z := Z; It.w := W;
+      It.bFirstIt := Ord(Name <> 'KaliLinCombSSE2sm');
+      It.PVar := Producer.pConstPointer16;
+      Apply := ThybridIteration(Producer.pCodePointer);
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      It.x := 1; It.y := 0; It.z := 0;
+      It.PVar := Bulb.pConstPointer16;
+      Apply := ThybridIteration(Bulb.pCodePointer);
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((It.x = RX) and (It.y = RY) and (It.z = RZ),
+        'ManowarBulb after ' + Name);
+    finally
+      FreeCF(@Producer);
+    end;
+  end;
+
+  procedure SetUp;
+  begin
+    It := Default(TIteration3Dext);
+    It.C1 := 1;
+    It.RStop := 100;
+    It.EndTo := 1;
+    It.fHybrid[1] := ThybridIteration2(Bulb.pCodePointer);
+    It.fHPVar[1] := Bulb.pConstPointer16;
+    It.Dfree1 := 0.125;
+    It.Dfree2 := -0.5;
+    It.Deriv2 := 0.75;
+  end;
+
+begin
+  IniCustomF(@Power);
+  IniCustomF(@Bulb);
+  try
+    PutStringInCustomF(Tag, 'ManowarBulb');
+    Check(LoadCustomFormulaFromHeader(Tag, Bulb, Values), 'load ManowarBulb');
+    FillCustomVBufWithVars(@Bulb, Values);
+    CheckProducer('GenIntPower', 1, 0, 0, 0, 1, 0, -0.5);
+    CheckProducer('KaliLinCombSSE2sm', 1, 1, 1, 0, 1.25, -0.25, -2);
+    CheckProducer('ABoxModKali', 0.5, 0.5, 1.5, 2, 1.5, 0, -1.5);
+    CheckProducer('_AmazingBoxSSE2', 1, 1, 0, 0, 0.5, -1, -0.5);
+    PutStringInCustomF(Tag, '_IntPowRotateC');
+    Check(LoadCustomFormulaFromHeader(Tag, Power, Values), 'load _IntPowRotateC');
+    Values[3] := 0;
+    for Axis := 0 to 1 do
+    begin
+      Values[2] := Axis;
+      FillCustomVBufWithVars(@Power, Values);
+      SetUp;
+      It.maxIt := 2;
+      It.fHybrid[0] := ThybridIteration2(Power.pCodePointer);
+      It.fHPVar[0] := Power.pConstPointer16;
+      It.nHybrid[0] := Low(Integer) + 1;
+      It.nHybrid[1] := 1;
+      doHybridPas(@It.C1);
+      // The XY and XZ rotations both leave J=(1,0,0). Only XZ
+      // leaves a one in the high lane used by the next Z step.
+      Check((It.ItResultI = 2) and (It.x = 2) and (It.y = 0) and
+        (It.z = -0.5 * Axis), 'ManowarBulb after _IntPowRotateC');
+      Check((It.Dfree1 = 0.125) and (It.Dfree2 = -0.5) and
+        (It.Deriv2 = 0.75), 'independent orbit fields');
+    end;
+
+    // Even a zero-weight callback is executed. The vector copy restores
+    // the original point before the second callback, including both lanes.
+    SetUp;
+    It.maxIt := 1;
+    It.fHybrid[0] := It.fHybrid[1];
+    It.fHPVar[0] := It.fHPVar[1];
+    PSingle(@It.nHybrid[0])^ := 0;
+    PSingle(@It.nHybrid[1])^ := 1;
+    doInterpolHybridPas(@It.C1);
+    Check((It.ItResultI = 1) and (It.x = 2) and (It.y = 0) and (It.z = 0),
+      'ManowarBulb after interpolation restore');
+  finally
+    FreeCF(@Bulb);
+    FreeCF(@Power);
+  end;
+end;
+
+
 procedure CheckCountChanges;
 var
   CF: TCustomFormula;
@@ -1261,6 +1370,7 @@ begin
   CheckPackedDegrees;
   CheckSixAngles;
   CheckCountChanges;
+  CheckManowarHybrids;
   CheckSourceExample;
   CheckOptionRanges;
   Writeln('PASS 348 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
