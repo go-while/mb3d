@@ -77,7 +77,7 @@ end;
 
 { TOpenPictureDialogM3D }
 
-{$R ExtDlgsM3D.res}
+{$R ExtDlgsM3D.RES}
 
 constructor TOpenPictureDialogM3D.Create(AOwner: TComponent);
 begin
