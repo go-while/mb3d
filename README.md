@@ -718,7 +718,7 @@ Because of newer functions there might always be changes in the displaying and c
 
 ## CHANGE LOG
 
-See [CHANGELOG.txt](CHANGELOG.txt) for the full history.
+See [Win64 changes](CHANGELOG-x64.md) for this port and [CHANGELOG.txt](CHANGELOG.txt) for the original upstream history.
 
 Previous maintainer's changelog: https://github.com/thargor6/mb3d/blob/master/CHANGELOG.txt
 

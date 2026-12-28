@@ -1,0 +1,27 @@
+# Mandelbulb 3D x64 changelog
+
+## Unreleased
+
+- Keep the original upstream history in `CHANGELOG.txt` and the Win64 changes in `CHANGELOG-x64.md`. Both files ship in the ZIP. GitHub release notes come from the newest x64 release entry.
+
+## mb3d-x64-v0.1.1-rc.1 (2026-12-28)
+
+First Windows x64 release candidate for the desktop editor and command-line renderer. The x64 version numbers are independent of upstream Win32 versions.
+
+### Changes
+
+- Ported the rendering engine to 64-bit Windows with Free Pascal and Lazarus. Larger scenes can use more memory than the 32-bit process permits.
+- Bundled 497 formula files with matching native implementations, including 37 EM formulas. The renderer does not execute arbitrary Win32 formula code.
+- Added the optional `--compact8` command-line import for compatible eight-slot scenes such as Test8. The desktop editor still uses six slots.
+- Fixed reflected shadow rays that could stall a render and corrected Navigator updates at the image edges.
+- Kept formula labels clear of numeric fields, raised open lists above edits and fixed option 16 overwriting option 15.
+- Restored the five Lighting previews and requested classic slider tracks under Wine.
+- Added Ocean, Meadow, Sandstone and Lavender window colors alongside the system default. These palettes retain native controls.
+
+### Trying the candidate
+
+Extract the complete ZIP into a new writable directory separate from Win32. Back up existing scenes. Start with `M3Parameter\ABoxScale2Start.m3p` and follow `NATIVE-WINDOWS.txt`. Source and rebuild instructions are included.
+
+Please report the Windows or Wine version, display scaling and scene name with any problems. Desktop layout at high DPI and slider visibility on different Wine desktops still need verification. Random sampling and floating-point differences can change rendered pixels.
+
+---

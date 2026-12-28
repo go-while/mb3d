@@ -13,7 +13,7 @@ KIT = "MB3D-Win64"
 EXE = "Mandelbulb3D64.exe"
 HERE = Path(__file__).resolve().parent
 RUNTIME = {"M3Maps", "M3Formulas", "M3Parameter", "shaders", "icons",
-           "LICENSE", "License.txt", "CHANGELOG.txt", "Mandelbulb3DMSeq.ini"}
+           "LICENSE", "License.txt", "CHANGELOG.txt", "CHANGELOG-x64.md", "Mandelbulb3DMSeq.ini"}
 
 
 def catalog(source):

@@ -7,12 +7,14 @@ tag = os.environ["GITHUB_REF_NAME"]
 if not re.fullmatch(r"mb3d-x64-v0\.1\.1-rc\.[1-9][0-9]*", tag):
     raise SystemExit(f"Expected mb3d-x64-v0.1.1-rc.N with N >= 1, got {tag}")
 
-entry, separator, _ = Path("CHANGELOG.txt").read_text(encoding="utf-8").partition("\n---\n")
+history = Path("CHANGELOG-x64.md").read_text(encoding="utf-8")
+_, marker, releases = history.partition("\n## mb3d-x64-")
+entry, separator, _ = releases.partition("\n---\n")
 heading, _, body = entry.partition("\n")
-if not separator or not body.strip() or not re.fullmatch(
-    re.escape(tag) + r" \(\d{4}-\d{2}-\d{2}\)", heading
+if not marker or not separator or not body.strip() or "\n## " in body or not re.fullmatch(
+    re.escape(tag.removeprefix("mb3d-x64-")) + r" \(\d{4}-\d{2}-\d{2}\)", heading
 ):
-    raise SystemExit(f"Add {tag} (YYYY-MM-DD) and its notes above the first --- in CHANGELOG.txt")
+    raise SystemExit(f"Add ## {tag} (YYYY-MM-DD) as the newest release in CHANGELOG-x64.md")
 
 out = Path("dist")
 out.mkdir(exist_ok=True)
