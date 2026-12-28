@@ -84,13 +84,59 @@ end;
 {$I NativeShapeFolds.inc}
 {$I NativeMaps.inc}
 
+// The i386 projection keeps the reciprocal and both cross products in
+// x87 registers. A finite basis can have a length squared outside the
+// Double range, and either projection can cancel before the final scale.
+{$push}
+{$asmmode intel}
+function PlaneTexturePoint(PX, PY, PZ, NX, NY, NZ, Scale: Double): TVec3D;
+var
+  U, V: Double;
+  TargetCW, SavedCW: Word;
+begin
+  asm
+    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    fld NZ; fld NY; fld NX
+    fld st(0); fabs; fcomp s011; fnstsw ax; test ah,$41; jnz @UseY
+    // U = (NZ / L, 0, 1 / L). Preserve the unusual third
+    // component of HybridCustomIFStest when |NX| > 0.11.
+    fld st(2); fmul st(0),st(0); fld st(1); fmul st(0),st(0)
+    faddp; fsqrt; fld1; fdivrp
+    fldz; fld st(4); fmul st(0),st(2)
+    fld st(3); fchs; fmulp st(2),st(0)
+    jmp @Project
+  @UseY:
+    // U = (0, -NZ / L, NY / L)
+    fld st(2); fmul st(0),st(0); fld st(2); fmul st(0),st(0)
+    faddp; fsqrt; fld1; fdivrp
+    fld st(3); fchs; fmul st(0),st(1)
+    fld st(3); fmulp st(2),st(0); fldz
+  @Project:
+    // Stack now holds Ux, Uy, Uz, NX, NY, NZ.
+    fld st(0); fmul PX; fld st(2); fmul PY; faddp
+    fld st(3); fmul PZ; faddp; fmul Scale; fstp U
+    // V = N cross U. Accumulate X and Z before Y as in Win32.
+    fld st(5); fmul st(0),st(2); fld st(5); fmul st(0),st(4); fsubrp
+    fxch; fmul st(6),st(0); fxch st(4); fmul st(3),st(0)
+    fmulp st(2),st(0); fxch st(4); fmulp st(3),st(0)
+    fsubrp st(2),st(0); fsubp st(3),st(0)
+    fmul PZ; fxch; fmul PX; faddp; fxch; fmul PY; faddp
+    fmul Scale; fstp V
+    fnclex; fldcw SavedCW
+  end ['rax'];
+  Result[0] := U;
+  Result[1] := V;
+  Result[2] := 0;
+end;
+{$pop}
+
 // Original built-in no. 8. The orbit stays unchanged. An optional XY
 // map supplies the color trap in the basis used by the Win32 routine.
 procedure NativePlaneTest(var X, Y, Z, W: Double; It: TPIteration3D);
 var
   P: Pointer;
   Ext: TPIteration3Dext;
-  NX, NY, NZ, U0, U1, U2, V0, V1, V2, Inv, Scale: Double;
+  NX, NY, NZ: Double;
   Map, Channel: Integer;
   Pos, Sample: TVec3D;
 begin
@@ -105,27 +151,7 @@ begin
   Channel := OptionI(P, 56) and 3;
   if Channel > High(Sample) then
     raise Exception.Create('Invalid testIFS map channel');
-  if Abs(NX) > s011 then
-  begin
-    Inv := 1 / Sqrt(Sqr(NZ) + Sqr(NX));
-    U0 := NZ * Inv;
-    U1 := 0;
-    U2 := Inv;
-  end
-  else
-  begin
-    Inv := 1 / Sqrt(Sqr(NZ) + Sqr(NY));
-    U0 := 0;
-    U1 := -NZ * Inv;
-    U2 := NY * Inv;
-  end;
-  V0 := NY * U2 - NZ * U1;
-  V1 := NZ * U0 - NX * U2;
-  V2 := NX * U1 - NY * U0;
-  Scale := OptionD(P, 48);
-  Pos[0] := (U0 * X + U1 * Y + U2 * Z) * Scale;
-  Pos[1] := (V0 * X + V2 * Z + V1 * Y) * Scale;
-  Pos[2] := 0;
+  Pos := PlaneTexturePoint(X, Y, Z, NX, NY, NZ, OptionD(P, 48));
   Ext := ExtIteration(It);
   Sample := Ext^.PMapFunc2(@Pos, Map, Ext^.FormulaMaps);
   It^.Dfree1 := (Sample[Channel] + OptionS(P, 60)) * OptionS(P, 64);

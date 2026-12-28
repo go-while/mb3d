@@ -174,6 +174,18 @@ begin
       Apply(It.x, It.y, It.z, It.w, @It.C1);
       Check((MapCalls = 2) and (MapPosition[0] = 8) and (MapPosition[1] = 4)
         and (It.Rout = 6), 'absolute Y plane projection');
+      // Squaring either normal in Double loses the direction.
+      PQWord(@dOptionValue[1])^ := QWord(1023 - 600) shl 52;
+      FillCustomVBufWithVars(@CF, dOptionValue);
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 3) and (MapPosition[0] = 8) and
+        (MapPosition[1] = 4 * dOptionValue[1]), 'tiny plane normal');
+      PQWord(@dOptionValue[1])^ := QWord(1023 + 600) shl 52;
+      FillCustomVBufWithVars(@CF, dOptionValue);
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check((MapCalls = 4) and (MapPosition[0] = 8) and
+        (MapPosition[1] = 4 * dOptionValue[1]), 'large plane normal');
+      dOptionValue[1] := 1;
       dOptionValue[6] := 3;
       Check(PortableFormulaError(Addon) <> '', 'invalid plane map channel');
       dOptionValue[5] := 0;
@@ -181,7 +193,7 @@ begin
       Check(not NativeFormulaMap(CF, ID), 'plain plane has no map');
       It.Dfree1 := 0.375;
       Apply(It.x, It.y, It.z, It.w, @It.C1);
-      Check((MapCalls = 2) and (It.Dfree1 = 0.375), 'no map preserves trap');
+      Check((MapCalls = 4) and (It.Dfree1 = 0.375), 'no map preserves trap');
       Addon.bOptions1 := 1;
       Check(PortableFormulaError(Addon) <> '', 'interpolated plane refused');
     finally
