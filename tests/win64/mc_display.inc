@@ -3,9 +3,9 @@ procedure CheckMCDisplay;
 var
   LogFile: TextFile;
   Scene: TStringList;
-  Title: string;
+  SceneTitle: string;
   Deadline: QWord;
-  Active, I, X, Y, Samples, Mismatch, Blank, Failures: Integer;
+  BusyWorkers, Row, I, X, Y, Samples, Mismatch, Blank, Failures: Integer;
   Raw, Expected: Cardinal;
   P: TPoint;
   DC: HDC;
@@ -103,10 +103,10 @@ begin
     Hint('Open a m3c file', 'short-hint');
     Hint('First line' + #13#10 + 'Second line', 'long-hint');
     Scene.LoadFromFile('mc-scene.txt');
-    Check(GetHeaderFromText(Scene.Text, Mand3DForm.MHeader, Title), 'load text scene');
-    if Title = '' then Halt(20);
+    Check(GetHeaderFromText(Scene.Text, Mand3DForm.MHeader, SceneTitle), 'load text scene');
+    if SceneTitle = '' then Halt(20);
     Mand3DForm.TextParsLoadSuccess;
-    Mand3DForm.Caption := Title;
+    Mand3DForm.Caption := SceneTitle;
     Mand3DForm.UpDown3.Position := 2;
     with MCForm do
     begin
@@ -115,7 +115,7 @@ begin
       Top := 60;
       BringToFront;
       Button3Click(nil);
-      WriteLn(LogFile, Title, ' ', MCparas.Width, ' x ', MCparas.Height);
+      WriteLn(LogFile, SceneTitle, ' ', MCparas.Width, ' x ', MCparas.Height);
       Flush(LogFile);
       Capture(MCForm, 'imported');
       Timer1.OnTimer := nil; // stop after exactly one pass
@@ -124,11 +124,11 @@ begin
       Deadline := GetTickCount64 + 150000;
       repeat
         Pump;
-        Active := 0;
+        BusyWorkers := 0;
         for I := 1 to MCctstats.iTotalThreadCount do
-          if MCctstats.CTrecords[I].isActive <> 0 then Inc(Active);
-      until (Active = 0) or (GetTickCount64 > Deadline);
-      Check(Active = 0, 'MC pass finished');
+          if MCctstats.CTrecords[I].isActive <> 0 then Inc(BusyWorkers);
+      until (BusyWorkers = 0) or (GetTickCount64 > Deadline);
+      Check(BusyWorkers = 0, 'MC pass finished');
       Button2Click(nil);
       Deadline := GetTickCount64 + 10000;
       repeat Pump until (not Timer2.Enabled) or (GetTickCount64 > Deadline);
@@ -142,12 +142,12 @@ begin
         for X := 1 to 12 do
         begin
           I := X * MCparas.Width div 13;
-          Active := Y * MCparas.Height div 11;
-          Raw := PCardinal(PtrUInt(Image1.Picture.Bitmap.ScanLine[Active]) + 4*I)^;
+          Row := Y * MCparas.Height div 11;
+          Raw := PCardinal(PtrUInt(Image1.Picture.Bitmap.ScanLine[Row]) + 4*I)^;
           Expected := RGB((Raw shr 16) and 255, (Raw shr 8) and 255, Raw and 255);
           if (Raw and $FFFFFF = 0) or (Raw and $FFFFFF = $FFFFFF) then Inc(Blank);
-          if Windows.GetPixel(Image1.Picture.Bitmap.Canvas.Handle, I, Active) <> Expected then Inc(Mismatch);
-          if Windows.GetPixel(DC, P.X+I, P.Y+Active) <> Expected then Inc(Mismatch);
+          if Windows.GetPixel(Image1.Picture.Bitmap.Canvas.Handle, I, Row) <> Expected then Inc(Mismatch);
+          if Windows.GetPixel(DC, P.X+I, P.Y+Row) <> Expected then Inc(Mismatch);
           Inc(Samples);
         end;
       WriteLn(LogFile, Samples, ' sample points, ', Blank, ' black/white, ', Mismatch, ' mismatches');
