@@ -27,14 +27,14 @@ begin
   Result := False;
   if (Control = nil) or ((Control.ClassType <> TButton) and
      (Control.ClassType <> TCheckBox) and (Control.ClassType <> TRadioButton) and
-     (Control.ClassType <> TSpeedButton)) then Exit;
+     not (Control is TSpeedButton)) then Exit;
   if (Control.Color <> clDefault) and (Control.Color <> clBtnFace) and
      not TControlAccess(Control).ParentColor then Exit;
   if (Control.Font.Color <> clDefault) and (Control.Font.Color <> clWindowText)
      and (Control.Font.Color <> clBtnText) then Exit;
-  if Control.ClassType = TSpeedButton then
+  if Control is TSpeedButton then
     with TSpeedButton(Control) do
-      Exit((Images = nil) and ((Glyph = nil) or Glyph.Empty));
+      Exit((Caption <> '') and (Images = nil) and ((Glyph = nil) or Glyph.Empty));
   if TWinControl(Control).HandleAllocated then
   begin
     Style := Windows.GetWindowLong(TWinControl(Control).Handle, GWL_STYLE);
@@ -65,7 +65,7 @@ begin
   if (R.Right <= 0) or (R.Bottom <= 0) then Exit;
   Enabled := Control.IsEnabled;
   Toggled := False;
-  if Control.ClassType = TSpeedButton then
+  if Control is TSpeedButton then
   begin
     Toggled := TSpeedButton(Control).Down;
     Style := BS_PUSHBUTTON;
@@ -84,7 +84,7 @@ begin
     Focused := (Windows.GetFocus = Wnd) and ((Cues and UISF_HIDEFOCUS) = 0);
   end;
   Down := Enabled and ((State and BST_PUSHED) <> 0);
-  Push := (Control.ClassType = TButton) or (Control.ClassType = TSpeedButton);
+  Push := (Control.ClassType = TButton) or (Control is TSpeedButton);
   Radio := Control.ClassType = TRadioButton;
   Checked := (State and (BST_CHECKED or BST_INDETERMINATE)) <> 0;
   Caption := TControlAccess(Control).Caption;

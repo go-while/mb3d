@@ -9,7 +9,7 @@ procedure ApplyAppTheme(Index: Integer);
 implementation
 
 uses
-  Windows, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls,
+  Windows, Classes, Graphics, Controls, Forms, StdCtrls, ExtCtrls, ComCtrls, Buttons,
   LMessages, ThemeColors, ThemeButtons, ThemeTracks, ThemeTabs;
 
 type
@@ -49,6 +49,8 @@ begin
   // Only neutral surfaces and plain edits. Leave rendered images, swatches,
   // editor syntax, status colors and custom controls alone.
   if C.ClassType = TLabel then Exit(trLabel);
+  if (C is TSpeedButton) and TSpeedButton(C).Flat and
+     (TSpeedButton(C).Caption <> '') then Exit(trLabel);
   if (C.ClassType = TEdit) or (C.ClassType = TListBox) or
      ((C.ClassType = TComboBox) and not Assigned(TComboBox(C).OnDrawItem)) then
   begin
@@ -79,7 +81,7 @@ begin
   FInk := FControl.Font.Color;
   FAppliedInk := FInk;
   if (FRole in [trButton, trSlider, trTabs]) or
-     ((FRole = trPanel) and ((C is TTabControl) or (C is TTabSheet))) then
+     ((FRole = trPanel) and ((C is TTabControl) or (C is TTabSheet) or (C is TGroupBox))) then
   begin
     FPrevious := FControl.WindowProc;
     FControl.WindowProc := DispatchControl;
@@ -144,6 +146,9 @@ procedure TThemeBinding.DispatchControl(var Msg: TLMessage);
 var
   Track: TTrackBar;
   Page: TAccessWinControl;
+  R: TRect;
+  Saved: Integer;
+  Caption: WideString;
 begin
   if ((Current <> 0) or (Wine and (FRole = trSlider))) and
      not (csDestroying in FControl.ComponentState) then
@@ -158,10 +163,33 @@ begin
         begin
           if FRole = trPanel then
           begin
+            if (TControl(FControl) is TGroupBox) and (Palette.OnAccent = clWhite) then
+            begin
+              FPrevious(Msg);
+              Exit;
+            end;
             // The LCL draws the OS tab pane over Color. Keep the notebook
             // header and child HWNDs, paint the page and its graphic controls.
             Page := TAccessWinControl(TControl(FControl));
             Windows.FillRect(HDC(Msg.WParam), Page.ClientRect, Page.Brush.Handle);
+            if TControl(Page) is TGroupBox then
+            begin
+              // Native group titles ignore Font.Color on themed Windows.
+              Saved := SaveDC(HDC(Msg.WParam));
+              if Saved <> 0 then
+              try
+                Caption := UTF8Decode(FControl.Caption);
+                R := Page.ClientRect;
+                R.Left := Page.Scale96ToFont(2);
+                SelectObject(HDC(Msg.WParam), Page.Font.Handle);
+                SetBkMode(HDC(Msg.WParam), TRANSPARENT);
+                SetTextColor(HDC(Msg.WParam), ColorToRGB(Palette.Text));
+                Windows.DrawTextW(HDC(Msg.WParam), PWideChar(Caption), Length(Caption), R,
+                  DT_SINGLELINE or DT_END_ELLIPSIS);
+              finally
+                RestoreDC(HDC(Msg.WParam), Saved);
+              end;
+            end;
             Page.PaintControls(HDC(Msg.WParam), nil);
             Msg.Result := 0;
             Exit;
