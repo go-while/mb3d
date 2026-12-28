@@ -1,0 +1,51 @@
+Mandelbulb 3D Win64 | Quick check on Windows
+
+Back up your scenes. Extract the whole ZIP to a new writable folder,
+separate from Win32. Use new names for every save. Keep M3Parameter,
+M3Formulas and M3Maps beside Mandelbulb3D64.exe. If asked to copy the
+old AppData INI, choose No to use the folders in this kit.
+
+Try the desktop
+---------------
+1. Run Mandelbulb3D64.exe. On Open, click Open m3p and select
+   M3Parameter\ABoxScale2Start.m3p. Click Calculate 3D. If time permits,
+   click Stop during rendering, wait for Calculate 3D and start again.
+2. Let shading finish. Look for an orange box with fine detail against
+   blue at 400 x 400. Minimize and restore the window. Check that the
+   image redraws and all controls are readable at your display scaling.
+3. On Save, check Img and click m3i to save color.m3i. Clear Img and
+   save light.m3i. On Save pic, click PNG, choose Portable Network
+   Graphic 8bit and save box-view.png. Check the PNG in an image viewer.
+4. Restart the program before opening each saved file with Open > Open m3i.
+   Both should show the same box after repainting without Calculate 3D.
+
+Optional render check
+---------------------
+Only this check needs Python 3.8+ and the Windows Python launcher. Open
+Command Prompt in the extracted MB3D-Win64 folder and run
+
+    py -3 smoke.py
+
+Allow space for a temporary copy of the program and data. Expect PASS
+after five BMP renders. ABox must match pixel for pixel with one and
+four threads. The remaining scenes exercise map sampling in dIFS heart
+shrub otrap, reflected shadows in cutted sphere over carpet and the
+Test8 import. The shadow scene randomizes sampling, so its hash can
+vary. The check removes its temporary files.
+
+About the examples
+------------------
+The 497 bundled stock formulas include the 37 EM files. See FORMULAS.html.
+Win64 checks the files and runs math already built into the program.
+It does not automatically compile external formulas. Keep the originals.
+
+Test8 uses eight slots. The desktop cannot open, edit or save it. To
+render its active slots 1 and 8 in a temporary six-slot scene, use a
+new output name in the same Command Prompt. An existing file is refused.
+
+    Mandelbulb3D64.exe --render M3Parameter\Test8.m3p --compact8 --output test8.png --width 160 --height 120
+
+The earlier checks ran under Wine. Native Windows behavior, graphics
+drivers and third-party plug-ins remain unverified. For a problem, note
+the revision in START-HERE.txt, Windows version, display scaling, first
+failing step and exact error. Keep any smoke output, including the EXE hash.

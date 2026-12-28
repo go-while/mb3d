@@ -1,0 +1,75 @@
+name: Win64 release
+
+on:
+  push:
+    branches: [master-x64]
+    tags: ['win64-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check release tag and source branch
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -eu
+          [[ "$GITHUB_REF_NAME" =~ ^win64-v[0-9]+[.][0-9]+[.][0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          git merge-base --is-ancestor HEAD origin/master-x64
+          if git merge-base --is-ancestor HEAD origin/master; then
+            echo "Use a Win64 commit outside the upstream master history." >&2
+            exit 1
+          fi
+
+      - uses: gcarreno/setup-lazarus@3ee9d77e0c771b37c1069f218cb68bd5ce7c30fe # v3.4.1
+        with:
+          lazarus-version: '4.0'
+          with-cache: 'false'
+
+      - name: Compile the Win64 desktop and CLI
+        run: lazbuild --build-mode=Win64 --cpu=x86_64 --os=win64 --widgetset=win32 Mandelbulb3D.lpi
+
+      - name: Package the committed source and test the extracted ZIP
+        run: python .github/actions/win64/package.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MB3D-Win64
+          path: |
+            dist/MB3D-Win64.zip
+            dist/MB3D-Win64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MB3D-Win64
+      - name: Verify the artifact and create an unpublished release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$(sha256sum MB3D-Win64.zip)" | cmp - MB3D-Win64.zip.sha256
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          test "$current" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" MB3D-Win64.zip MB3D-Win64.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Mandelbulb 3D $GITHUB_REF_NAME" \
+            --notes "Windows x64 desktop and CLI. Built from $GITHUB_SHA. Extract the complete ZIP into a new folder and read START-HERE.txt. Source and rebuild instructions are included."

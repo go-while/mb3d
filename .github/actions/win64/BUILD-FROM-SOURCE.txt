@@ -1,0 +1,49 @@
+Rebuild Mandelbulb 3D for 64-bit Windows
+
+Use Lazarus 4.x with Free Pascal 3.2.2, the x86-64 Windows
+compiler and units, and the Windows LCL widget set. The standard build
+uses the included Pascal sources and .inc files. Leave MB3D_GNJ and
+MB3D_COMMUNITY off. No formula generator or extra formula pack is needed.
+
+1. Extract the entire ZIP into a new writable folder. In MB3D-Win64,
+   copy the whole Source folder to a new folder named Rebuild alongside
+   Source. Keep both the shipped program and Source unchanged.
+
+2. Open Command Prompt in Rebuild. You should see Mandelbulb3D.lpi here
+   and no Mandelbulb3D64.exe yet. With lazbuild and the compiler on PATH,
+   run this command on one line.
+
+   lazbuild --build-mode=Win64 --cpu=x86_64 --os=win64 --widgetset=win32 Mandelbulb3D.lpi
+
+   In the Lazarus IDE you can instead open Rebuild\Mandelbulb3D.lpi,
+   select the Win64 build mode and choose Run > Build. The project
+   defaults to Win32. The widget set named win32 also serves Win64.
+
+3. After a successful build, check that Rebuild\Mandelbulb3D64.exe
+   exists. From the same Rebuild prompt, copy the maps and add the 37
+   EM files to the 460 formulas already in M3Formulas. Stop on any copy
+   error or unexpected overwrite prompt.
+
+   xcopy "..\M3Maps" "M3Maps" /E /I /-Y
+   copy /-Y EM_JIT_M3Formulas\*.m3f M3Formulas\
+
+4. Try the rebuilt program from Rebuild.
+
+   .\Mandelbulb3D64.exe M3Parameter\ABoxScale2Start.m3p
+
+   Choose No if asked to import old settings. Click Calculate 3D and
+   wait for the detailed orange box against blue. Save under a new name.
+
+Optional automated check
+------------------------
+Close the program. With Python 3.8+ and the Windows Python launcher,
+run these commands in Rebuild. The script tests the EXE beside itself.
+Running the script in the parent folder would test the shipped EXE.
+
+   copy /-Y "..\smoke.py" .
+   py -3 smoke.py
+
+Expect AMD64 PE32+, the EXE hash and PASS after five BMP renders.
+The one- and four-thread ABox pixels must match. Compiler versions
+and stripping can change the EXE hash. If a step fails, keep the output,
+the revision in START-HERE.txt and your Lazarus and compiler versions.
