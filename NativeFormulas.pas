@@ -1042,10 +1042,13 @@ begin
       if (Size > Limit) and (FindGnj(Entry^.Name, '') <> nil) then Limit := 16384;
       {$ENDIF}
       {$IFDEF MB3D_COMMUNITY}
-      // Nine optional binary originals exceed the normal size. The
-      // largest is about 24 KiB before CRLF conversion.
-      if (Size > Limit) and (FindCommunityMath(Entry^.Name, '') = Entry) then
-        Limit := 32768;
+      // The 1.99.37 RiemPowRadial source is over 9 KiB, even when
+      // MB3D_GNJ is disabled. Nine binary originals need up to 25 KiB.
+      if Size > Limit then
+      begin
+        if FindCommunityMath(Entry^.Name, '') = Entry then Limit := 32768
+        else if FindCommunity(Entry^.Name, '') = Entry then Limit := 16384;
+      end;
       {$ENDIF}
       if (Size < 1) or (Size > Limit) then Exit;
       SetLength(Body, Size);
