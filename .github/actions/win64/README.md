@@ -1,10 +1,11 @@
-# Win64 release procedure
+# Win64 release candidates
 
-The workflow runs on a push to `master-x64` or a tag such as `win64-v1.2.3` or `win64-v1.2.3-rc.1`. The default branch remains `master`. A branch push only builds the Actions artifact. Check the run for the specific commit under the repository's Actions tab.
+Pushes to `master-x64` only build and test an Actions artifact. The current release series accepts `mb3d-x64-v0.1.1-rc.N`, starting at `rc.1`. Stable tags do not trigger this workflow. The default branch remains `master`.
 
-1. Choose a tested commit on `master-x64` outside the upstream `master` history. Confirm the version and release notes before tagging.
-2. Push the approved version tag pointing at that commit. The workflow rebuilds it with Lazarus 4.0 on Windows x64, checks the stock formula digests and example inventory, and runs five renders from the extracted ZIP. The one-worker and four-worker ABox renders must match.
-3. For a passing tag, the release job verifies the checksum and tag target before creating an unpublished GitHub draft with the ZIP and SHA-256 file. Inspect the assets, try the desktop checks, document known limitations and mark prereleases appropriately before manually publishing. Check for an existing draft before retrying a failed release job.
+1. For each new candidate, increment N and prepend an entry to [CHANGELOG.txt](../../../CHANGELOG.txt). Start with the exact tag followed by a space and `(YYYY-MM-DD)`. Write the release notes below it, then end the entry with a line containing only `---`. Retain the previous entries.
+2. Push the changes to `master-x64` and check the Windows build. Tag the tested commit with the approved candidate name. Keep previous tags intact.
+3. The tag job checks the branch ancestry and the newest changelog entry. It rebuilds with Lazarus 4.0, checks the formula digests and example inventory, and runs five renders from the extracted ZIP. The one-worker and four-worker ABox renders must match.
+4. The release job verifies the checksum and tag target and creates a draft prerelease with the changelog notes, ZIP and SHA-256 file. Verify the assets and notes before publishing as a prerelease. Check for an existing draft before retrying. Keep using candidates until the team has reviewed the results and explicitly decides to enable stable releases.
 
 The release ZIP contains the desktop and command-line executable, formulas, maps, examples, source, licenses, and rebuild and verification instructions. The website's benchmark report and large-scene supplement are maintained separately. This workflow never deploys to the website.
 

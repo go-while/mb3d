@@ -3,7 +3,7 @@ name: Win64 release
 on:
   push:
     branches: [master-x64]
-    tags: ['win64-v*']
+    tags: ['mb3d-x64-v0.1.1-rc.*']
 
 permissions:
   contents: read
@@ -18,17 +18,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check release tag and source branch
+      - name: Check candidate history and prepare release notes
         if: github.ref_type == 'tag'
         shell: bash
         run: |
           set -eu
-          [[ "$GITHUB_REF_NAME" =~ ^win64-v[0-9]+[.][0-9]+[.][0-9]+(-[A-Za-z0-9.-]+)?$ ]]
           git merge-base --is-ancestor HEAD origin/master-x64
           if git merge-base --is-ancestor HEAD origin/master; then
             echo "Use a Win64 commit outside the upstream master history." >&2
             exit 1
           fi
+          python .github/actions/win64/notes.py
 
       - uses: gcarreno/setup-lazarus@3ee9d77e0c771b37c1069f218cb68bd5ce7c30fe # v3.4.1
         with:
@@ -47,6 +47,7 @@ jobs:
           path: |
             dist/MB3D-Win64.zip
             dist/MB3D-Win64.zip.sha256
+            dist/RELEASE-NOTES.md
           if-no-files-found: error
           compression-level: 0
 
@@ -70,6 +71,6 @@ jobs:
           current=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
           test "$current" = "$GITHUB_SHA"
           gh release create "$GITHUB_REF_NAME" MB3D-Win64.zip MB3D-Win64.zip.sha256 \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --latest=false \
             --title "Mandelbulb 3D $GITHUB_REF_NAME" \
-            --notes "Windows x64 desktop and CLI. Built from $GITHUB_SHA. Extract the complete ZIP into a new folder and read START-HERE.txt. Source and rebuild instructions are included."
+            --notes-file RELEASE-NOTES.md
