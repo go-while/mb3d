@@ -38,14 +38,18 @@ its assembly routines and Lazarus dependencies.
 Further checks use the application's Lazarus units and Windows
 widget set. Build the application first. Use the same compiler, build
 defines, unit paths and target as the application, including its
-`lib/<cpu>-<os>` directory. Compile `orbit_checks.pas`, `ambient_checks.pas` and
-`render_checks.pas` as console programs without the GUI linker option.
+`lib/<cpu>-<os>` directory. Compile `orbit_checks.pas`, `ambient_checks.pas`,
+`legacy_checks.pas` and `render_checks.pas` as console programs without the GUI linker option.
 Run each executable from the repository root and check for `PASS` and a
 zero exit status. On Win64 also compile `stock_checks.pas` and `difs_checks.pas`.
 If you have installed all 43 additional originals listed in
 `diagnostic_checks.pas`, also compile and run that check from the root.
 It verifies their identity, distance estimator type and height map lookup.
 
+- **Legacy options** converts pre-ID 16 built-in selectors and named or hybrid
+  external formulas with both immediate and deferred loading. It checks the
+  stored values and the defaults for later options. Keep the original Fuzzy,
+  Riemann and Quadrat3D files in `M3Formulas` for this check.
 - **Orbit** selects the application's actual built-in callbacks. It checks
   all eight built-ins, including integer powers 2 through 8, Julia mode,
   the Folding Int Pow callback and analytical Amazing Box distances.
