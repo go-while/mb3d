@@ -15,6 +15,7 @@ uses
 type
   TThemeRole = (trIgnore, trSurface, trPanel, trField, trValue, trLabel, trButton, trSlider, trTabs);
   TAccessControl = class(TControl);
+  TAccessWinControl = class(TWinControl);
 
   // Owned by the control, so a destroyed form cannot leave a stale reference.
   // Hook LCL messages rather than a particular HWND (handles can be recreated).
@@ -77,7 +78,8 @@ begin
   FParentFont := FControl.ParentFont;
   FInk := FControl.Font.Color;
   FAppliedInk := FInk;
-  if FRole in [trButton, trSlider, trTabs] then
+  if (FRole in [trButton, trSlider, trTabs]) or
+     ((FRole = trPanel) and ((C is TTabControl) or (C is TTabSheet))) then
   begin
     FPrevious := FControl.WindowProc;
     FControl.WindowProc := DispatchControl;
@@ -141,6 +143,7 @@ end;
 procedure TThemeBinding.DispatchControl(var Msg: TLMessage);
 var
   Track: TTrackBar;
+  Page: TAccessWinControl;
 begin
   if ((Current <> 0) or (Wine and (FRole = trSlider))) and
      not (csDestroying in FControl.ComponentState) then
@@ -151,8 +154,18 @@ begin
           FControl.Invalidate;
         end;
       LM_PAINT:
-        if (Msg.WParam <> 0) and ((FRole in [trSlider, trTabs]) or CanThemeButton(FControl)) then
+        if (Msg.WParam <> 0) and ((FRole in [trPanel, trSlider, trTabs]) or CanThemeButton(FControl)) then
         begin
+          if FRole = trPanel then
+          begin
+            // The LCL draws the OS tab pane over Color. Keep the notebook
+            // header and child HWNDs, paint the page and its graphic controls.
+            Page := TAccessWinControl(TControl(FControl));
+            Windows.FillRect(HDC(Msg.WParam), Page.ClientRect, Page.Brush.Handle);
+            Page.PaintControls(HDC(Msg.WParam), nil);
+            Msg.Result := 0;
+            Exit;
+          end;
           if FRole = trTabs then
           begin
             FPrevious(Msg);

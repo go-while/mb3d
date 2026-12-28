@@ -154,7 +154,6 @@ begin
   try
     with VisualThemesFrm do
     begin
-      if not FileExists('restart.flag') then CheckNavigator;
       Original := Mand3DForm.Color;
       EditColor := FormulaGUIForm.Edit1.Color;
       LightAdjustForm.Show;
@@ -188,6 +187,11 @@ begin
           Check(Mand3DForm.Color <> Original, StylesCmb.Text + ' changes the main window');
           if I = 6 then
           begin
+            Left := 1190;
+            Mand3DForm.Left := 300;
+            Mand3DForm.Top := 40;
+            FormulaGUIForm.Left := 1190;
+            FormulaGUIForm.Top := 270;
             Snapshot(Mand3DForm, 'glossy');
             Snapshot(FormulaGUIForm, 'formula');
             Snapshot(LightAdjustForm, 'darklighting');
@@ -238,6 +242,7 @@ begin
         Snapshot(Mand3DForm, 'main');
       end;
     end;
+    if not FileExists('restart.flag') then CheckNavigator;
   finally
     Windows.ReleaseDC(0, DC);
     CloseFile(LogFile);

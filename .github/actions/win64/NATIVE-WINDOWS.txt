@@ -28,6 +28,10 @@ colors. Click Cancel and check that the previous colors return. Save
 Graphite and restart. Choose Use system colors and Save to reset.
 For display problems, report the OS or Wine version and display scale.
 
+In Navigator, expand Formula values with ABoxMod1 loaded. Scroll down
+over a label, a value and a slider. Check that the rows move while the
+values stay unchanged. Scroll up, then check zoom over the image.
+
 Optional render check
 ---------------------
 Only this check needs Python 3.8+ and the Windows Python launcher. Open
