@@ -31,7 +31,7 @@ This project builds on the work of many talented people:
 
 - Fully ported to **Free Pascal (FPC 3.2.2) / Lazarus 4.4** — Delphi support removed
 - **Headless CLI rendering** for scripting and automation
-- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 356 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
+- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 361 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
 
 ## BUILDING FROM SOURCE
 
@@ -118,7 +118,7 @@ before editing scenes in an experimental build.
   `ABoxVSShapes` requires shape 1 through 17. `TrifoxComplexAngles` needs
   positive integer powers for the radius and angle.
 - Only native callbacks compiled into the application run on Win64.
-  Win64 includes native equivalents of 353 binary formulas and all 40
+  Win64 includes native equivalents of 358 binary formulas and all 40
   supplied Pascal source examples. Three of the source examples are
   already in `M3Formulas`. To install Edgar Malinovsky's 37 optional formulas,
   copy the `.m3f` files from `EM_JIT_M3Formulas` into `M3Formulas` before
@@ -127,6 +127,11 @@ before editing scenes in an experimental build.
   The native Pascal callbacks use x87 arithmetic for `Riemann2` and 109
   straight-line formulas. The latter preserve the Win32 render worker's
   exponent range through intermediate operations.
+  The five `_Cond` switches require enabled target slots in the same part
+  of a regular hybrid. They cannot change interpolation weights. If no
+  counted formula runs for more than 116 full repeat cycles, Win64 treats
+  that point as inside. This lets a switch cross the maximum threshold of
+  100 and finish a 16-step Lyapunov pattern without an endless loop.
   For other `.m3f` files and the two internal
   test formulas, use Win32 with trusted input. An unsupported active slot
   stops the Win64 load. Both builds accept up to six slots and parameter

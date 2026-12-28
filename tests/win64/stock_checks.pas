@@ -5,7 +5,7 @@ program stock_checks;
 {$ifndef CPU64}{$fatal This check exercises Win64 stock dispatch only}{$endif}
 
 uses Interfaces, SysUtils, Classes, Math, TypeDefinitions, Math3D, DivUtils, FileHandling,
-     CustomFormulas;
+     CustomFormulas, formulas;
 
 procedure Check(OK: Boolean; const What: String);
 begin
@@ -181,6 +181,101 @@ begin
   BuildRotMatrix4d(Angles, Rotation);
   Check((PCardinal(@Rotation[2,0])^ = $3D59DA6A) and
         (PCardinal(@Rotation[3,0])^ = $3E3FE6CD), 'six-angle rotation');
+end;
+
+procedure CheckCountChanges;
+var
+  CF: TCustomFormula;
+  It: TIteration3Dext;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  Addon: THeaderCustomAddon;
+  Loop: Integer;
+  D: Double;
+
+  procedure Prepare(const Name: String);
+  begin
+    IniCustomF(@CF);
+    PutStringInCustomF(Tag, Name);
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'selector ' + Name);
+    FillCustomVBufWithVars(@CF, Values);
+    It := Default(TIteration3Dext);
+    It.fHybrid[0] := ThybridIteration2(CF.pCodePointer);
+    It.fHPVar[0] := CF.pConstPointer16;
+    It.PVar := It.fHPVar[0];
+    It.nHybrid[0] := Low(Integer) + 1;
+    It.nHybrid[1] := 2;
+    It.nHybrid[2] := 7;
+  end;
+
+  procedure Apply;
+  begin
+    It.fHybrid[0](It.x, It.y, It.z, It.w, @It.C1);
+  end;
+
+begin
+  Addon := Default(THeaderCustomAddon);
+  Addon.Formulas[0].iItCount := 1;
+  Addon.Formulas[0].iFnr := 20;
+  PutStringInCustomF(Addon.Formulas[0].CustomFname, '_CondLyapunov');
+  Addon.Formulas[1].iItCount := 1;
+  Check(PortableFormulaError(Addon) <> '', 'missing Lyapunov target');
+  Addon.Formulas[2].iItCount := 1;
+  Check(PortableFormulaError(Addon) = '', 'active Lyapunov targets');
+  Addon.bOptions1 := 1;
+  Check(PortableFormulaError(Addon) <> '', 'selector in interpolation');
+
+  Prepare('_CondItcountR');
+  It.Rout := 1;
+  Apply;
+  Check(It.nHybrid[1] = 0, 'lower radius boundary');
+  It.Rout := 4;
+  It.nHybrid[1] := Low(Integer) + 5;
+  Apply;
+  Check(It.nHybrid[1] = Low(Integer) + 1, 'upper radius and count flag');
+  FreeCF(@CF);
+  Prepare('_CondItcountSwX2');
+  Apply;
+  Check((It.bFirstIt = 1) and (It.nHybrid[1] = 0) and (It.nHybrid[2] = 0),
+    'paired switch first step');
+  Apply;
+  Apply;
+  Check((It.nHybrid[1] = 1) and (It.nHybrid[2] = 3), 'paired switch third step');
+  FreeCF(@CF);
+  Prepare('_CondLyapunov');
+  Values[0] := 1;
+  FillCustomVBufWithVars(@CF, Values);
+  It.bFirstIt := 15;
+  Apply;
+  Check((It.nHybrid[1] = 1) and (It.nHybrid[2] = 0), 'Lyapunov step 16');
+  Apply;
+  Check(It.nHybrid[1] = 1, 'Lyapunov step 17');
+  Apply;
+  Check(It.nHybrid[2] = 1, 'Lyapunov step 18');
+  FreeCF(@CF);
+  Prepare('_CondLyapunovEx');
+  Apply;
+  Check((It.nHybrid[1] = 0) and (It.nHybrid[2] = 2), 'high repeat count');
+  FreeCF(@CF);
+
+  Prepare('_CondItcountSwitch');
+  It.EndTo := 1;
+  It.MaxIt := 8;
+  It.RStop := 1024;
+  for Loop := 0 to 3 do
+  begin
+    It.nHybrid[1] := 2;
+    D := 0;
+    case Loop of
+      0: doHybridPas(@It.C1);
+      1: D := doHybridPasDE(@It.C1);
+      2: doHybrid4DPas(@It.C1);
+      3: D := doHybrid4DDEPas(@It.C1);
+    end;
+    Check((D = 0) and (It.ItResultI = It.MaxIt) and (It.bFirstIt > 100)
+      and (It.nHybrid[1] = 0), 'idle orbit bound');
+  end;
+  FreeCF(@CF);
 end;
 
 procedure CheckSourceExample;
@@ -615,6 +710,16 @@ begin
     -0.46875, -0.75, -0.59375, 1.75, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 7.5);
   Probe('Menger4ex', 6, 15, 0, 0,
     -0.640625, 1.375, 0.703125, -0.625, 0.875, -0.15625, 0.1875, -0.8125, -0.4375, 11.25);
+  Probe('_CondItcountR', -1, 6, 0, 0,
+    0.234375, -0.125, -0.453125, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('_CondItcountSwitch', -1, 5, 0, 1,
+    0.234375, -0.125, -0.453125, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('_CondItcountSwX2', -1, 10, 0, 1,
+    0.234375, -0.125, -0.453125, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('_CondLyapunov', -1, 5, 0, 1,
+    0.234375, -0.125, -0.453125, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
+  Probe('_CondLyapunovEx', -1, 5, 0, 1,
+    0.234375, -0.125, -0.453125, 1.125, 0.875, -0.15625, 0.1875, -0.8125, -0.4375);
   {$I expression_checks.inc}
   // Source examples use results from the original Pascal procedures.
   IniDirs[3] := 'EM_JIT_M3Formulas';
@@ -701,7 +806,8 @@ begin
     0.878407624291565, -0.158244620627499, 0.18326161961124, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
   CheckExponentRange;
   CheckSixAngles;
+  CheckCountChanges;
   CheckSourceExample;
   CheckOptionRanges;
-  Writeln('PASS 244 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
+  Writeln('PASS 249 stock callbacks with Win32 vectors, 40 Pascal sources, options and file selection');
 end.

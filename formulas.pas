@@ -3462,9 +3462,28 @@ asm
 end;
 
 {$endif}
+{$ifndef MB3D_I386_FORMULAS}
+// Count selectors can leave an entire repeat range idle. Allow the
+// switch threshold (up to 100 visits) and a 16-step Lyapunov pattern
+// before treating a stalled orbit as inside, as for an empty hybrid.
+function IdleHybrid(It: TPIteration3D; var Last, Idle: Integer): Boolean; inline;
+begin
+  if Last <> It^.ItResultI then
+  begin
+    Last := It^.ItResultI;
+    Idle := 0;
+  end
+  else Inc(Idle);
+  Result := Idle > 116;
+  if Result then It^.ItResultI := It^.maxIt;
+end;
+{$endif}
+
 procedure doHybridPas(PIteration3D: TPIteration3D);   //new ext version
 var n: Integer;
+    {$ifndef MB3D_I386_FORMULAS}Last, Idle: Integer;{$endif}
 begin
+    {$ifndef MB3D_I386_FORMULAS}Last := -1; Idle := 0;{$endif}
     with ExtIteration(PIteration3D)^ do
     begin
       if DoJulia then mCopyVec(@J1, @JU1) else mCopyVec(@J1, @C1);
@@ -3482,7 +3501,13 @@ begin
         while bTmp <= 0 do
         begin
           Inc(n);
-          if n > EndTo then n := iRepeatFrom;
+          if n > EndTo then
+          begin
+            {$ifndef MB3D_I386_FORMULAS}
+            if IdleHybrid(PIteration3D, Last, Idle) then Exit;
+            {$endif}
+            n := iRepeatFrom;
+          end;
           bTmp := nHybrid[n] and $7FFFFFFF;
           if bTmp > 0 then PVar := fHPVar[n];
           if (bTmp <= 0) and (n = iStartFrom) then begin
@@ -3505,7 +3530,9 @@ end;
 
 function doHybrid4DDEPas(PIteration3D: TPIteration3D): Double;
 var n: Integer;
+    {$ifndef MB3D_I386_FORMULAS}Last, Idle: Integer;{$endif}
 begin
+    {$ifndef MB3D_I386_FORMULAS}Last := -1; Idle := 0;{$endif}
     with ExtIteration(PIteration3D)^ do
     begin
       Rotate4Dex(@C1, @x, @SMatrix4);
@@ -3536,7 +3563,13 @@ begin
         while bTmp <= 0 do
         begin
           Inc(n);
-          if n > EndTo then n := iRepeatFrom;
+          if n > EndTo then
+          begin
+            {$ifndef MB3D_I386_FORMULAS}
+            if IdleHybrid(PIteration3D, Last, Idle) then Exit(0);
+            {$endif}
+            n := iRepeatFrom;
+          end;
           bTmp := nHybrid[n] and $7FFFFFFF;
           if bTmp > 0 then PVar := fHPVar[n];
         end;
@@ -3562,7 +3595,9 @@ end;
 
 procedure doHybrid4DPas(PIteration3D: TPIteration3D);    
 var n: Integer;
+    {$ifndef MB3D_I386_FORMULAS}Last, Idle: Integer;{$endif}
 begin
+    {$ifndef MB3D_I386_FORMULAS}Last := -1; Idle := 0;{$endif}
     with ExtIteration(PIteration3D)^ do
     begin      //eax, edx, ecx
       Rotate4Dex(@C1, @x, @SMatrix4);
@@ -3589,7 +3624,13 @@ begin
         while bTmp <= 0 do
         begin
           Inc(n);
-          if n > EndTo then n := iRepeatFrom;
+          if n > EndTo then
+          begin
+            {$ifndef MB3D_I386_FORMULAS}
+            if IdleHybrid(PIteration3D, Last, Idle) then Exit;
+            {$endif}
+            n := iRepeatFrom;
+          end;
           bTmp := nHybrid[n] and $7FFFFFFF;
           if bTmp > 0 then PVar := fHPVar[n];
         end;
@@ -3721,7 +3762,9 @@ end;
 {$endif}
 function doHybridPasDE(PIteration3D: TPIteration3D): Double; //new ext version
 var n: Integer;
+    {$ifndef MB3D_I386_FORMULAS}Last, Idle: Integer;{$endif}
 begin
+    {$ifndef MB3D_I386_FORMULAS}Last := -1; Idle := 0;{$endif}
     with ExtIteration(PIteration3D)^ do
     begin
       if DoJulia then mCopyVec(@J1, @JU1) else mCopyVec(@J1, @C1);
@@ -3743,7 +3786,13 @@ begin
         while btmp <= 0 do
         begin
           Inc(n);
-          if n > EndTo then n := iRepeatFrom;
+          if n > EndTo then
+          begin
+            {$ifndef MB3D_I386_FORMULAS}
+            if IdleHybrid(PIteration3D, Last, Idle) then Exit(0);
+            {$endif}
+            n := iRepeatFrom;
+          end;
           btmp := nHybrid[n] and $7FFFFFFF;
           PVar := fHPVar[n];
         end;

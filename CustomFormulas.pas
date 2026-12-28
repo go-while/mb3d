@@ -141,6 +141,43 @@ begin
     (Round(V) >= 1) and (Round(V) <= Upper);
 end;
 
+// Count selectors take a one-based slot number. An omitted number has
+// the default from the corresponding installed file. A zero-count slot
+// was never prepared, so it cannot be activated by a selector.
+function CountTargetError(const Addon: THeaderCustomAddon; Slot, Mode, Split: Integer;
+  const Name: String): String;
+
+  function Active(Index, DefaultSlot: Integer): Boolean;
+  var
+    N: Integer;
+    V: Double;
+  begin
+    with Addon.Formulas[Slot] do
+      if Index >= iOptionCount then N := DefaultSlot
+      else
+      begin
+        V := dOptionValue[Index];
+        if not ((V >= Low(Integer)) and (V <= High(Integer))) then Exit(False);
+        N := Max(1, Min(6, Integer(Round(V))));
+      end;
+    Dec(N);
+    Result := (Addon.Formulas[N].iItCount > 0) and
+      ((Mode <> 2) or ((Slot < Split) = (N < Split)));
+  end;
+
+var OK: Boolean;
+begin
+  Result := '';
+  if SameText(Name, '_CondItcountR') then OK := Active(2, 2)
+  else if SameText(Name, '_CondItcountSwitch') then OK := Active(1, 2)
+  else if SameText(Name, '_CondItcountSwX2') then OK := Active(1, 2) and Active(6, 3)
+  else if SameText(Name, '_CondLyapunov') or SameText(Name, '_CondLyapunovEx') then
+    OK := Active(1, 2) and Active(2, 3)
+  else Exit;
+  if Mode = 1 then Result := Name + ' cannot change interpolation weights.'
+  else if not OK then Result := Name + ' requires active target slots in its own hybrid.';
+end;
+
 // Check the decoded slots before the legacy name aliases or the GUI can
 // discard a missing formula. Interpolation calls both functions even when
 // a weight is zero. In other modes the counts control which slots run.
@@ -183,6 +220,11 @@ begin
         if (iOptionCount < 0) or (iOptionCount > 16) then
           Exit(Format('Invalid option count in formula slot %d.', [I + 1]));
         Name := CustomFtoStr(CustomFname);
+        if DE = -1 then
+        begin
+          Result := CountTargetError(Addon, I, Mode, Split, Name);
+          if Result <> '' then Exit;
+        end;
         // IniCFsFromHAddon fills omitted options from the verified stock
         // file. Unused slots need not contain the shape and power defaults.
         if SameText(Name, 'ABoxVSShapes') and (iOptionCount > 4) and

@@ -90,6 +90,7 @@ end;
 {$I NativePowers.inc}
 {$I NativeKoch.inc}
 {$I NativeAxis.inc}
+{$I NativeConditions.inc}
 {$I NativeBranches.inc}
 
 {$I NativeSources.inc}
@@ -117,7 +118,17 @@ end;
 // SHA-256 of each file in M3Formulas after normalizing CRLF to LF.
 // Keep the dispatch table independent of local edits at build time.
 const
-  Stock: array[0..243] of TNativeFormula = (
+  Stock: array[0..248] of TNativeFormula = (
+    (Name: '_CondItcountR'; DE: -1; Apply: NativeCondItcountR;
+     Digest: 'B8FCA542273C174AC174EDCA02C5032C432819E8EFAB4ED69A342B8C9CCF15F6'),
+    (Name: '_CondItcountSwitch'; DE: -1; Apply: NativeCondItcountSwitch;
+     Digest: '3D2A1142AD0194EAE076008A228BF69078BFB8EBF19CA378C6CE69F85C2A019A'),
+    (Name: '_CondItcountSwX2'; DE: -1; Apply: NativeCondItcountSwX2;
+     Digest: '3E73F819807D3353A75F4D972A3AEBF0F7B5CF133AF44C60E95DBEF45F7F939B'),
+    (Name: '_CondLyapunov'; DE: -1; Apply: NativeCondLyapunov;
+     Digest: '623E217119DC686C18901E5488B4E3A83F538298BF0EE9F83B8C904CBB991430'),
+    (Name: '_CondLyapunovEx'; DE: -1; Apply: NativeCondLyapunovEx;
+     Digest: '94A523E4C96926A684F5D957087060A56DA3F452F2AC2A14C73312514DFE59A7'),
     (Name: 'ABoxMod4d'; DE: 5; Apply: NativeABoxMod4d;
      Digest: '98374C8EAF64078C6872B6B46E1C07F234511A16CDD42E11A45587612B45096E'),
     (Name: 'ABoxVaryScale4d'; DE: 5; Apply: NativeABoxVaryScale4d;
