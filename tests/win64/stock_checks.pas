@@ -310,6 +310,79 @@ end;
 
 // The supplied source example has no Win32 FPC compiler. Compare the
 // native assignment to the exponential identity for sinh instead.
+// The Win32 workers run at 53-bit precision. Check the same packed input
+// in that environment, at startup precision and under directed rounding.
+{$push}
+{$asmmode intel}
+procedure CheckFoldControl(const Name: String);
+const
+  Modes: array[0..5] of Word = ($137F, $027F, $067F, $0E7F, $025F, $027F);
+var
+  CF: TCustomFormula;
+  It: TIteration3Dext;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  Expected: array[0..3] of Double;
+  Apply: ThybridIteration;
+  Saved, Requested, Restored, Before, After, Pending: Word;
+  I: Integer;
+begin
+  IniCustomF(@CF);
+  asm fnstcw Saved end;
+  try
+    PutStringInCustomF(Tag, Name);
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load ' + Name);
+    FillCustomVBufWithVars(@CF, Values);
+    Apply := ThybridIteration(CF.pCodePointer);
+    Check(Assigned(Apply), 'missing callback ' + Name);
+    Pending := 0;
+    for I := Low(Modes) to High(Modes) do
+    begin
+      It := Default(TIteration3Dext);
+      It.PVar := CF.pConstPointer16;
+      It.x := 0.102; It.y := -0.417; It.z := 0.251; It.w := 1.125;
+      Requested := Modes[I];
+      asm
+        fnclex
+        fldcw Requested
+        fnstsw Before
+      end;
+      // Leave a masked invalid operation pending on the last worker call.
+      if I = High(Modes) then
+        asm
+          fldz
+          fldz
+          fdivp
+          fstp st(0)
+          fnstsw Pending
+        end;
+      Apply(It.x, It.y, It.z, It.w, @It.C1);
+      asm
+        fnstsw After
+        fnstcw Restored
+        fnclex
+        fldcw Saved
+      end;
+      if I = High(Modes) then
+        Check((Pending and 1) <> 0, Name + ' pending invalid operation');
+      Check(Restored = Requested, Name + ' control word');
+      Check(((Before xor After) and $3800) = 0, Name + ' x87 stack depth');
+      Check((After and $5F) = 0, Name + ' exceptional result');
+      if Requested <> $027F then
+        Check((After and $20) = 0, Name + ' precision before restore');
+      if I = 0 then Move(It.x, Expected, SizeOf(Expected))
+      else Check(CompareMem(@It.x, @Expected, SizeOf(Expected)), Name + ' xyzw bits');
+    end;
+  finally
+    asm
+      fnclex
+      fldcw Saved
+    end;
+    FreeCF(@CF);
+  end;
+end;
+{$pop}
+
 procedure CheckPackedDegrees;
 var
   CF: TCustomFormula;
@@ -1372,6 +1445,9 @@ begin
   Probe('JIT_IQ_Bulb', 0, 1, 0, 0,
     0.878407624291565, -0.158244620627499, 0.18326161961124, 1.125, 0.875, -0.15625, 0.1875, -0.8125);
   CheckExponentRange;
+  CheckFoldControl('AmazingBox2');
+  CheckFoldControl('ABoxPlatinum');
+  CheckFoldControl('ABoxPlatinumB');
   CheckPackedDegrees;
   CheckSixAngles;
   CheckCountChanges;

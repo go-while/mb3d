@@ -27,7 +27,13 @@ begin
   FullPoint := Kind = bfPlatinum;
   OnlyX := Kind = bfAmazing2;
   asm
-    mov TargetCW,$027F; fnstcw SavedCW; fldcw TargetCW
+    // Workers already have 53-bit precision and all exceptions masked.
+    fnstcw SavedCW
+    cmp SavedCW,$027F
+    je @FoldReady
+    mov TargetCW,$027F
+    fldcw TargetCW
+  @FoldReady:
     mov rcx,x; mov rdx,y; mov r8,z; mov r9,w
     mov rax,It; mov r10,[rax+TIteration3D.PVar]
     lea r11,[r10-116]
@@ -137,7 +143,17 @@ begin
     fadd qword ptr [rax+TIteration3D.J1]; fstp qword ptr [rcx]
     fadd qword ptr [rax+TIteration3D.J2]; fstp qword ptr [rdx]
     fadd qword ptr [rax+TIteration3D.J3]; fstp qword ptr [r8]
-    fnclex; fldcw SavedCW
+    // Only the masked precision flag may remain set on a worker.
+    // Always clear exceptions before restoring a different control word.
+    cmp SavedCW,$027F
+    jne @FoldRestore
+    fnstsw ax
+    test al,$5F
+    jz @FoldDone
+  @FoldRestore:
+    fnclex
+    fldcw SavedCW
+  @FoldDone:
   end ['rax','rcx','rdx','r8','r9','r10','r11'];
 end;
 {$pop}

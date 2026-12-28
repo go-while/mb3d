@@ -94,6 +94,13 @@ restores the caller's setting on return. The stock check also exercises
 `_asdamTrans` and `Benesi2Pow6` after eight `_sqr_3D` steps. Those orbits
 need the extra exponent range even at 53-bit precision.
 
+For `AmazingBox2`, `ABoxPlatinum` and `ABoxPlatinumB`, the stock check
+compares all four coordinates bit for bit across x87 control settings.
+It checks stack depth, restoration of the control word and clearing an
+injected invalid operation. With control word 027F the fold may leave
+the masked inexact flag set. It clears exceptions before restoring any
+other control word, including one with precision exceptions enabled.
+
 ## Application checks
 
 From the root of a disposable build, use Python 3.8 or later with just its
