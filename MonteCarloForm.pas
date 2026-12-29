@@ -170,6 +170,7 @@ type
     procedure ProcessNextBatchEntry;
     procedure EnableControls;
     function LoadNextBatchEntry(out Reservation: THandle): Boolean;
+    procedure EndBatch;
     function MakeZBufFilename(const Filename: string): String;
   protected
     procedure WmThreadReady(var Msg: TMessage); message WM_ThreadReady;
@@ -194,6 +195,7 @@ type
     FStartingCalc: Boolean;
     FBatchMaxRayCount, FBatchCurrRayCount: Integer;
     FT0: Int64;
+    FBatchClaim: String; //empty output file that reserves the frame in network mode
   end;
 
   TBatchEntry = class
@@ -462,6 +464,7 @@ end;
 
 procedure TMCForm.FormDestroy(Sender: TObject);
 begin
+    EndBatch;
     OPDmc.Free;
     FinishMCPaint;
     FBatchEntries.Free;
@@ -534,7 +537,13 @@ begin
       StopRendering;
       Timer2.Enabled := False;
       Timer3.Enabled := False;
-      SaveCurrentBatchImage;
+      try
+        SaveCurrentBatchImage;
+      except
+        EndBatch;
+        EnableBatchControls;
+        raise;
+      end;
       BatchProgressBar.StepIt;
       ProcessNextBatchEntry;
       Exit;
@@ -561,6 +570,8 @@ begin
     begin
       ProgressBar1.Visible := False;
       Label8.Visible := False;
+      // The workers have finished after Stop. A new batch can start now.
+      EnableBatchControls;
     end;
 end;
 
@@ -1247,7 +1258,7 @@ begin
         Button8.Enabled := True;
         Button9.Enabled := True;
         // Without this a manual render could continue the failed batch entry.
-        FInsideBatch := False;
+        EndBatch;
         EnableBatchControls;
       end;
     end;
@@ -1320,7 +1331,7 @@ procedure TMCForm.Button2Click(Sender: TObject);  //start/stop rendering
 begin
     if Button2.Caption = 'Stop rendering' then    //todo: save lastY if noZeroCounts to start nexttime
     begin
-      FInsideBatch := False;
+      EndBatch;
       StopRendering;
     end
     else
@@ -1343,22 +1354,35 @@ begin
   end;
 end;
 
+function FileSize(const AFilename:String): Int64;
+var
+  Info: TWin32FileAttributeData;
+begin
+  Result := -1;
+  if not GetFileAttributesExW(PWideChar(UTF8Decode(AFileName)), GetFileExInfoStandard, @Info) then
+    exit;
+  Result := Int64(Info.nFileSizeLow) or Int64(Info.nFileSizeHigh shl 32);
+end;
+
+procedure TMCForm.EndBatch;
+var
+  Claim: String;
+begin
+  FInsideBatch := False;
+  Claim := FBatchClaim;
+  FBatchClaim := '';
+  // Network rendering skips every frame whose output file exists.
+  // Remove our claim if the frame was not saved.
+  if (Claim <> '') and (FileSize(Claim) = 0) and
+      not Windows.DeleteFileW(PWideChar(UTF8Decode(Claim))) and not Application.Terminated then
+    Mand3DForm.OutMessage('Cannot remove the empty file ' + Claim);
+end;
+
 procedure TMCForm.BatchOpenM3PSequenceBtnClick(Sender: TObject);
 var
   I, J, AddedCount, OldSize: Integer;
   HasFile: Boolean;
   BatchEntry: TBatchEntry;
-
-
-  function FileSize(const AFilename:String): Int64;
-  var
-    Info: TWin32FileAttributeData;
-  begin
-    Result := -1;
-    if not GetFileAttributesExW(PWideChar(UTF8Decode(AFileName)), GetFileExInfoStandard, @Info) then
-      exit;
-    Result := Int64(Info.nFileSizeLow) or Int64(Info.nFileSizeHigh shl 32);
-  end;
 
 begin
   if (not FInsideBatch) and OpenDialog1.Execute then begin
@@ -1507,6 +1531,7 @@ begin
 
     BatchEntry.ElapsedTimeInSeconds := (DateUtils.MilliSecondsBetween(Now, 0)-FT0) / 1000.0;
     BatchEntry.Finished := True;
+    FBatchClaim := '';
 
     FCurrBatchWorkList.Delete(0);
   end;
@@ -1574,6 +1599,7 @@ function SetBatchFileInformation(Handle: THandle; InfoClass: DWORD;
 procedure TMCForm.ProcessNextBatchEntry;
 var
   Reservation: THandle;
+  Claim: String;
 
   procedure ReleaseReservation;
   const
@@ -1588,7 +1614,8 @@ var
         DeleteOnClose := 1;
         if not SetBatchFileInformation(Reservation, FileDispositionInfo,
             @DeleteOnClose, SizeOf(DeleteOnClose)) then RaiseLastOSError;
-      end;
+      end
+      else FBatchClaim := Claim;
     finally
       CloseHandle(Reservation);
     end;
@@ -1604,6 +1631,7 @@ var
 begin
   try
     if not LoadNextBatchEntry(Reservation) then Exit;
+    Claim := TBatchEntry(FCurrBatchWorkList[0]).OutputImageFilename;
     FBatchCurrRayCount := 0;
     Button3Click(nil);
     BringToFront2(Self.Handle);

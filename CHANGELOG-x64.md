@@ -3,6 +3,7 @@
 ## Unreleased · RC.3 renderer
 
 - Release the network batch reservation if a Monte Carlo render fails to start, and ignore batch starts during a manual render.
+- When a Monte Carlo batch stops before a frame is saved, remove its network reservation and enable the batch button again.
 - When you stop depth of field on the main image, keep render controls disabled until the workers finish.
 - Build volume light maps in command-line renders using the worker count set by `--threads`, up to the number of rows in a map face.
 - Split depth of field by destination row on Win64. Each worker processes source pixels in the original order. Define `MB3D_SINGLE_DOF` for one worker. The main thread handles window messages while it waits for workers.
