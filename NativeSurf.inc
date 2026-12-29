@@ -87,23 +87,22 @@ begin
   SurfApply(X, Y, Z, W, SurfMultiplier(P, R, OptionD(P, 16)), It);
 end;
 
+function ABoxMod1Fold(V, Offset, Fold: Double): Double; inline;
+begin
+  Result := Fold - Abs(Abs(V + Offset) - Fold) - Abs(Offset);
+end;
+
 procedure NativeABoxMod1(var X, Y, Z, W: Double; It: TPIteration3D);
 var
   P: Pointer;
   Fold, R: Double;
-
-  function FoldAxis(V, Offset: Double): Double;
-  begin
-    Result := Fold - Abs(Abs(V + Offset) - Fold) - Abs(Offset);
-  end;
-
 begin
   P := It^.PVar;
   SurfVaryScale(It, 48);
   Fold := OptionD(P, 40);
-  X := FoldAxis(X, OptionD(P, 56));
-  Y := FoldAxis(Y, OptionD(P, 64));
-  Z := FoldAxis(Z, OptionD(P, 72));
+  X := ABoxMod1Fold(X, OptionD(P, 56), Fold);
+  Y := ABoxMod1Fold(Y, OptionD(P, 64), Fold);
+  Z := ABoxMod1Fold(Z, OptionD(P, 72), Fold);
   R := Sqr(Z) + Sqr(Y) + Sqr(X);
   { Mod1 adds J2 to X and J1 to Y. }
   SurfApply(Y, X, Z, W, SurfMultiplier(P, R, It^.VaryScale), It);

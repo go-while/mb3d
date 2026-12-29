@@ -198,22 +198,21 @@ begin
   PlatinumFold(x, y, z, w, It, bfAmazing2);
 end;
 
+function ASurfMod1Fold(V, Offset, Fold: Extended): Extended; inline;
+begin
+  Result := -Abs(Abs(V + Offset) - Fold) + Fold - Abs(Offset);
+end;
+
 procedure NativeASurfMod1(var x, y, z, w: Double; It: TPIteration3D);
 var
   P: Pointer;
   A, B, C, Fold, R: Extended;
-
-  function FoldAxis(V, Offset: Extended): Extended;
-  begin
-    Result := -Abs(Abs(V + Offset) - Fold) + Fold - Abs(Offset);
-  end;
-
 begin
   P := It^.PVar;
   SurfVaryScale(It, 48);
   Fold := OptionD(P, 40);
-  A := FoldAxis(x, OptionD(P, 56));
-  B := FoldAxis(y, OptionD(P, 64));
+  A := ASurfMod1Fold(x, OptionD(P, 56), Fold);
+  B := ASurfMod1Fold(y, OptionD(P, 64), Fold);
   C := z;
   R := (Sqr(C) + Sqr(B) + Sqr(A)) * OptionD(P, 72);
   ScaleBoxVariant(A, B, C, w, P, It^.VaryScale, R);
