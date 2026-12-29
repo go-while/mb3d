@@ -2,6 +2,8 @@
 
 ## Unreleased · RC.3 renderer
 
+- Filter the three color channels of formula maps together with SSE2 on Win64. Both 32-bit and 48-bit pixels keep the existing spline weights and rounding order. Define `MB3D_PORTABLE_MAPS` to use the Pascal filter.
+- Inline the axis folds in `ABoxMod1` and `ASurfMod1`.
 - Sort the three Menger3 coordinates with SSE2 when they are contiguous. The portable rotation switch also selects the original comparisons.
 - Inline both axis folds in Amazing Surf 2 so the compiler can use a constant mask for each axis.
 - Shorten the wait after 15-bit and 24-bit screen-space ambient occlusion passes on Win64. The completion timer checks again after 5 ms when all workers have finished.
