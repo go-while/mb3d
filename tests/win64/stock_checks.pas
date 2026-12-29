@@ -69,7 +69,7 @@ end;
 procedure CheckTransformIFS;
 const
   // Rotation by (-90, 45, -45) degrees, with sqrt(1/2) rounded to Single.
-  H: Double = 0.707106769084930419921875; // Evaluate expected products as Double.
+  H = 0.707106769084930419921875;
   Rows: array[0..8] of Single = (0.5, 0.5, H, -0.5, -0.5, H, H, -H, 0);
   SignBit = QWord(1) shl 63;
 var
@@ -79,6 +79,7 @@ var
   Values: array[0..15] of Double;
   Apply: ThybridIteration;
   Mask, I: Integer;
+  Coeff: Double;
   Expected: array[0..3] of Double;
 begin
   IniCustomF(@CF);
@@ -87,6 +88,7 @@ begin
     Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load transformIFS');
     Apply := ThybridIteration(CF.pCodePointer);
     Check(Assigned(Apply), 'missing transformIFS');
+    Coeff := Rows[2]; // Evaluate expected products as Double.
     Values[0] := 0.5; Values[1] := 0.25; Values[2] := -0.5;
     Values[9] := -1.5;
     for Mask := 0 to 10 do
@@ -106,8 +108,8 @@ begin
       begin
         // Scaled and translated coordinates are (-2.5, -1.25, -5).
         It.x := 2; It.y := 1; It.z := 3;
-        Expected[0] := -1.875 - 5*H; Expected[1] := 1.875 - 5*H;
-        Expected[2] := -1.25*H;
+        Expected[0] := -1.875 - 5*Coeff; Expected[1] := 1.875 - 5*Coeff;
+        Expected[2] := -1.25*Coeff;
         for I := 0 to 2 do
           if Values[6+I] <> 0 then Expected[I] := -Expected[I];
       end
@@ -115,7 +117,7 @@ begin
       begin
         // X and Y share a slot. Scale twice, add both offsets, store Y last.
         It.x := 2; It.y := 1; It.z := 3;
-        Expected[0] := -5.25 - 5*H; Expected[1] := 1; Expected[2] := 0;
+        Expected[0] := -5.25 - 5*Coeff; Expected[1] := 1; Expected[2] := 0;
       end
       else begin
         // All inputs become -0. Only the first row keeps that sign before Abs.
