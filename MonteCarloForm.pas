@@ -223,6 +223,8 @@ const
 
 procedure TMCForm.WmThreadReady(var Msg: TMessage);
 begin
+    // During a start only workers of the previous pass can report.
+    if FStartingCalc then Exit;
     if Msg.LParam = 0 then
     begin
       Dec(MCActiveCalcThreads); //calc number from calcthreadstat
