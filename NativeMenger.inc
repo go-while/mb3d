@@ -21,15 +21,48 @@ begin
   if not FoldZ or (z >= OffsetZ * 0.5) then z := z - OffsetZ;
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_ROTATE)}
+{$push}
+{$asmmode intel}
+procedure SortMengerAxes(var X, Y, Z: Double); assembler; nostackframe;
+asm
+  // MINSD and MAXSD return their source on ties and unordered inputs.
+  // Use opposite operand orders so each axis keeps its bits in both cases.
+  movsd xmm0,[rcx]
+  movsd xmm1,[rdx]
+  movsd xmm2,[r8]
+  movapd xmm3,xmm1
+  maxsd xmm1,xmm0
+  minsd xmm0,xmm3
+  movapd xmm3,xmm2
+  maxsd xmm2,xmm1
+  minsd xmm1,xmm3
+  movapd xmm3,xmm1
+  maxsd xmm1,xmm0
+  minsd xmm0,xmm3
+  movsd [rcx],xmm2
+  movsd [rdx],xmm1
+  movsd [r8],xmm0
+end;
+{$pop}
+{$endif}
+
 procedure NativeMenger3(var x, y, z, w: Double; It: TPIteration3D);
 begin
   x := Abs(x);
   y := Abs(y);
   z := Abs(z);
   RotateStock(x, y, z, It^.PVar, 44);
-  if x < y then ExchangeStockAxes(x, y);
-  if x < z then ExchangeStockAxes(x, z);
-  if y < z then ExchangeStockAxes(y, z);
+  {$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_ROTATE)}
+  if (PByte(@y) = PByte(@x) + 8) and (PByte(@z) = PByte(@y) + 8) then
+    SortMengerAxes(x, y, z)
+  else
+  {$endif}
+  begin
+    if x < y then ExchangeStockAxes(x, y);
+    if x < z then ExchangeStockAxes(x, z);
+    if y < z then ExchangeStockAxes(y, z);
+  end;
   FinishMenger(x, y, z, w, It^.PVar, True);
 end;
 

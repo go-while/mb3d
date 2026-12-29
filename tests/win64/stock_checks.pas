@@ -18,7 +18,10 @@ end;
 procedure Probe(const Name: String; DE, Options, Constants, First: Integer;
   X, Y, Z, W, J1, J2, J3, Scale: Double; J4: Double = -0.4375;
   Derivative: Double = 0);
+const
+  Axes: array[0..2] of Double = (-1, 0.5, -0.25);
 var
+  I, J: Integer;
   CF: TCustomFormula;
   It: TIteration3Dext;
   Tag: array[0..31] of Byte;
@@ -61,6 +64,16 @@ begin
     Near('VaryScale', It.VaryScale, Scale);
     if Derivative <> 0 then Near('Deriv1', It.Deriv1, Derivative);
     Check(It.bFirstIt = First, Name + '.bFirstIt');
+    if Name = 'Menger3' then
+      // Both default rotations are identity. Try all six axis orders.
+      for I := 0 to 2 do for J := 0 to 2 do if I <> J then
+      begin
+        It.x := Axes[I]; It.y := Axes[J]; It.z := Axes[3-I-J];
+        It.w := 1;
+        Apply(It.x, It.y, It.z, It.w, @It.C1);
+        Check((It.x = 1) and (It.y = -0.5) and (It.z = 0.75) and (It.w = 3),
+          'Menger3 axis order');
+      end;
   finally
     FreeCF(@CF);
   end;
