@@ -199,6 +199,8 @@ begin
       MCForm.Label15.Caption := '';
       if not Result then Exit;
       MCVMapcalculated := True;
+      // Stop does not interrupt the map. Start no workers after it.
+      if PCTS.pLBcalcStop^ then Exit(False);
     end;
     bDiffReflectsBigEnough := PLightVals.bBackBMP and (M3DBackGroundPic.LMWidth * Header.MCdiffReflects > 5000);
     sRI := Header.sTRIndex;
