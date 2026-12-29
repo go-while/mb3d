@@ -1230,12 +1230,22 @@ begin
     MCctstats.pLBcalcStop := @MCCalcStop;
     MCctstats.pMessageHwnd := Self.Handle;
     Button2.Caption := 'Stop rendering';
+    Started := False;
     FStartingCalc := True;
     try
       Started := CalcMCT(@MCparas, @MCHeaderLightVals, @siLightMC[0], @MCctstats,
                          AvrgSqrNoise, AvrgRCount, bGotZeroCounts, @siLightMCExt[0], withZBuffer);
     finally
       FStartingCalc := False;
+      if not Started then
+      begin
+        Button2.Caption := 'Start rendering';
+        ProgressBar1.Visible := False;
+        Label8.Visible := False;
+        Button3.Enabled := True;
+        Button8.Enabled := True;
+        Button9.Enabled := True;
+      end;
     end;
     if Started then
     begin
@@ -1252,12 +1262,6 @@ begin
       Timer1.Interval := 200;
       LastUpdate := GetTickCount;
       Timer1.Enabled := True;
-    end
-    else
-    begin
-      Button2.Caption := 'Start rendering';
-      ProgressBar1.Visible := False;
-      Label8.Visible := False;
     end;
 end;
 
