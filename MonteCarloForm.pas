@@ -1117,7 +1117,6 @@ begin
     if l = 0 then Exit;
   //  sop := SizeOf(TMCrecord);
     maxRCount := 0;
-    avgSqrNoise := 0;
     AvrgRCount := 0;
     maxNoise := 0;
     bGotZeroCounts := False;
@@ -1128,17 +1127,13 @@ begin
       begin
         AvrgRCount := AvrgRCount + pmc.RayCount;
         if pmc.RayCount > maxRCount then maxRCount := pmc.RayCount;
-        dT1 := MCRGBtoDouble(@pmc.Ysum);
-        dT1 := (MCRGBtoDouble(@pmc.Ysqr) - Sqr(dT1)) / ({MaxCD(0.1, dT1) *} pmc.RayCount);  //~varianz
-        avgSqrNoise := avgSqrNoise + dT1;
       end;
       Inc(pmc);
     end;
     dT1 := 1 / l;
     AvrgRCount := AvrgRCount * dT1;
 
-    //2nd pass clamp high contrast > 5 sigma
-  //  sigma := 25 * avgSqrNoise * dT1; //sqr
+    // Compute the clamped noise only once, after collecting ray counts.
     avgNoise := 0;
     avgSqrNoise := 0;
  //   wid := MCparas.Width;
