@@ -94,7 +94,11 @@ begin
   It^.VaryScale := It^.VaryScale * Abs(MulZ);
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_ROTATE)}
+procedure PortableTransformIFS(var x, y, z, w: Double; It: TPIteration3D);
+{$else}
 procedure NativeTransformIFS(var x, y, z, w: Double; It: TPIteration3D);
+{$endif}
 var
   P: Pointer;
 begin
@@ -105,6 +109,97 @@ begin
   if OptionI(P, 76) <> 0 then y := Abs(y);
   if OptionI(P, 80) <> 0 then z := Abs(z);
 end;
+
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_ROTATE)}
+{$push}
+{$asmmode intel}
+procedure NativeTransformIFS(var x, y, z, w: Double; It: TPIteration3D); assembler; nostackframe;
+asm
+  // Win64 leaf. Only pack the renderer's XYZ before C1. W is unused.
+  mov rax,[rsp+40]
+  lea r11,[rax-32]
+  cmp rcx,r11
+  jne @Portable
+  lea r11,[rax-24]
+  cmp rdx,r11
+  jne @Portable
+  lea r11,[rax-16]
+  cmp r8,r11
+  jne @Portable
+  mov r10,[rax+TIteration3D.PVar]
+  // Preserve sequential stores if [P-88,P-8) intersects X through VaryScale.
+  lea r11,[r10-8]
+  cmp r11,rcx
+  jbe @Fast
+  lea r11,[rax+TIteration3D.VaryScale+8+88]
+  cmp r10,r11
+  jae @Fast
+@Portable:
+  jmp PortableTransformIFS
+@Fast:
+  movsd xmm2,qword ptr [r10-88]
+  unpcklpd xmm2,xmm2
+  movupd xmm0,[rcx]
+  movsd xmm1,qword ptr [r8]
+  movhpd xmm1,qword ptr [rax+TIteration3D.VaryScale]
+  mulpd xmm0,xmm2
+  mulpd xmm1,xmm2
+  movsd xmm3,qword ptr [r10-16]
+  movhpd xmm3,qword ptr [r10-24]
+  movhpd qword ptr [rax+TIteration3D.VaryScale],xmm1
+  addpd xmm0,xmm3
+  addsd xmm1,qword ptr [r10-32]
+
+  // Row C starts with X*Cx + Y*Cy. Coefficients run backwards in P.
+  movsd xmm2,qword ptr [r10-64]
+  pshufd xmm2,xmm2,1
+  cvtps2pd xmm2,xmm2
+  movapd xmm4,xmm0
+  mulpd xmm4,xmm2
+  movhlps xmm3,xmm4
+  addsd xmm4,xmm3
+
+  // Rows A/B use lanes 3 and 0 of each four-Single window.
+  movups xmm2,[r10-48]
+  pshufd xmm2,xmm2,3
+  cvtps2pd xmm2,xmm2
+  movapd xmm5,xmm0
+  unpcklpd xmm5,xmm5
+  mulpd xmm5,xmm2
+  movups xmm2,[r10-52]
+  pshufd xmm2,xmm2,3
+  cvtps2pd xmm2,xmm2
+  unpckhpd xmm0,xmm0
+  mulpd xmm0,xmm2
+  addpd xmm5,xmm0
+  movups xmm2,[r10-56]
+  pshufd xmm2,xmm2,3
+  cvtps2pd xmm2,xmm2
+  movapd xmm0,xmm1
+  unpcklpd xmm0,xmm0
+  mulpd xmm0,xmm2
+  addpd xmm5,xmm0
+  cvtss2sd xmm3,dword ptr [r10-68]
+  mulsd xmm1,xmm3
+  addsd xmm4,xmm1
+
+  // Flags Z,Y,X in dwords 0,1,2. Keep the sign only for zero flags.
+  movups xmm2,[r10-80]
+  pxor xmm0,xmm0
+  pcmpeqd xmm2,xmm0
+  pshufd xmm3,xmm2,$48
+  pshufd xmm2,xmm2,0
+  pcmpeqd xmm0,xmm0
+  psrlq xmm0,1
+  por xmm3,xmm0
+  por xmm2,xmm0
+  andpd xmm5,xmm3
+  andpd xmm4,xmm2
+  movupd [rcx],xmm5
+  movsd qword ptr [r8],xmm4
+end;
+{$pop}
+{$endif}
 
 procedure NativeFernTransform(var x, y, z, w: Double; It: TPIteration3D);
 var

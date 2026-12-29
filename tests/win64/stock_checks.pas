@@ -66,6 +66,72 @@ begin
   end;
 end;
 
+procedure CheckTransformIFS;
+const
+  // Rotation by (-90, 45, -45) degrees, with sqrt(1/2) rounded to Single.
+  H = 0.707106769084930419921875;
+  Rows: array[0..8] of Single = (0.5, 0.5, H, -0.5, -0.5, H, H, -H, 0);
+  SignBit = QWord(1) shl 63;
+var
+  CF: TCustomFormula;
+  It: TIteration3Dext;
+  Tag: array[0..31] of Byte;
+  Values: array[0..15] of Double;
+  Apply: ThybridIteration;
+  Mask, I: Integer;
+  Expected: array[0..3] of Double;
+begin
+  IniCustomF(@CF);
+  try
+    PutStringInCustomF(Tag, 'transformIFS');
+    Check(LoadCustomFormulaFromHeader(Tag, CF, Values), 'load transformIFS');
+    Apply := ThybridIteration(CF.pCodePointer);
+    Check(Assigned(Apply), 'missing transformIFS');
+    Values[0] := 0.5; Values[1] := 0.25; Values[2] := -0.5;
+    Values[9] := -1.5;
+    for Mask := 0 to 10 do
+    begin
+      Values[6] := -2 * (Mask and 1);
+      Values[7] := Mask and 2;
+      Values[8] := Mask and 4;
+      if Mask >= 9 then
+        for I := 0 to 2 do PQWord(@Values[I])^ := SignBit;
+      FillCustomVBufWithVars(@CF, Values);
+      It := Default(TIteration3Dext);
+      It.PVar := CF.pConstPointer16;
+      for I := 0 to 8 do PSingle(PByte(It.PVar) - 36 - 4*I)^ := Rows[I];
+      It.w := 9; It.VaryScale := 1.25;
+      Expected[3] := 9;
+      if Mask < 8 then
+      begin
+        // Scaled and translated coordinates are (-2.5, -1.25, -5).
+        It.x := 2; It.y := 1; It.z := 3;
+        Expected[0] := -1.875 - 5*H; Expected[1] := 1.875 - 5*H;
+        Expected[2] := -1.25*H;
+        for I := 0 to 2 do
+          if Values[6+I] <> 0 then Expected[I] := -Expected[I];
+      end
+      else if Mask = 8 then
+      begin
+        // X and Y share a slot. Scale twice, add both offsets, store Y last.
+        It.x := 2; It.y := 1; It.z := 3;
+        Expected[0] := -5.25 - 5*H; Expected[1] := 1; Expected[2] := 0;
+      end
+      else begin
+        // All inputs become -0. Only the first row keeps that sign before Abs.
+        Expected[0] := 0; Expected[1] := 0; Expected[2] := 0;
+        if Mask = 10 then PQWord(@Expected[0])^ := SignBit;
+      end;
+      if Mask = 8 then Apply(It.x, It.x, It.z, It.w, @It.C1)
+      else Apply(It.x, It.y, It.z, It.w, @It.C1);
+      Check(CompareMem(@It.x, @Expected, SizeOf(Expected)) and
+        (It.VaryScale = -1.875), 'transformIFS case ' + IntToStr(Mask));
+    end;
+  finally
+    FreeCF(@CF);
+  end;
+end;
+
 // Exercise both RotateStock directions through one installed callback.
 procedure CheckRotationOrder;
 const
@@ -938,6 +1004,7 @@ end;
 begin
   IniDirs[3] := 'M3Formulas';
   CheckFiles;
+  CheckTransformIFS;
   CheckRotationOrder;
   Probe('Menger3', 2, 10, 0, 0,
     -0.640625, -1.296875, 0.375, 3.375, 0.875, -0.15625, 0.1875, -0.8125);
