@@ -790,6 +790,18 @@ begin
   end;
 end;
 
+{$IFDEF WIN64}
+function AOWorkersIdle(const Stats: TCalcThreadStats): Boolean;
+var i: Integer;
+begin
+    Result := False;
+    if MCalcStop or (Stats.iProcessingType <> 4) or (Stats.iTotalThreadCount <= 0) then Exit;
+    for i := 1 to Stats.iTotalThreadCount do
+      if Stats.CTrecords[i].isActive <> 0 then Exit;
+    Result := True;
+end;
+{$ENDIF}
+
 procedure TMand3DForm.WmThreadReady(var Msg: TMessage);
 var sr, er: Integer;
 begin
@@ -811,6 +823,12 @@ begin
       Dec(iActiveThreads);
       if iActiveThreads = 0 then Timer4.Interval := 5;
     end
+    {$IFDEF WIN64}
+    // Classic AO notifications can be stale. Only Timer4 advances the pass.
+    else if (Msg.LParam = 1) and Timer4.Enabled and (Timer4.Interval > 5) and
+            ((MHeader.bCalcAmbShadowAutomatic and 12) = 0) and
+            AOWorkersIdle(MCalcThreadStats) then Timer4.Interval := 5
+    {$ENDIF}
     else if Msg.LParam = 66 then OutMessage('Not enough memory, DoF aborted.')
     else if Msg.LParam = 67 then ProgressBar1.Position := Msg.WParam;
 end;
@@ -1085,6 +1103,10 @@ begin
         Exit;
       end;
       iActiveThreads := 0;
+      {$IFDEF WIN64}
+      // HiQ normally waits for the last level, but stop can break that wait.
+      if AOWorkersIdle(MCalcThreadStats) then Timer4.Interval := 5 else
+      {$ENDIF}
       Timer4.Interval := 500;
       Timer4.Enabled := True;
     end

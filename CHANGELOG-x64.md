@@ -2,6 +2,7 @@
 
 ## Unreleased · RC.3 renderer
 
+- Shorten the wait after 15-bit and 24-bit screen-space ambient occlusion passes on Win64. The completion timer checks again after 5 ms when all workers have finished.
 - Combine scale, translation and rotation for stock `transformIFS` with SSE2. Define `MB3D_PORTABLE_ROTATE` for the scalar transform.
 - Reuse sine and cosine results per worker for repeated polygon angles with matching x87 settings. Define `MB3D_PORTABLE_DIFS` to disable reuse.
 - Call the built-in Amazing Box distance formula directly when it is the only slot and runs once per cycle. Define `MB3D_GENERIC_BOX_DRIVER` to use the full hybrid loop.
