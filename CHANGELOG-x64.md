@@ -2,7 +2,6 @@
 
 ## Unreleased · RC.3 renderer
 
-- Use the existing SSE2 Amazing Box fold for numeric distance estimation as well as analytic distance estimation. Numeric evaluation leaves the derivative unchanged. The portable fallback remains available through `MB3D_PORTABLE_FOLD`.
 - Reduce work in the dIFS loop when selecting a formula and comparing distances. Equal distances keep the previous winner. Define `MB3D_PORTABLE_DIFS` for the Pascal comparison.
 - Skip sine and cosine for the central sector of positive-order stock polygon folds, including Apollo2D-IFS. Symmetric folds still reflect the result.
 
