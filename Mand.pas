@@ -1153,7 +1153,7 @@ end;
 procedure TMand3DForm.EnableButtons;
 var P: TPoint;
 begin
-    if HeadlessMode then Exit;
+    if HeadlessMode or DofRunning then Exit;
     Label6.Caption := '';
     Button2.Caption := 'Calculate 3D';
     Button2.Hint := 'Sart the main rendering of the image.';

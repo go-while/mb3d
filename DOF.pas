@@ -21,6 +21,9 @@ type
        Verbose: LongBool;
      end;
 
+var
+  DofRunning: Boolean = False;
+
 procedure doDOF(DoFrec: TDoFrec);
 procedure doDOFsort(DoFrec: TDoFrec);
 procedure QuickSortInt(count: Integer; var List: array of TSortItem);
@@ -358,14 +361,14 @@ begin
         Threads[i].Priority := cTPrio[Mand3DForm.ComboBox2.ItemIndex];
         Threads[i].Start;
       end;
+      if Verbose then DofRunning := True;
       try
         for i := 0 to Count - 1 do
           while WaitForSingleObject(Threads[i].Handle, 10) = WAIT_TIMEOUT do
           begin
             if Verbose then Mand3DForm.ProgressBar1.Position := Job.Row;
             Application.ProcessMessages;
-            // Stop re-enables the controls. Join before another message can
-            // start a pass that clears MCalcStop and reuses the image.
+            // End the wait early once Stop is set; finally joins all workers.
             if MCalcStop then Exit(False);
           end;
       finally
@@ -377,6 +380,7 @@ begin
             Error := Exception(Threads[i].FatalException).Message;
           Threads[i].Free;
         end;
+        if Verbose then DofRunning := False;
       end;
     end;
     if Error <> '' then raise Exception.Create(Error);

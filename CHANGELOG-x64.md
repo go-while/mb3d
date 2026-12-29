@@ -2,6 +2,7 @@
 
 ## Unreleased · RC.3 renderer
 
+- Keep main-window controls disabled until depth-of-field workers finish after Stop.
 - Build volume light maps in command-line renders using the worker count set by `--threads`, up to the number of rows in a map face.
 - Split depth of field by destination row on Win64. Each worker processes source pixels in the original order. Define `MB3D_SINGLE_DOF` for one worker. The main thread handles window messages while it waits for workers.
 - On Win64, check for window messages at 30 ms intervals during row smoothing for 15-bit ambient shadows.
