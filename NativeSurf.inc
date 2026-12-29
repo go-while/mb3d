@@ -40,49 +40,48 @@ begin
   RotateStock(X, Y, Z, P, 44);
 end;
 
+function Surf2FoldAxis(V, Fold: Double; Flags, Mask: Integer): Double; inline;
+type
+  TNumber = packed record
+    case Boolean of
+      False: (D: Double);
+      True: (Bits: QWord);
+  end;
+const
+  Fraction = QWord($000FFFFFFFFFFFFF);
+  OneExponent = QWord($3FF0000000000000);
+  SignBit = QWord(1) shl 63;
+  OddExponent = QWord(1) shl 52;
+var
+  A, Scale: TNumber;
+begin
+  A.D := V * Fold;
+  if (Flags and Mask) <> 0 then A.D := Abs(A.D);
+  { Repeat the triangular fold in each binary interval, alternating its sign. }
+  if (A.D > -2) and (A.D <= 2) then
+  begin
+    if (Flags and (Mask shl 2)) <> 0 then
+      A.D := A.D + (-1.5 * A.D) / Abs(A.D);
+    Scale.Bits := A.Bits and not Fraction;
+    A.Bits := (A.Bits and Fraction) or OneExponent;
+  end
+  else Scale.Bits := (A.Bits and SignBit) or OneExponent;
+  Result := (0.5 - Abs(Abs(A.D) - 1.5)) * Scale.D;
+  if (Scale.Bits and OddExponent) <> 0 then Result := -Result;
+  Result := Result / Fold;
+end;
+
 procedure NativeAmazingSurf2(var X, Y, Z, W: Double; It: TPIteration3D);
 var
   P: Pointer;
   Flags: Integer;
   Fold, R: Double;
-
-  function FoldAxis(V: Double; Mask: Integer): Double;
-  type
-    TNumber = packed record
-      case Boolean of
-        False: (D: Double);
-        True: (Bits: QWord);
-    end;
-  const
-    Fraction = QWord($000FFFFFFFFFFFFF);
-    OneExponent = QWord($3FF0000000000000);
-    SignBit = QWord(1) shl 63;
-    OddExponent = QWord(1) shl 52;
-  var
-    A, Scale: TNumber;
-  begin
-    A.D := V * Fold;
-    if (Flags and Mask) <> 0 then A.D := Abs(A.D);
-    { Repeat the triangular fold in each binary interval, alternating its sign. }
-    if (A.D > -2) and (A.D <= 2) then
-    begin
-      if (Flags and (Mask shl 2)) <> 0 then
-        A.D := A.D + (-1.5 * A.D) / Abs(A.D);
-      Scale.Bits := A.Bits and not Fraction;
-      A.Bits := (A.Bits and Fraction) or OneExponent;
-    end
-    else Scale.Bits := (A.Bits and SignBit) or OneExponent;
-    Result := (0.5 - Abs(Abs(A.D) - 1.5)) * Scale.D;
-    if (Scale.Bits and OddExponent) <> 0 then Result := -Result;
-    Result := Result / Fold;
-  end;
-
 begin
   P := It^.PVar;
   Fold := OptionD(P, 40);
   Flags := OptionI(P, 80);
-  X := FoldAxis(X, 1);
-  Y := FoldAxis(Y, 2);
+  X := Surf2FoldAxis(X, Fold, Flags, 1);
+  Y := Surf2FoldAxis(Y, Fold, Flags, 2);
   RotateStock(Z, Y, X, P, 44);
   R := Sqr(Z) + Sqr(Y) + Sqr(X);
   SurfApply(X, Y, Z, W, SurfMultiplier(P, R, OptionD(P, 16)), It);
