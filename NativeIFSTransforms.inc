@@ -37,6 +37,53 @@ begin
   end;
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_DIFS)}
+type
+  TSectorTrig = record
+    Angle, SN, CS: Double;
+    CW: Word;
+  end;
+
+threadvar
+  SectorTrig: array[-8..8] of TSectorTrig;
+
+{$push}
+{$asmmode intel}
+procedure SectorSinCos(Sector, Radians: Double; out SN, CS: Double); inline;
+var
+  Entry: ^TSectorTrig;
+  CW: Word;
+begin
+  // Sector only selects a slot. Compare the actual rounded input to
+  // FSINCOS, including the effects of the order, turn constant and MXCSR.
+  // Leave zero, nonfinite and extreme angles to the original routine.
+  if (Abs(Sector) <= High(SectorTrig)) and
+     (Abs(Radians) >= 1E-12) and (Abs(Radians) <= 64) then
+  begin
+    asm fnstcw CW end;
+    // A hit must not suppress a trap or reuse a different rounding mode.
+    if (CW and $3F) = $3F then
+    begin
+      Entry := @SectorTrig[Trunc(Sector)];
+      if (Entry^.CW = CW) and (Entry^.Angle = Radians) then
+      begin
+        SN := Entry^.SN;
+        CS := Entry^.CS;
+        Exit;
+      end;
+      SinCosD(Radians, SN, CS);
+      Entry^.Angle := Radians;
+      Entry^.CW := CW;
+      Entry^.SN := SN;
+      Entry^.CS := CS;
+      Exit;
+    end;
+  end;
+  SinCosD(Radians, SN, CS);
+end;
+{$pop}
+{$endif}
+
 procedure FoldSectorIFS(var x, y: Double; Angle: Double; P: Pointer;
   OrderAt: PtrUInt; Symmetric: Boolean);
 var
@@ -52,6 +99,9 @@ begin
     SN := Sector;
     CS := 1;
   end
+  {$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_DIFS)}
+  else if Order > 0 then SectorSinCos(Sector, Sector / Order * PDouble(P)[1], SN, CS)
+  {$endif}
   else SinCosD(Sector / Order * PDouble(P)[1], SN, CS);
   NewY := y * CS + x * SN;
   // The parity check uses a 32-bit FIST, which returns an even value on overflow.
