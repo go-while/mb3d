@@ -857,7 +857,7 @@ procedure RMCalculateNormals(pMCTparas: PMCTparameter; var NN: Single);
 var itmp, iy, ix, SmoothN: Integer;
  //   bIR: LongBool;
     Noffset, NN2, NN1, dNN, dT2, dM, dS, dSG, StepSNorm: Double;
-    N, Vx, Vy, CT1: TVec3D;
+    N, Vx, Vy, CT1, GridZ, GridZY: TVec3D;
     sd: TLightSD;
 begin
     with pMCTparas^ do
@@ -888,19 +888,24 @@ begin
 {$else}
         StepSNorm := Noffset * 1.3333;
 {$endif}
+        // Keep the original Z, Y, X addition order and reuse each plane and row.
         for itmp := -2 to 2 do
+        begin
+          mCopyAddVecWeight(@GridZ, @CT1, @Vgrads[2], itmp * StepSNorm);
           for iy := -2 to 2 do
+          begin
+            mCopyAddVecWeight(@GridZY, @GridZ, @Vgrads[1], iy * StepSNorm);
             for ix := -2 to 2 do
             if (itmp or iy or ix) <> 0 then
             begin
-              mCopyAddVecWeight(@pIt3Dext.C1, @CT1, @Vgrads[2], itmp * StepSNorm);
-              mAddVecWeight(@pIt3Dext.C1, @Vgrads[1], iy * StepSNorm);
-              mAddVecWeight(@pIt3Dext.C1, @Vgrads[0], ix * StepSNorm);
+              mCopyAddVecWeight(@pIt3Dext.C1, @GridZY, @Vgrads[0], ix * StepSNorm);
               dT2 := CalcDE(pIt3Dext, pMCTparas);
               if itmp <> 0 then N[2] := N[2] + dT2 / itmp;
               if iy <> 0 then N[1] := N[1] + dT2 / iy;
               if ix <> 0 then N[0] := N[0] + dT2 / ix;
             end;
+          end;
+        end;
         ScaleVectorV(@N, 0.0075);
       end
       else
@@ -997,7 +1002,7 @@ procedure RMCalculateNormalsOnSmoothIt(pMCTparas: PMCTparameter; var NN: Single)
 var itmp, SmoothN, iy, ix: Integer;
     Noffset, NN2, NN1, StepSNorm: Double;
     dT2, dM, dS, dSG: Double;
-    N, CT1, Vx, Vy : TVec3D;
+    N, CT1, Vx, Vy, GridZ, GridZY : TVec3D;
 begin
     with pMCTparas^ do
     begin
@@ -1018,20 +1023,25 @@ begin
 {$else}
         StepSNorm := Noffset * 1.3333;
 {$endif}
+        // Keep the original Z, Y, X addition order and reuse each plane and row.
         for itmp := -2 to 2 do
+        begin
+          mCopyAddVecWeight(@GridZ, @CT1, @Vgrads[2], itmp * StepSNorm);
           for iy := -2 to 2 do
+          begin
+            mCopyAddVecWeight(@GridZY, @GridZ, @Vgrads[1], iy * StepSNorm);
             for ix := -2 to 2 do
             if (itmp or iy or ix) <> 0 then
             begin
-              mCopyAddVecWeight(@pIt3Dext.C1, @CT1, @Vgrads[2], itmp * StepSNorm);
-              mAddVecWeight(@pIt3Dext.C1, @Vgrads[1], iy * StepSNorm);
-              mAddVecWeight(@pIt3Dext.C1, @Vgrads[0], ix * StepSNorm);
+              mCopyAddVecWeight(@pIt3Dext.C1, @GridZY, @Vgrads[0], ix * StepSNorm);
               mMandFunction(@pIt3Dext.C1);
               dT2 := pIt3Dext.SmoothItD;
               if itmp <> 0 then N[2] := N[2] - dT2 / itmp;
               if iy <> 0 then N[1] := N[1] - dT2 / iy;
               if ix <> 0 then N[0] := N[0] - dT2 / ix;
             end;
+          end;
+        end;
         ScaleVectorV(@N, 0.0075);
       end
       else

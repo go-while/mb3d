@@ -2,6 +2,7 @@
 
 ## Unreleased · RC.3 renderer
 
+- Reuse intermediate coordinates at normal smoothing level 8 while keeping all 124 neighboring samples in the same order.
 - In the Win64 analytical DE loop, call Amazing Surf directly when it occupies the only slot and runs once per cycle. The existing `MB3D_GENERIC_BOX_DRIVER` switch also selects the full hybrid loop for this case.
 - Reuse sine and cosine results for repeated polygon angles in the Win64 polygon operators, KnotsIFS and PolyPyraIFS. Define `MB3D_PORTABLE_DIFS` to use the original calculations.
 - Keep the lighting and formula windows hidden during Win64 command-line renders. This skips building the formula menus at startup.
