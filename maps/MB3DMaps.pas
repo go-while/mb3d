@@ -523,18 +523,38 @@ end;
 function CalcVolumeMapSync(Header: TPMandHeader10; LVals: TPLightVals): LongBool;
 var Params: TMCTparameter;
     Stats: TCalcThreadStats;
-    It: TIteration3Dext;
+    Threads: array of TCalcVolumetricLightMapThread;
+    x, ThreadCount: Integer;
 begin
     MCalcStop := False;
     Stats := Default(TCalcThreadStats);
     Stats.pLBcalcStop := @MCalcStop;
     if not PrepareVolumeMap(Header, LVals, @Stats, Params) then Exit(False);
-    Params.iThreadId := 1;
-    Params.iThreadCount := 1;
-    Stats.iTotalThreadCount := 1;
-    Stats.CTrecords[1].isActive := 1;
-    It := Default(TIteration3Dext);
-    CalculateVolumeRows(Params, It);
+    ThreadCount := Max(1, Min(Mand3DForm.UpDown3.Position, VolumeLightMap.CubeSize));
+    SetLength(Threads, ThreadCount);
+    for x := 0 to ThreadCount - 1 do
+    try
+      Threads[x] := TCalcVolumetricLightMapThread.Create(True);
+    except
+      ThreadCount := x;
+      Break;
+    end;
+    if ThreadCount = 0 then Exit(False);
+    Stats.iTotalThreadCount := ThreadCount;
+    Params.iThreadCount := ThreadCount;
+    for x := 0 to ThreadCount - 1 do
+    begin
+      Params.iThreadId := x + 1;
+      Threads[x].MCTparas := Params;
+      Stats.CTrecords[x + 1].isActive := 1;
+    end;
+    for x := 0 to ThreadCount - 1 do Threads[x].Start;
+    for x := 0 to ThreadCount - 1 do
+    begin
+      Threads[x].WaitFor;
+      Threads[x].Free;
+    end;
+    // A worker that fails or gives up sets MCalcStop.
     Result := not MCalcStop;
 end;
 

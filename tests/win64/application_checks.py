@@ -98,7 +98,9 @@ def check_volume(folder):
     position = render(2, "positional")
     check(position == render(2, "positional-four", 4), "volume worker count")
     check(position != direct, "missing positional light")
-    check(render(1, "directional") != direct, "missing directional light")
+    directional = render(1, "directional")
+    check(directional == render(1, "directional-four", 4), "directional volume worker count")
+    check(directional != direct, "missing directional light")
     render(3, "off-light", reject=True)
     data[660:692] = data[500:532]  # light 6 enabled, distinct from a missing light 7
     render(6, "sixth-light")
