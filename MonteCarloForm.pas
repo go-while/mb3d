@@ -1283,17 +1283,21 @@ end;
 procedure TMCForm.StopRendering;
 var i, minY: Integer;
 begin
-  if bGotZeroCounts then MCparas.iCalcTime := (GetTickCount - MCctstats.cCalcTime) div 100
-  else Inc(MCparas.iCalcTime, (GetTickCount - MCctstats.cCalcTime) div 100);
-  minY := MCparas.Height - 1;
-  for i := 1 to MCctstats.iTotalThreadCount do
-    minY := Min(minY, MCctstats.CTrecords[i].iActualYpos);
-  MCparas.MClastY := minY;
-  if minY = 0 then MCparas.bSSAO24BorderMirrorSize := 0 else
+  // Before the first worker starts, MCctstats still describes the previous run.
+  if not FStartingCalc then
   begin
-    PSingle(@MCparas.TilingOptions)^ := AvrgSqrNoise;   //used as OldAvrgSqrNoise
-    PSingle(@MCparas.iReflectsCalcTime)^ := AvrgRCount; //used as OldAvrgRayCount
-    MCparas.bSSAO24BorderMirrorSize := 1;
+    if bGotZeroCounts then MCparas.iCalcTime := (GetTickCount - MCctstats.cCalcTime) div 100
+    else Inc(MCparas.iCalcTime, (GetTickCount - MCctstats.cCalcTime) div 100);
+    minY := MCparas.Height - 1;
+    for i := 1 to MCctstats.iTotalThreadCount do
+      minY := Min(minY, MCctstats.CTrecords[i].iActualYpos);
+    MCparas.MClastY := minY;
+    if minY = 0 then MCparas.bSSAO24BorderMirrorSize := 0 else
+    begin
+      PSingle(@MCparas.TilingOptions)^ := AvrgSqrNoise;   //used as OldAvrgSqrNoise
+      PSingle(@MCparas.iReflectsCalcTime)^ := AvrgRCount; //used as OldAvrgRayCount
+      MCparas.bSSAO24BorderMirrorSize := 1;
+    end;
   end;
   MCCalcStop := True;
   ProgressBar1.Visible := False;
