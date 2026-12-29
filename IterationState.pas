@@ -103,13 +103,78 @@ begin
   Light.Zpos := Depth shr 8;
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_MAPS)}
+{$define MB3D_SSE2_MAPS}
+{$push}
+{$asmmode intel}
+procedure FilterMapRow(Row: PtrInt; Columns: Pointer; Weights, Dest: PSingle;
+  BytesPerPixel: Integer); assembler; nostackframe;
+asm
+  // Win64: RCX is the row, RDX the byte offsets, R8 the normalized
+  // weights and R9 the output. Only volatile registers are used.
+  mov rax, [rdx]
+  mov r10, [rdx+8]
+  mov r11, [rdx+16]
+  mov rdx, [rdx+24]
+  pxor xmm4, xmm4
+  movd xmm0, dword ptr [rcx+rax]
+  movd xmm1, dword ptr [rcx+r10]
+  movd xmm2, dword ptr [rcx+r11]
+  movd xmm3, dword ptr [rcx+rdx]
+  cmp dword ptr [rsp+40], 6
+  je @words
+  punpcklbw xmm0, xmm4
+  punpcklbw xmm1, xmm4
+  punpcklbw xmm2, xmm4
+  punpcklbw xmm3, xmm4
+  jmp @convert
+@words:
+  // The last 48-bit pixel has no spare word for an eight-byte load.
+  pinsrw xmm0, word ptr [rcx+rax+4], 2
+  pinsrw xmm1, word ptr [rcx+r10+4], 2
+  pinsrw xmm2, word ptr [rcx+r11+4], 2
+  pinsrw xmm3, word ptr [rcx+rdx+4], 2
+@convert:
+  punpcklwd xmm0, xmm4
+  punpcklwd xmm1, xmm4
+  punpcklwd xmm2, xmm4
+  punpcklwd xmm3, xmm4
+  cvtdq2ps xmm0, xmm0
+  cvtdq2ps xmm1, xmm1
+  cvtdq2ps xmm2, xmm2
+  cvtdq2ps xmm3, xmm3
+  movups xmm4, [r8]
+  movaps xmm5, xmm4
+  shufps xmm5, xmm5, $00
+  mulps xmm0, xmm5
+  movaps xmm5, xmm4
+  shufps xmm5, xmm5, $AA
+  mulps xmm2, xmm5
+  movaps xmm5, xmm4
+  shufps xmm5, xmm5, $55
+  mulps xmm1, xmm5
+  shufps xmm4, xmm4, $FF
+  mulps xmm3, xmm4
+  addps xmm0, xmm2
+  addps xmm1, xmm3
+  addps xmm0, xmm1
+  shufps xmm0, xmm0, $C6  // BGR to RGB
+  movups [r9], xmm0
+end;
+{$pop}
+{$endif}
+
 function SampleIterationMap(X, Y: Double; Map: TPLightMap): TVec3D;
 var
   I, J, C, Xi, Yi, Column, BytesPerPixel: Integer;
-  Row, Pixel, Stride: PtrInt;
+  Row, Stride: PtrInt;
   Columns: array[0..3] of PtrInt;
   XWeights, YWeights: TSVec;
-  Values, Rows: T4SVec;
+  Rows: T4SVec;
+  {$ifndef MB3D_SSE2_MAPS}
+  Pixel: PtrInt;
+  Values: T4SVec;
+  {$endif}
   Normalize: Single;
   YFactor: array[0..3] of Double;
 begin
@@ -149,6 +214,9 @@ begin
     for J := 0 to 3 do
     begin
       Row := iLMstart + Stride * Yi;
+      {$ifdef MB3D_SSE2_MAPS}
+      FilterMapRow(Row, @Columns[0], @XWeights[0], @Rows[J,0], BytesPerPixel);
+      {$else}
       for I := 0 to 3 do
       begin
         Pixel := Row + Columns[I];
@@ -160,6 +228,7 @@ begin
       end;
       for C := 0 to 2 do
         Rows[J,C] := (Values[0,C] + Values[2,C]) + (Values[1,C] + Values[3,C]);
+      {$endif}
       Inc(Yi);
       if Yi = LMHeight then Yi := 0;
     end;

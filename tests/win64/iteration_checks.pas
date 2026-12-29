@@ -216,6 +216,77 @@ begin
   Check((L.NormalZ = -114) and (L.Shadow = $A55A), 'adjacent light fields');
 end;
 
+{$ifdef WIN64}
+procedure CheckMapPrecision;
+const
+  Width = 7;
+  Height = 5;
+var
+  Map: TLightMap;
+  // Offset by one so neither format can rely on aligned loads.
+  Data: array[0..Height * (Width + 1) * 6] of Byte;
+  Format, Bpp, I, J, C, X, Y, Col, Row, Index, Sample: Integer;
+  U, V, Expected: Double;
+  XW, YW, Products, Rows: TSVec;
+  Factors: array[0..3] of Double;
+  Norm: Single;
+  Actual: TVec3D;
+begin
+  Map := Default(TLightMap);
+  Map.LMWidth := Width;
+  Map.LMHeight := Height;
+  Map.iLMstart := PtrInt(@Data[1]);
+  for Format := 0 to 1 do
+  begin
+    Map.iMapType := Format;
+    Bpp := 4 + Format * 2;
+    if Format = 0 then Norm := s1d255 else Norm := 1 / 65535;
+    for Y := 0 to Height - 1 do
+      for X := 0 to Width do
+        for I := 0 to Bpp - 1 do
+          Data[1 + (Y * (Width + 1) + X) * Bpp + I] :=
+            (X mod Width * 179 + Y * 113 + I * 71 + 255) and 255;
+    for Y := 0 to Height * 4 do
+      for X := 0 to Width * 4 do
+      begin
+        U := X * 0.25;
+        V := Y * 0.25;
+        Actual := SampleIterationMap(U, V, @Map);
+        XW := MakeSplineCoeff(Frac(U));
+        YW := MakeSplineCoeff(Frac(V));
+        for I := 0 to 3 do
+        begin
+          XW[I] := XW[I] * Norm;
+          Factors[I] := YW[I];
+        end;
+        for C := 0 to 2 do
+        begin
+          for J := 0 to 3 do
+          begin
+            Row := (Y div 4 + J + Height - 1) mod Height;
+            for I := 0 to 3 do
+            begin
+              Col := (X div 4 + I + Width - 1) mod Width;
+              Index := 1 + (Row * (Width + 1) + Col) * Bpp;
+              if Format = 0 then Sample := Data[Index + 2 - C]
+              else
+              begin
+                Inc(Index, 2 * (2 - C));
+                Sample := Data[Index] + 256 * Data[Index + 1];
+              end;
+              Products[I] := Sample * XW[I];
+            end;
+            Rows[J] := (Products[0] + Products[2]) + (Products[1] + Products[3]);
+          end;
+          Expected := Rows[0] * Factors[0] + Rows[1] * Factors[1] +
+                      Rows[2] * Factors[2] + Rows[3] * Factors[3];
+          Check(Actual[C] = Expected, 'unaligned map filter and wrapped edges');
+        end;
+      end;
+  end;
+end;
+{$endif}
+
 procedure CheckMap;
 var
   Map: TLightMap;
@@ -256,5 +327,6 @@ begin
   CheckRows;
   CheckDepth;
   CheckMap;
+  {$ifdef WIN64}CheckMapPrecision;{$endif}
   WriteLn('PASS iteration callbacks, rows, depth and maps, pointer bytes=', SizeOf(Pointer));
 end.
