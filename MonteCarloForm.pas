@@ -1331,8 +1331,8 @@ procedure TMCForm.Button2Click(Sender: TObject);  //start/stop rendering
 begin
     if Button2.Caption = 'Stop rendering' then    //todo: save lastY if noZeroCounts to start nexttime
     begin
-      EndBatch;
       StopRendering;
+      EndBatch; //may wait for a network share
     end
     else
     begin
@@ -1354,28 +1354,27 @@ begin
   end;
 end;
 
-function FileSize(const AFilename:String): Int64;
-var
-  Info: TWin32FileAttributeData;
-begin
-  Result := -1;
-  if not GetFileAttributesExW(PWideChar(UTF8Decode(AFileName)), GetFileExInfoStandard, @Info) then
-    exit;
-  Result := Int64(Info.nFileSizeLow) or Int64(Info.nFileSizeHigh shl 32);
-end;
-
 procedure TMCForm.EndBatch;
 var
   Claim: String;
+  ClaimW: UnicodeString;
+  Info: TWin32FileAttributeData;
 begin
   FInsideBatch := False;
   Claim := FBatchClaim;
   FBatchClaim := '';
+  if Claim = '' then Exit;
   // Network rendering skips every frame whose output file exists.
   // Remove our claim if the frame was not saved.
-  if (Claim <> '') and (FileSize(Claim) = 0) and
-      not Windows.DeleteFileW(PWideChar(UTF8Decode(Claim))) and not Application.Terminated then
-    Mand3DForm.OutMessage('Cannot remove the empty file ' + Claim);
+  ClaimW := UTF8Decode(Claim);
+  if GetFileAttributesExW(PWideChar(ClaimW), GetFileExInfoStandard, @Info) then begin
+    if (Info.nFileSizeLow or Info.nFileSizeHigh) <> 0 then Exit;
+    if Windows.DeleteFileW(PWideChar(ClaimW)) then Exit;
+  end;
+  // Any other error can mean that the share is not available and the claim is still there.
+  if (GetLastError = ERROR_FILE_NOT_FOUND) or Application.Terminated then Exit;
+  Mand3DForm.OutMessage('Cannot remove the reserved file ' + Claim +
+    '. If it is still there and empty, delete it before you render this frame again.');
 end;
 
 procedure TMCForm.BatchOpenM3PSequenceBtnClick(Sender: TObject);
@@ -1383,6 +1382,17 @@ var
   I, J, AddedCount, OldSize: Integer;
   HasFile: Boolean;
   BatchEntry: TBatchEntry;
+
+
+  function FileSize(const AFilename:String): Int64;
+  var
+    Info: TWin32FileAttributeData;
+  begin
+    Result := -1;
+    if not GetFileAttributesExW(PWideChar(UTF8Decode(AFileName)), GetFileExInfoStandard, @Info) then
+      exit;
+    Result := Int64(Info.nFileSizeLow) or Int64(Info.nFileSizeHigh shl 32);
+  end;
 
 begin
   if (not FInsideBatch) and OpenDialog1.Execute then begin
