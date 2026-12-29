@@ -44,7 +44,15 @@ var
 begin
   Order := OptionI(P, OrderAt);
   Sector := NearestIFS(Angle * PDouble(P)[0] * Order);
-  SinCosD(Sector / Order * PDouble(P)[1], SN, CS);
+  // All stock callers use a positive turn constant. For positive orders
+  // the central sector keeps its signed zero through division and sine.
+  // Keep the products below even at zero for signed axes and infinities.
+  if (Sector = 0) and (Order > 0) then
+  begin
+    SN := Sector;
+    CS := 1;
+  end
+  else SinCosD(Sector / Order * PDouble(P)[1], SN, CS);
   NewY := y * CS + x * SN;
   // The parity check uses a 32-bit FIST, which returns an even value on overflow.
   if Symmetric and not ((Sector >= Low(Integer)) and (Sector <= High(Integer)) and

@@ -311,6 +311,12 @@ begin
     PDouble(PByte(It.PVar) - 24)^ := 7;
     HybridCubeDE(It.x, It.y, It.z, It.w, @It.C1);
     Check((It.x = 4) and (It.w = 9), 'box minimum radius equality');
+    SetPoint(0.5, 0, 0);
+    HybridCube(It.x, It.y, It.z, It.w, @It.C1);
+    Check((It.x = 4) and (It.w = 1.125), 'numeric box keeps derivative');
+    SetPoint(0.25, 0, 0);
+    HybridCubeDE(It.x, It.y, It.z, It.x, @It.C1);
+    Check((It.x = 12.25) and (It.w = 1.125), 'box derivative aliases X');
     // Each small square is below half an ulp at 0.25. Adding Z and Y
     // first advances the radius by one ulp, changing the derivative.
     SetPoint(0.5, 5/1073741824, -5/1073741824);

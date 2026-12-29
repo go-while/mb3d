@@ -192,17 +192,7 @@ begin
   end;
 end;
 
-procedure HybridCube(var x, y, z, w: Double; PIteration3D: TPIteration3D);
-begin
-  BoxStep(x, y, z, nil, PIteration3D);
-end;
-
 {$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_FOLD)}
-procedure PortableCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D);
-begin
-  BoxStep(x, y, z, @w, PIteration3D);
-end;
-
 const
   CubeAbs: array[0..1] of QWord = ($7FFFFFFFFFFFFFFF, $7FFFFFFFFFFFFFFF);
   CubeLarge: array[0..1] of Double = (LargeFold, LargeFold);
@@ -210,10 +200,10 @@ const
 
 {$push}
 {$asmmode intel}
-procedure HybridCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D); assembler; nostackframe;
+procedure PackedBoxStep(var x, y, z: Double; WAddr: PDouble; It: TPIteration3D); assembler; nostackframe;
 asm
-  // Win64 leaf. Only pack the renderer's x,y,z,w immediately before C1.
-  // Leave all five arguments intact for a tail jump to the original code.
+  // Win64 leaf. Only pack the renderer's coordinates immediately before C1.
+  // Leave all five arguments intact for a tail jump to BoxStep.
   mov rax,[rsp+40]
   lea r11,[rax-32]
   cmp rcx,r11
@@ -223,9 +213,6 @@ asm
   jne @Portable
   lea r11,[rax-16]
   cmp r8,r11
-  jne @Portable
-  lea r11,[rax-8]
-  cmp r9,r11
   jne @Portable
   mov r10,[rax+TIteration3D.PVar]
   // Keep the sequential stores of BoxStep if options overlap the vector.
@@ -293,9 +280,17 @@ asm
 @Small:
   movsd xmm2,qword ptr [r10-24]
 @Scale:
+  // Check the optional derivative before the first store. A nonstandard
+  // WAddr may alias a coordinate, in which case BoxStep must do the fold.
+  test r9,r9
+  jz @Coords
+  lea r11,[rax-8]
+  cmp r9,r11
+  jne @Portable
   movsd xmm4,qword ptr [r9]
   mulsd xmm4,xmm2
   movsd qword ptr [r9],xmm4
+@Coords:
   unpcklpd xmm2,xmm2
   mulpd xmm3,xmm2
   movupd xmm5,[rax+TIteration3D.J1]
@@ -306,11 +301,28 @@ asm
   movsd qword ptr [r8],xmm0
   jmp @Done
 @Portable:
-  jmp PortableCubeDE
+  jmp BoxStep
 @Done:
+end;
+
+// Win64 passes var w as its address in R9. Regular hybrids leave w alone.
+procedure HybridCube(var x, y, z, w: Double; PIteration3D: TPIteration3D); assembler; nostackframe;
+asm
+  xor r9d,r9d
+  jmp PackedBoxStep
+end;
+
+procedure HybridCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D); assembler; nostackframe;
+asm
+  jmp PackedBoxStep
 end;
 {$pop}
 {$else}
+procedure HybridCube(var x, y, z, w: Double; PIteration3D: TPIteration3D);
+begin
+  BoxStep(x, y, z, nil, PIteration3D);
+end;
+
 procedure HybridCubeDE(var x, y, z, w: Double; PIteration3D: TPIteration3D);
 begin
   BoxStep(x, y, z, @w, PIteration3D);
@@ -822,10 +834,11 @@ begin
   HybridItIntPow2(x, y, z, w, PIteration3D);
 end;
 
-// UCOMISD sets carry for both a smaller distance and unordered operands.
+// Negate the ordered comparison to match UCOMISD's carry flag. Either
+// NaN counts as below, but equal distances keep the previous winner.
 function DIFSBelow(A, B: Double): Boolean; inline;
 begin
-  Result := IsNaN(A) or IsNaN(B) or (A < B);
+  Result := not (A >= B);
 end;
 
 // Keep loop locals outside the caller's try/finally for FPC register allocation.
@@ -833,6 +846,7 @@ procedure HybridIFSLoop(PIteration3D: TPIteration3D; InitVectors: Boolean);
 var
   n, Remaining, LastWrap, InsideBits: Integer;
   Distance: Double;
+  Step: ThybridIteration2;
 begin
   with ExtIteration(PIteration3D)^ do
   begin
@@ -853,11 +867,14 @@ begin
         end;
         Remaining := nHybrid[n] and $7FFFFFFF;
       end;
-      if not Assigned(fHybrid[n]) then
+      // Check and call the same pointer. Reload the slot on each repeat
+      // because the callback has access to the entire iteration record.
+      Step := fHybrid[n];
+      if not Assigned(Step) then
         raise Exception.Create('Missing dIFS callback');
       // The i386 driver passes the slot variable base in EDI.
       PVar := fHPVar[n];
-      fHybrid[n](x, y, z, w, PIteration3D);
+      Step(x, y, z, w, PIteration3D);
       Dec(Remaining);
       if nHybrid[n] < 0 then Continue;
 

@@ -689,5 +689,11 @@ begin
   Prepare;
   It.RStopD := NaN;
   Run(False, 1, 1, 8, 11);
+  // A tie with the stop distance must continue. A later unordered
+  // distance wins even after a finite minimum.
+  Prepare;
+  It.RStopD := Samples[1];
+  Samples[2] := NaN;
+  Run(True, 2, 2, NaN, 12);
   WriteLn('PASS portable dIFS drivers, pointer bytes=', SizeOf(Pointer));
 end.
