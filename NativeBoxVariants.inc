@@ -36,6 +36,31 @@ begin
   @FoldReady:
     mov rcx,x; mov rdx,y; mov r8,z; mov r9,w
     mov rax,It; mov r10,[rax+TIteration3D.PVar]
+    {$ifndef MB3D_GENERIC_PLATINUM}
+    // PlatinumB with four identity rotations (e.g. Hydra). Check the
+    // variant first since AmazingBox2 packs only two angles.
+    cmp FullPoint,0; jne @Rotated
+    cmp OnlyX,0; jne @Rotated
+    mov rax,[r10-116]; or rax,[r10-132]
+    or rax,[r10-148]; or rax,[r10-164]; jnz @Rotated
+    mov rax,$3FF0000000000000
+    cmp [r10-124],rax; jne @Rotated
+    cmp [r10-140],rax; jne @Rotated
+    cmp [r10-156],rax; jne @Rotated
+    cmp [r10-172],rax; jne @Rotated
+    // Zero products can propagate nonfinite inputs across axes.
+    mov eax,[rcx+4]; and eax,$7FF00000; cmp eax,$7FF00000; je @Rotated
+    mov eax,[rdx+4]; and eax,$7FF00000; cmp eax,$7FF00000; je @Rotated
+    mov eax,[r8+4]; and eax,$7FF00000; cmp eax,$7FF00000; je @Rotated
+    mov eax,[r10-36]; and eax,$7FF00000; cmp eax,$7FF00000; je @Rotated
+    // The projected Doubles are the original coordinates up to the
+    // sign of zero. The fold gives +0 for either zero at CW $027F.
+    fld qword ptr [rcx]
+    fld st(0); fsub qword ptr [r10-40]; fabs; fadd st(0),st(1)
+    fxch st(1); fadd qword ptr [r10-40]; fabs; fsubrp st(1),st(0)
+    fld qword ptr [rdx]; jmp @FoldY
+  @Rotated:
+    {$endif}
     lea r11,[r10-116]
     mov eax,2
     fld qword ptr [rcx]; fld qword ptr [rdx]; fld qword ptr [r8]

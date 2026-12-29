@@ -410,6 +410,25 @@ begin
       if I = 0 then Move(It.x, Expected, SizeOf(Expected))
       else Check(CompareMem(@It.x, @Expected, SizeOf(Expected)), Name + ' xyzw bits');
     end;
+    if Name = 'ABoxPlatinumB' then
+    begin
+      // Hydra's identity fold angles and nontrivial final rotation.
+      // A negative zero sine forces the original projection path.
+      Values[0] := 0.9999999999999991; Values[1] := 7.216381897427737e-17;
+      Values[2] := 0.996875; Values[3] := 14.75;
+      Values[4] := 0.75; Values[5] := 0.75;
+      FillCustomVBufWithVars(@CF, Values);
+      for I := 0 to 1 do
+      begin
+        It := Default(TIteration3Dext);
+        It.PVar := CF.pConstPointer16;
+        if I = 1 then PQWord(PByte(It.PVar) - 116)^ := QWord(1) shl 63;
+        It.x := 1.375; It.y := -0.417; It.z := 0.251; It.w := 1.125;
+        Apply(It.x, It.y, It.z, It.w, @It.C1);
+        if I = 0 then Move(It.x, Expected, SizeOf(Expected))
+        else Check(CompareMem(@It.x, @Expected, SizeOf(Expected)), Name + ' Hydra xyzw bits');
+      end;
+    end;
   finally
     asm
       fnclex
