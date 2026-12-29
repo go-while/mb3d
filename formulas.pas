@@ -170,7 +170,8 @@ const  cs05: Single = 0.5;
 
 implementation
 
-uses Math, DivUtils, LightAdjust, Math3D, SysUtils;
+uses Math, DivUtils, LightAdjust, Math3D, SysUtils
+  {$IFDEF WIN64}, NativeFormulas{$ENDIF};
 
 // The public callbacks receive a pointer to C1 inside TIteration3Dext.
 function ExtIteration(It: TPIteration3D): TPIteration3Dext; inline;
@@ -3832,14 +3833,27 @@ begin
       StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
       {$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_GENERIC_BOX_DRIVER)}
-      // Only the built-in box is known to leave the schedule and PVar
-      // untouched. With one visit per cycle it always enters with bTmp=1.
+      // These two callbacks leave the schedule and PVar untouched.
+      // With one visit per cycle they always enter with bTmp=1.
       if (n = EndTo) and (n = iRepeatFrom) and (nHybrid[n] = 1) and
          (@fHybrid[n] = @HybridCubeDE) then
       begin
         repeat
           Rold := Rout;
           HybridCubeDE(x, y, z, w, PIteration3D);
+          Inc(ItResultI);
+          Rout := x * x + y * y + z * z;
+          if Rout < OTrap then OTrap := Rout;
+        until (ItResultI >= maxIt) or (Rout > RStop);
+        bTmp := 0;
+      end
+      else
+      if (n = EndTo) and (n = iRepeatFrom) and (nHybrid[n] = 1) and
+         (@fHybrid[n] = @NativeAmazingSurf) then
+      begin
+        repeat
+          Rold := Rout;
+          NativeAmazingSurf(x, y, z, w, PIteration3D);
           Inc(ItResultI);
           Rout := x * x + y * y + z * z;
           if Rout < OTrap then OTrap := Rout;

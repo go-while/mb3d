@@ -15,6 +15,7 @@ type
   end;
   PNativeFormula = ^TNativeFormula;
 
+procedure NativeAmazingSurf(var X, Y, Z, W: Double; It: TPIteration3D);
 procedure NativePlaneTest(var X, Y, Z, W: Double; It: TPIteration3D);
 
 // Only installed files with the exact stock contents can select a callback.
