@@ -28,6 +28,7 @@ function ShortFloatToStr(sf: ShortFloat): String;
 function PhysikMemAvail: Int64;
 procedure Delay(Milliseconds: Integer);
 function getHiQmillis: Double;
+function MessagesDue: Boolean;
 function UpCaseN(s: String; n: Integer): String;
 function SwapColor(C: Cardinal): Cardinal;
 function StrSecondWord(S: String): String;
@@ -1114,6 +1115,26 @@ begin
     CloseHandle(Event);
   end;
 end;  }
+
+{$ifdef WIN64}
+var LastMessages: QWord = 0;
+{$endif}
+
+// For loops on the main thread. Handling window messages costs far more than
+// one step of such a loop, so do it at most every 30 ms.
+function MessagesDue: Boolean;
+{$ifdef WIN64}
+var Ticks: QWord;
+begin
+    Ticks := GetTickCount64;
+    Result := Ticks - LastMessages >= 30;
+    if Result then LastMessages := Ticks;
+end;
+{$else}
+begin
+    Result := True;
+end;
+{$endif}
 
 procedure Delay(Milliseconds: Integer);
 var

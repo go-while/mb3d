@@ -344,7 +344,7 @@ begin
 {$else}
       for y := 0 to MHeight - 1 do
       begin
-        Application.ProcessMessages;
+        if MessagesDue then Application.ProcessMessages;
         SmoothWordLine(PATlevel[ATl - 1], PATlevel[ATl + 1], y * MWidth, MWidth - 1, iStep, 1, True);
       end;
       Application.ProcessMessages;

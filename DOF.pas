@@ -179,8 +179,11 @@ begin
         for y := 0 to Height - 1 do
         begin
           colSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(DoFrec.SLoffset) * y);
-          if DoFrec.Verbose then Mand3DForm.ProgressBar1.Position := y;
-          Application.ProcessMessages;
+          if MessagesDue then
+          begin
+            if DoFrec.Verbose then Mand3DForm.ProgressBar1.Position := y;
+            Application.ProcessMessages;
+          end;
           if MCalcStop then Exit;
           for x := 1 to Width do
           begin
@@ -401,7 +404,7 @@ begin
         pSI := @List[0];
         for i := 1 to Width * Height do
         begin
-          if (i and 63) = 63 then
+          if ((i and 63) = 63) and MessagesDue then
           begin
             if DoFrec.Verbose then
               PostMessage(Mand3DForm.Handle, WM_ThreadReady, i div Width, 67);
