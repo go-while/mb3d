@@ -834,12 +834,20 @@ begin
   HybridItIntPow2(x, y, z, w, PIteration3D);
 end;
 
-// Negate the ordered comparison to match UCOMISD's carry flag. Either
-// NaN counts as below, but equal distances keep the previous winner.
+// The original driver branches on carry, including unordered operands.
+// FPC 3.2.2 can fold "not (A >= B)" into an ordered less-than instead.
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_DIFS)}
+function DIFSBelow(A, B: Double): Boolean; assembler; nostackframe;
+asm
+  ucomisd xmm0,xmm1
+  setb al
+end;
+{$else}
 function DIFSBelow(A, B: Double): Boolean; inline;
 begin
-  Result := not (A >= B);
+  Result := IsNaN(A) or IsNaN(B) or (A < B);
 end;
+{$endif}
 
 // Keep loop locals outside the caller's try/finally for FPC register allocation.
 procedure HybridIFSLoop(PIteration3D: TPIteration3D; InitVectors: Boolean);
