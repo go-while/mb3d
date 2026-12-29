@@ -5,6 +5,7 @@
 - Sort the three Menger3 coordinates with SSE2 when they are contiguous. The portable rotation switch also selects the original comparisons.
 - Inline both axis folds in Amazing Surf 2 so the compiler can use a constant mask for each axis.
 - Shorten the wait after 15-bit and 24-bit screen-space ambient occlusion passes on Win64. The completion timer checks again after 5 ms when all workers have finished.
+- Copy and clear short vectors directly instead of through the generic memory routines. Define `MB3D_PORTABLE_COPY` for the Pascal versions.
 - Combine scale, translation and rotation for stock `transformIFS` with SSE2. Define `MB3D_PORTABLE_ROTATE` for the scalar transform.
 - Reuse sine and cosine results per worker for repeated polygon angles with matching x87 settings. Define `MB3D_PORTABLE_DIFS` to disable reuse.
 - Give the next image row to the worker that is ready instead of a fixed share per worker. This applies to the main render, hard shadows, DEAO and reflections on Win64. Random sampling noise can fall differently, as it already does between runs. Define `MB3D_STATIC_ROWS` for the previous split.

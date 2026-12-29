@@ -142,6 +142,39 @@ begin
     Result[3] := d;
 end;
 
+{$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_COPY)}
+{$push}
+{$asmmode intel}
+// These run several times per ray step. The generic Move and FillChar cost
+// more than the few words they handle. All inputs are read before any store,
+// so overlapping vectors copy as with Move. Eight-byte loads match the
+// preceding Double stores.
+procedure ClearSVec(var sv: TSVec); assembler; nostackframe;
+asm
+  xor eax,eax
+  mov [rcx],rax
+  mov [rcx+8],rax
+end;
+
+procedure ClearDVec(var dv: TVec3D); assembler; nostackframe;
+asm
+  xor eax,eax
+  mov [rcx],rax
+  mov [rcx+8],rax
+  mov [rcx+16],rax
+end;
+
+procedure mCopyVec(Vd, Vs: TPVec3D); assembler; nostackframe;
+asm
+  mov rax,[rdx]
+  mov r8,[rdx+8]
+  mov r9,[rdx+16]
+  mov [rcx],rax
+  mov [rcx+8],r8
+  mov [rcx+16],r9
+end;
+{$pop}
+{$else}
 procedure ClearSVec(var sv: TSVec);
 begin
     FillChar(sv, SizeOf(sv), 0);
@@ -151,6 +184,12 @@ procedure ClearDVec(var dv: TVec3D);
 begin
     FillChar(dv, SizeOf(dv), 0);
 end;
+
+procedure mCopyVec(Vd, Vs: TPVec3D);
+begin
+    Move(Vs^, Vd^, SizeOf(TVec3D));
+end;
+{$endif}
 
 { TSVec carries RGB or XYZ, sometimes with a fourth component. Match the
   SSE path for four-lane operations. In-place XYZ operations leave W alone. }
@@ -531,11 +570,6 @@ var t: TVec3D;
 begin
     for i := 0 to 2 do t[i] := V2[i] + W * V3[i];
     V1^ := t;
-end;
-
-procedure mCopyVec(Vd, Vs: TPVec3D);
-begin
-    Move(Vs^, Vd^, SizeOf(TVec3D));
 end;
 
 // The SSE2 dispatch variants finish reading their inputs before any stores.

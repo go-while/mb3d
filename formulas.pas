@@ -185,7 +185,11 @@ procedure StartFormulaOrbit(It: TPIteration3D); inline;
 begin
   It^.bFirstIt := 0;
   {$ifndef MB3D_I386_FORMULAS}
-  with ExtIteration(It)^ do FillChar(FormulaXMM, SizeOf(FormulaXMM), 0);
+  with ExtIteration(It)^ do
+  begin
+    FormulaXMM[0] := 0; FormulaXMM[1] := 0;
+    FormulaXMM[2] := 0; FormulaXMM[3] := 0;
+  end;
   {$endif}
 end;
 
