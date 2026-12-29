@@ -139,7 +139,11 @@ begin
     else Result := Low(Integer);
   end
   else Result := NearestIFS(Index);
+  {$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_DIFS)}
+  SectorSinCos(Result, Result / Order * K[1], SN, CS);
+  {$else}
   ShapeFoldSinCos(Result / Order * K[1], SN, CS);
+  {$endif}
   U := Extended(A) * CS - Extended(B) * SN;
   V := Extended(A) * SN + Extended(B) * CS;
 end;

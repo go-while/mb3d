@@ -2,6 +2,7 @@
 
 ## Unreleased · RC.3 renderer
 
+- Reuse sine and cosine results for repeated polygon angles in the Win64 polygon operators, KnotsIFS and PolyPyraIFS. Define `MB3D_PORTABLE_DIFS` to use the original calculations.
 - Keep the lighting and formula windows hidden during Win64 command-line renders. This skips building the formula menus at startup.
 - Skip a discarded noise calculation when loading, resuming or stopping a Monte Carlo render.
 - Release the network batch reservation if a Monte Carlo render fails to start, and ignore batch starts during a manual render.

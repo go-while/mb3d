@@ -193,7 +193,11 @@ begin
     else Side := Low(Integer);
     Sector := Side;
   end;
+  {$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_PORTABLE_DIFS)}
+  SectorSinCos(Sector, -Sector / Order * K[0] + Shift * K[1], SN, CS);
+  {$else}
   SinCosD(-Sector / Order * K[0] + Shift * K[1], SN, CS);
+  {$endif}
   // FSUBRP in all three formulas reverses the usual X component.
   A := y * SN - x * CS;
   if Kind = poNgon then
