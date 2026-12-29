@@ -364,6 +364,9 @@ begin
           begin
             if Verbose then Mand3DForm.ProgressBar1.Position := Job.Row;
             Application.ProcessMessages;
+            // Stop re-enables the controls. Join before another message can
+            // start a pass that clears MCalcStop and reuses the image.
+            if MCalcStop then Exit(False);
           end;
       finally
         // The workers use the buffers of the caller.
