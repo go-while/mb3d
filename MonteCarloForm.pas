@@ -1244,6 +1244,9 @@ begin
         Button3.Enabled := True;
         Button8.Enabled := True;
         Button9.Enabled := True;
+        // Without this a manual render could continue the failed batch entry.
+        FInsideBatch := False;
+        EnableBatchControls;
       end;
     end;
     if Started then
