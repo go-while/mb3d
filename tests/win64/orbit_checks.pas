@@ -430,15 +430,24 @@ end;
 procedure CheckEscape;
 var
   D, Smooth: Double;
+  General: TIteration3Dext;
+  GeneralD: Double;
 begin
   Prepare(4, [2.0, 0.5, 1.0]);
   It.DoJulia := False;
   It.C1 := 6.5;
   It.CalcSIT := True;
   It.maxIt := 12;
+  General := It;
   { 6.5 -> -2.5 -> 10.5 -> -10.5 -> 23.5, factors 2,8,2,2.
     The trap is the first step, and the escaping step contributes to w. }
   D := doHybridPasDE(@It.C1);
+  // An empty second slot forces the general loop with the same orbit.
+  General.EndTo := 1;
+  GeneralD := doHybridPasDE(@General.C1);
+  General.EndTo := 0;
+  Check((It.bTmp = 0) and CompareMem(@D, @GeneralD, SizeOf(D)) and
+    CompareMem(@It, @General, SizeOf(It)), 'single box matches general hybrid');
   Check((It.ItResultI = 4) and (It.x = 23.5) and (It.y = 0) and (It.z = 0),
     'escape count and position');
   Check((It.w = 64) and (D = 47/128), 'escape derivative and DE');

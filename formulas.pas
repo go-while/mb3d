@@ -3827,6 +3827,23 @@ begin
       end;
       StartFormulaOrbit(PIteration3D);
       ItResultI := 0;
+      {$if defined(CPUX86_64) and defined(WIN64) and not defined(MB3D_GENERIC_BOX_DRIVER)}
+      // Only the built-in box is known to leave the schedule and PVar
+      // untouched. With one visit per cycle it always enters with bTmp=1.
+      if (n = EndTo) and (n = iRepeatFrom) and (nHybrid[n] = 1) and
+         (@fHybrid[n] = @HybridCubeDE) then
+      begin
+        repeat
+          Rold := Rout;
+          HybridCubeDE(x, y, z, w, PIteration3D);
+          Inc(ItResultI);
+          Rout := x * x + y * y + z * z;
+          if Rout < OTrap then OTrap := Rout;
+        until (ItResultI >= maxIt) or (Rout > RStop);
+        bTmp := 0;
+      end
+      else
+      {$endif}
       repeat
         Rold := Rout;
         while btmp <= 0 do
