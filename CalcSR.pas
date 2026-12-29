@@ -819,7 +819,10 @@ begin
           if PCalcThreadStats.pLBcalcStop^ then Break;
         end;
         if PCalcThreadStats.pLBcalcStop^ then Break;
-        y := NextWorkRow(PCalcThreadStats, y, iThreadCount);
+        // A cut can use the preceding hit's DEoptionResult when deciding
+        // transparency for Only dIFS. Keep that worker's original row order.
+        if bCalcTrans and bOnlyDIFS then Inc(y, iThreadCount)
+        else y := NextWorkRow(PCalcThreadStats, y, iThreadCount);
       end;
     finally
       if not PCalcThreadStats.pLBcalcStop^ then
