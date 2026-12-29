@@ -27,7 +27,37 @@ procedure QuickSortInt(count: Integer; var List: array of TSortItem);
 
 implementation
 
-uses Forms, Controls, DivUtils, Mand, ImageProcess, Math, Math3D, Windows;
+uses Classes, SysUtils, Forms, Controls, DivUtils, Mand, ImageProcess, Math, Math3D, Windows;
+
+type
+  // Settings and buffers for the workers. Every worker goes through all source
+  // pixels in the same order but adds only to its own image rows, so each
+  // target pixel gets the same additions as from a single worker.
+  TDofJob = record
+    Items: TPSortItem;           // sorted source pixels, nil: forward spreading
+    RBuf, TranspBuf, ColBuf: PSingle;
+    colSL: PCardinal;
+    SLoffset, Width, Height, ThreadCount: Integer;
+    ZcMul, Zcorr: Double;
+    Zsharp, Ap, DEstopFactor, Rsub, maxR, SM: Single;
+    CSR: DWord;
+    Row: Integer;                // for the progress display
+    Aborted: LongBool;
+  end;
+  TPDofJob = ^TDofJob;
+  TDofThread = class(TThread)
+  public
+    Job: TPDofJob;
+    Id: Integer;
+  protected
+    procedure Execute; override;
+  end;
+
+// First row at or below ya that belongs to this worker.
+function FirstOwnRow(ya, y, Id, ThreadCount: Integer): Integer; inline;
+begin
+    Result := ya + (Id + ThreadCount - (y + ya) mod ThreadCount) mod ThreadCount;
+end;
 
 {procedure doDOF(DoFrec: TDoFrec);  //New test: simulate many lightrays from cam to object/backgound on Zbuf, 1pass without buf..
 var x, y, xx, yy, r, r2, RayCount, RRowCount, RRays: Integer;                                        //-> color buf only
@@ -106,16 +136,260 @@ begin
     end;
 end;  }
 
+procedure SpreadForward(var Job: TDofJob; Id: Integer);
+var x, y, r, xa, ya, xe, ye, yy, xx, lp: Integer;
+    colSL2: PCardinal;
+    rgbSV: TSVec;
+    pS1, pS2, pS3, pS4, pS5, pS6: PSingle;
+    w, sw, sMs: Single;
+begin
+    with Job do
+    begin
+      pS1 := RBuf;
+      pS2 := TranspBuf;
+      pS3 := ColBuf;
+      for y := 0 to Height - 1 do
+      begin
+        colSL2 := PCardinal(PtrInt(colSL) + PtrInt(SLoffset) * y);
+        if Id = 0 then Job.Row := y;
+        if MCalcStop then
+        begin
+          Job.Aborted := True;
+          Exit;
+        end;
+        for x := 1 to Width do
+        begin
+          sMs := Sqr(Abs(pS1^) + 1);
+          rgbSV := ColToSVecNoScale(colSL2^);
+          sw := 0.5 / sMs;
+          r := Round(Abs(pS1^) + 0.5);
+          if r >= x then xa := 1 - x else xa := -r;
+          if r + x > Width then xe := Width - x else xe := r;
+          if r > y then ya := -y else ya := -r;
+          if r + y >= Height then ye := Height - y - 1 else ye := r;
+          yy := FirstOwnRow(ya, y, Id, ThreadCount);
+          while yy <= ye do
+          begin
+            lp  := (yy * Width + xa) * 4;
+            pS4 := PSingle(PtrInt(pS2) + lp);
+            pS5 := PSingle(PtrInt(pS3) + lp * 3);
+            pS6 := PSingle(PtrInt(pS1) + lp);
+            for xx := xa to xe do
+            begin
+              w := sMs - Sqr(xx) - Sqr(yy);
+              if w > 0 then
+              begin
+                if w > 1 then w := 1;
+                if pS6^ >= pS1^ then w := w * sw
+                                else w := w * sw * Abs(pS6^) * SM;
+                pS4^ := pS4^ + w;
+                {$ifdef WIN64}
+                // The fourth component is the red of the next pixel.
+                pS5[0] := pS5[0] + rgbSV[0] * w;
+                pS5[1] := pS5[1] + rgbSV[1] * w;
+                pS5[2] := pS5[2] + rgbSV[2] * w;
+                {$else}
+                AddSVecWeightS(TPSVec(pS5), @rgbSV, w);
+                {$endif}
+              end;
+              Inc(pS4);
+              Inc(pS6);
+              Inc(pS5, 3);
+            end;
+            Inc(yy, ThreadCount);
+          end;
+          Inc(pS1);
+          Inc(pS2);
+          Inc(pS3, 3);
+          Inc(colSL2);
+        end;
+      end;
+    end;
+end;
+
+procedure SpreadSorted(var Job: TDofJob; Id: Integer);
+var x, y, r, xa, ya, xe, ye, yy, xx, i, ii, ims, iys: Integer;
+    w, sw, sMs, sRadius, st, dw: Single;
+    pS3, pST: PSingle;
+    colSL2: PCardinal;
+    pSI: TPSortItem;
+    bBG, bDescale: LongBool;
+    sRGB: TSVec;
+begin
+    with Job do
+    begin
+      sRGB[2] := 0;
+      pSI := Items;
+      for i := 1 to Width * Height do
+      begin
+        if (i and 63) = 63 then
+        begin
+          if Id = 0 then Job.Row := i div Width;
+          if MCalcStop then
+          begin
+            Job.Aborted := True;
+            Exit;
+          end;
+        end;
+        x := pSI^.wX;
+        y := pSI^.wY;
+        colSL2 := PCardinal(PtrInt(colSL) + PtrInt(y) * SLoffset + x * 4);
+        sRGB := ColToSVecNoScale(colSL2^);
+
+        w := (Sqr((8388352 - pSI^.iZ) * ZcMul + 1) - 1) * Zcorr;
+        sRadius := (w - Zsharp) * Ap / (1 + w * DEstopFactor);
+        bDescale := (sRadius < 0);
+        sRadius := Min0MaxCS(Abs(sRadius) - Rsub, maxR);    // if sRadius > 3 then use coarse grid..?
+
+        sMs := sRadius + 1;
+        ims := Trunc(sMs * sMs);
+        sw := 1 / (2.5 * sRadius * sRadius + 1);     //A=Pi*r*r -> alpha = 1 / (Pi*sMs)
+
+        bBG := (pSI^.iZ = -1);
+        r := Round(Abs(sRadius) + 0.5);
+        if r > x then xa := -x else xa := -r;
+        if r + x >= Width then xe := Width - x - 1 else xe := r;
+        if r > y then ya := -y else ya := -r;
+        if r + y >= Height then ye := Height - y - 1 else ye := r;
+        yy := FirstOwnRow(ya, y, Id, ThreadCount);
+        while yy <= ye do
+        begin
+          ii  := (y + yy) * Width + x + xa;
+          pS3 := ColBuf;
+          Inc(pS3, ii * 3);
+          pST := TranspBuf;
+          Inc(pST, ii);
+          iys := Sqr(yy);
+          for xx := xa to xe do
+          begin
+            ii := Sqr(xx) + iys;
+            if ii <= ims then
+            begin
+              w := sMs - Sqrt(ii);
+              if bDescale then dw := 1 - Sqr(0.8 * w / sMs);
+              if w > 1 then w := sw
+                       else w := w * sw;
+              if bDescale and (pST^ > dw) then
+              begin
+                dw := dw / pST^;
+                ScaleSVectorV(TPSVec(pS3), dw);
+                pST^ := pST^ * dw;
+              end;
+              if (not bBG) and ((w + pST^) > 1.01) then
+              begin
+                st := (1.01 - w) / pST^;
+                pS3^ := pS3^ * st + sRGB[0] * w;
+                Inc(pS3);
+                pS3^ := pS3^ * st + sRGB[1] * w;
+                Inc(pS3);
+                pS3^ := pS3^ * st + sRGB[2] * w;
+                Inc(pS3);
+                pST^ := 1.01;
+              end else begin
+                pS3^ := pS3^ + sRGB[0] * w;
+                Inc(pS3);
+                pS3^ := pS3^ + sRGB[1] * w;
+                Inc(pS3);
+                pS3^ := pS3^ + sRGB[2] * w;
+                Inc(pS3);
+                pST^ := pST^ + w;
+              end;
+            end
+            else Inc(pS3, 3);
+            Inc(pST);
+          end;
+          Inc(yy, ThreadCount);
+        end;
+        Inc(pSI);
+      end;
+    end;
+end;
+
+procedure SpreadPixels(var Job: TDofJob; Id: Integer);
+begin
+    if Job.Items = nil then SpreadForward(Job, Id) else SpreadSorted(Job, Id);
+end;
+
+procedure TDofThread.Execute;
+begin
+    {$ifdef WIN64}SetMXCSR(Job.CSR);{$endif}
+    SpreadPixels(Job^, Id);
+end;
+
+// Returns False if the calculation was stopped.
+function RunDofJob(var Job: TDofJob; Verbose: Boolean): Boolean;
+var Threads: array of TDofThread;
+    i, Count: Integer;
+    Error: String;
+begin
+    Job.Row := 0;
+    Job.Aborted := False;
+    Count := 1;
+    {$ifdef WIN64}
+    Job.CSR := GetMXCSR;
+    {$ifndef MB3D_SINGLE_DOF}
+    Count := Max(1, Min(Mand3DForm.UpDown3.Position, Job.Height));
+    {$endif}
+    {$endif}
+    SetLength(Threads, Count);
+    Job.ThreadCount := 0;
+    try
+      while Job.ThreadCount < Count do
+      begin
+        Threads[Job.ThreadCount] := TDofThread.Create(True);
+        Inc(Job.ThreadCount);
+      end;
+    except
+      // Go on with the workers that could be created.
+    end;
+    Error := '';
+    if Job.ThreadCount = 0 then
+    begin
+      Job.ThreadCount := 1;
+      SpreadPixels(Job, 0);
+    end
+    else
+    begin
+      Count := Job.ThreadCount;
+      for i := 0 to Count - 1 do
+      begin
+        Threads[i].Job := @Job;
+        Threads[i].Id := i;
+        Threads[i].Priority := cTPrio[Mand3DForm.ComboBox2.ItemIndex];
+        Threads[i].Start;
+      end;
+      try
+        for i := 0 to Count - 1 do
+          while WaitForSingleObject(Threads[i].Handle, 10) = WAIT_TIMEOUT do
+          begin
+            if Verbose then Mand3DForm.ProgressBar1.Position := Job.Row;
+            Application.ProcessMessages;
+          end;
+      finally
+        // The workers use the buffers of the caller.
+        for i := 0 to Count - 1 do
+        begin
+          Threads[i].WaitFor;
+          if Threads[i].FatalException is Exception then
+            Error := Exception(Threads[i].FatalException).Message;
+          Threads[i].Free;
+        end;
+      end;
+    end;
+    if Error <> '' then raise Exception.Create(Error);
+    Result := not (Job.Aborted or MCalcStop);
+end;
+
                                      //forward trafo, add spreaded pixel to buf, to nearer pixel downweighted with respect to nearer focus or not at all?
 procedure doDOF(DoFrec: TDoFrec);
-var x, y, r, xa, ya, xe, ye, yy, xx, lp: Integer;
+var x, y, lp: Integer;
     SL2: TPSiLight5;
     colSL2: PCardinal;
     Zcorr, ZcMul, ZZstmitDif: Double;
-    rgbSV: TSVec;
     RBuf, TranspBuf, ColBuf: array of Single;
-    pS1, pS2, pS3, pS4, pS5, pS6: PSingle;
-    SM, w, sw, sMs, sRadius, sMaxR, Ap, DEstopFactor, Zsharp, Rsub: Single;
+    pS1, pS2, pS3: PSingle;
+    SM, w, sw, sMs, sMaxR, Ap, DEstopFactor, Zsharp, Rsub: Single;
+    Job: TDofJob;
 begin
     try
       CalcPPZvals(DoFrec.MHeader^, Zcorr, ZcMul, ZZstmitDif);
@@ -172,61 +446,16 @@ begin
           Inc(pS2);
           Inc(SL2);
         end;
-        SM  := 1 / (1 + sMaxR);
-        pS1 := @RBuf[0];
-        pS2 := @TranspBuf[0];
-        pS3 := @ColBuf[0];
-        for y := 0 to Height - 1 do
-        begin
-          colSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(DoFrec.SLoffset) * y);
-          if MessagesDue then
-          begin
-            if DoFrec.Verbose then Mand3DForm.ProgressBar1.Position := y;
-            Application.ProcessMessages;
-          end;
-          if MCalcStop then Exit;
-          for x := 1 to Width do
-          begin
-            sMs := Sqr(Abs(pS1^) + 1);
-            rgbSV := ColToSVecNoScale(colSL2^);
-            sw := 0.5 / sMs;
-            r := Round(Abs(pS1^) + 0.5);
-            if r >= x then xa := 1 - x else xa := -r;
-            if r + x > Width then xe := Width - x else xe := r;
-            if r > y then ya := -y else ya := -r;
-            if r + y >= Height then ye := Height - y - 1 else ye := r;
-            lp  := Width - xe + xa - 1;
-            yy  := (ya * Width + xa) * 4;
-            pS4 := PSingle(PtrInt(pS2) + yy);
-            pS5 := PSingle(PtrInt(pS3) + yy * 3);
-            pS6 := PSingle(PtrInt(pS1) + yy);
-            for yy := ya to ye do
-            begin
-              for xx := xa to xe do
-              begin
-                w := sMs - Sqr(xx) - Sqr(yy);
-                if w > 0 then
-                begin
-                  if w > 1 then w := 1;
-                  if pS6^ >= pS1^ then w := w * sw
-                                  else w := w * sw * Abs(pS6^) * SM;
-                  pS4^ := pS4^ + w;
-                  AddSVecWeightS(TPSVec(pS5), @rgbSV, w);
-                end;
-                Inc(pS4);
-                Inc(pS6);
-                Inc(pS5, 3);
-              end;
-              Inc(pS4, lp);
-              Inc(pS6, lp);
-              Inc(pS5, lp * 3);
-            end;
-            Inc(pS1);
-            Inc(pS2);
-            Inc(pS3, 3);
-            Inc(colSL2);
-          end;
-        end;
+        Job.Items := nil;
+        Job.RBuf := @RBuf[0];
+        Job.SM := 1 / (1 + sMaxR);
+        Job.TranspBuf := @TranspBuf[0];
+        Job.ColBuf := @ColBuf[0];
+        Job.colSL := DoFrec.colSL;
+        Job.SLoffset := DoFrec.SLoffset;
+        Job.Width := Width;
+        Job.Height := Height;
+        if not RunDofJob(Job, DoFrec.Verbose) then Exit;
         pS2 := @TranspBuf[0];
         pS3 := @ColBuf[0];
         for y := 0 to Height -1 do
@@ -314,18 +543,17 @@ end;
 
                               //todo: xstart, xend, maxR width borders with 2 threads
 procedure doDOFsort(DoFrec: TDoFrec); //sorted from back to front with normalized transp
-var x, y, r, xa, ya, xe, ye, yy, xx, i, ii, lp, ims, iys: Integer;
-    Rsub, Zsharp, w, sw, maxR, sMs, sRadius, Ap, st, DEstopFactor, dw: Single;
+var x, y, yy, xx, lp: Integer;
+    Rsub, Zsharp, w, maxR, sRadius, Ap, st, DEstopFactor, dw: Single;
     Zcorr, ZcMul, ZZstmitDif: Double;
     ColBuf: array of Single;
     List: array of TSortItem;
     TranspBuf: array of Single;
-    pS2, pS3, pST: PSingle;
-    colSL2, colSL3: PCardinal;
+    pS3, pST: PSingle;
+    colSL2: PCardinal;
     SL2: TPSiLight5;
     pSI: TPSortItem;
-    bBG, bDescale: LongBool;
-    sRGB: TSVec;
+    Job: TDofJob;
 begin
     try
       CalcPPZvals(DoFrec.MHeader^, Zcorr, ZcMul, ZZstmitDif);
@@ -400,89 +628,21 @@ begin
           Inc(pSI);
         end;
         QuickSortInt(Width * Height, List);
-        sRGB[2] := 0;
-        pSI := @List[0];
-        for i := 1 to Width * Height do
-        begin
-          if ((i and 63) = 63) and MessagesDue then
-          begin
-            if DoFrec.Verbose then
-              PostMessage(Mand3DForm.Handle, WM_ThreadReady, i div Width, 67);
-            Application.ProcessMessages;
-            if MCalcStop then Exit;
-          end;
-          x := pSI^.wX;
-          y := pSI^.wY;
-          ii := x + y * Width;
-
-          colSL2 := PCardinal(PtrInt(DoFrec.colSL) + PtrInt(y) * DoFrec.SLoffset + x * 4);
-          sRGB := ColToSVecNoScale(colSL2^);
-
-          w := (Sqr((8388352 - pSI^.iZ) * ZcMul + 1) - 1) * Zcorr;
-          sRadius := (w - Zsharp) * Ap / (1 + w * DEstopFactor);
-          bDescale := (sRadius < 0);
-          sRadius := Min0MaxCS(Abs(sRadius) - Rsub, maxR);    // if sRadius > 3 then use coarse grid..?
-
-          sMs := sRadius + 1;
-          ims := Trunc(sMs * sMs);
-          sw := 1 / (2.5 * sRadius * sRadius + 1);     //A=Pi*r*r -> alpha = 1 / (Pi*sMs)
-
-          bBG := (pSI^.iZ = -1);
-          r := Round(Abs(sRadius) + 0.5);
-          if r > x then xa := -x else xa := -r;
-          if r + x >= Width then xe := Width - x - 1 else xe := r;
-          if r > y then ya := -y else ya := -r;
-          if r + y >= Height then ye := Height - y - 1 else ye := r;
-          lp  := Width - xe + xa - 1;
-          ii  := ii + ya * Width + xa;
-          pS3 := @ColBuf[ii * 3];
-          pST := @TranspBuf[ii];
-          for yy := ya to ye do
-          begin
-            iys := Sqr(yy);
-            for xx := xa to xe do
-            begin
-              ii := Sqr(xx) + iys;
-              if ii <= ims then
-              begin
-                w := sMs - Sqrt(ii); 
-                if bDescale then dw := 1 - Sqr(0.8 * w / sMs);
-                if w > 1 then w := sw
-                         else w := w * sw;
-                if bDescale and (pST^ > dw) then
-                begin
-                  dw := dw / pST^;
-                  ScaleSVectorV(TPSVec(pS3), dw);
-                  pST^ := pST^ * dw;
-                end;
-                if (not bBG) and ((w + pST^) > 1.01) then
-                begin
-                  st := (1.01 - w) / pST^;
-                  pS3^ := pS3^ * st + sRGB[0] * w;
-                  Inc(pS3);
-                  pS3^ := pS3^ * st + sRGB[1] * w;
-                  Inc(pS3);
-                  pS3^ := pS3^ * st + sRGB[2] * w;
-                  Inc(pS3);
-                  pST^ := 1.01;
-                end else begin
-                  pS3^ := pS3^ + sRGB[0] * w;
-                  Inc(pS3);
-                  pS3^ := pS3^ + sRGB[1] * w;
-                  Inc(pS3);
-                  pS3^ := pS3^ + sRGB[2] * w;   
-                  Inc(pS3);
-                  pST^ := pST^ + w;
-                end;
-              end
-              else Inc(pS3, 3);
-              Inc(pST);
-            end;
-            Inc(pST, lp);
-            Inc(pS3, lp * 3);
-          end;
-          Inc(pSI);
-        end;
+        Job.Items := @List[0];
+        Job.ZcMul := ZcMul;
+        Job.Zcorr := Zcorr;
+        Job.Zsharp := Zsharp;
+        Job.Ap := Ap;
+        Job.DEstopFactor := DEstopFactor;
+        Job.Rsub := Rsub;
+        Job.maxR := maxR;
+        Job.TranspBuf := @TranspBuf[0];
+        Job.ColBuf := @ColBuf[0];
+        Job.colSL := DoFrec.colSL;
+        Job.SLoffset := DoFrec.SLoffset;
+        Job.Width := Width;
+        Job.Height := Height;
+        if not RunDofJob(Job, DoFrec.Verbose) then Exit;
 
         pST := @TranspBuf[0];    //normalize
         pS3 := @ColBuf[0];

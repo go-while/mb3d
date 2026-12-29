@@ -68,6 +68,14 @@ def check_effects(folder):
         path.write_bytes(data)
         effect = run(folder, scene, tag + "-on", width=96, height=80, source=path)
         check(effect != direct, f"missing {tag} in saved image")
+        if tag == "dof":
+            # Sorted and forward method, each split between several workers.
+            for method in (0, 8):
+                data[option] = data[option] & 247 | method
+                path.write_bytes(data)
+                images = [run(folder, scene, f"dof-{method}-{n}", threads=n,
+                              width=96, height=80, source=path) for n in (1, 4, 7)]
+                check(images[0] == images[1] == images[2] != direct, "DoF worker count")
 
 
 def check_volume(folder):

@@ -2,7 +2,8 @@
 
 ## Unreleased · RC.3 renderer
 
-- On Win64, check for window messages every 30 ms while spreading depth of field and smoothing rows for the 15-bit ambient shadow levels.
+- Split depth of field by destination row on Win64. Each worker processes source pixels in the original order. Define `MB3D_SINGLE_DOF` for one worker. The main thread handles window messages while it waits for workers.
+- On Win64, check for window messages at 30 ms intervals during row smoothing for 15-bit ambient shadows.
 - Filter the three color channels of formula maps together with SSE2 on Win64. Both 32-bit and 48-bit pixels keep the existing spline weights and rounding order. Define `MB3D_PORTABLE_MAPS` to use the Pascal filter.
 - Inline the axis folds in `ABoxMod1` and `ASurfMod1`.
 - Sort the three Menger3 coordinates with SSE2 when they are contiguous. The portable rotation switch also selects the original comparisons.

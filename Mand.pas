@@ -829,8 +829,7 @@ begin
             ((MHeader.bCalcAmbShadowAutomatic and 12) = 0) and
             AOWorkersIdle(MCalcThreadStats) then Timer4.Interval := 5
     {$ENDIF}
-    else if Msg.LParam = 66 then OutMessage('Not enough memory, DoF aborted.')
-    else if Msg.LParam = 67 then ProgressBar1.Position := Msg.WParam;
+    else if Msg.LParam = 66 then OutMessage('Not enough memory, DoF aborted.');
 end;
 
 procedure TMand3DForm.FillInPreset(ip: Integer);
