@@ -108,6 +108,7 @@ begin
     for x := 0 to ThreadCount - 1 do CalcAmbShadowDEThread[x].MCTparas.iThreadCount := ThreadCount;
     PCTS.HandleType := 1;
     PCTS.iTotalThreadCount := ThreadCount;
+    PCTS.iNextRow := iRect.Top + ThreadCount;
     PCTS.cCalcTime := GetTickCount;
     for x := 0 to ThreadCount - 1 do CalcAmbShadowDEThread[x].Start;
     Result := ThreadCount > 0;
@@ -579,7 +580,7 @@ begin
           if PCalcThreadStats.pLBcalcStop^ then Break;
         end;
         if PCalcThreadStats.pLBcalcStop^ then Break;
-        Inc(y, iThreadCount);
+        y := NextWorkRow(PCalcThreadStats, y, iThreadCount);
       end;
     finally
       if not PCalcThreadStats.pLBcalcStop^ then
@@ -1079,7 +1080,7 @@ begin
           if PCalcThreadStats.pLBcalcStop^ then Break;
         end;
         if PCalcThreadStats.pLBcalcStop^ then Break;
-        Inc(y, iThreadCount);
+        y := NextWorkRow(PCalcThreadStats, y, iThreadCount);
       end;
     finally
       SetLength(Vecs, 0);

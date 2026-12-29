@@ -76,6 +76,7 @@ type
     CTSid: Integer;                       //+4   to identify a specific record
     CTrecords: array[1..64] of TCTrecord; //40*64 bytes  2560
     CThandles: array[1..64] of Pointer;   //4*64 bytes   256       = 2864 Bytes total
+    iNextRow: Integer;                    // next row for a worker that finished its own, see NextWorkRow
   end;
   TPCalcThreadStats = ^TCalcThreadStats;
 

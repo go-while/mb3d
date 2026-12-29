@@ -39,6 +39,7 @@ function NumberOfCPUs: Integer;
 function StrOnlyNumbers(S: String): String;
 function GetZPos(x, y: Integer; Header: TPMandHeader10; SL: TPSiLight5): Double;
 function AllAutoProcessings(Header: TPMandHeader10): Integer;
+function NextWorkRow(PCTS: TPCalcThreadStats; Row, ThreadCount: Integer): Integer;
 function cIpol2colFlip(Col1, Col2: Cardinal; w1: Single): Cardinal;
 procedure CalcStepWidth(Header: TPMandHeader10);
 procedure CalcRealPosOffsetsFromImagePos(x, y: Integer; Header: TPMandHeader10; SL: TPSiLight5; Pos3: TPPos3D);
@@ -879,6 +880,19 @@ begin                  //bits:
         if (bCalcDOFtype and 1) > 0 then Result := Result or 64;
       end;
     end;
+end;
+
+// Rows differ widely in cost. Give the next free row to the worker that is
+// ready instead of a fixed share. Rows go out in ascending order, so every row
+// before the lowest active one is done, as the progress display expects.
+// The launcher sets iNextRow to the row after the first one of every worker.
+function NextWorkRow(PCTS: TPCalcThreadStats; Row, ThreadCount: Integer): Integer;
+begin
+    {$if defined(MB3D_STATIC_ROWS) or not defined(WIN64)}
+    Result := Row + ThreadCount;
+    {$else}
+    Result := InterlockedIncrement(PCTS.iNextRow) - 1;
+    {$endif}
 end;
 
 procedure CalcXYposOfPosLight(pos3: TPVec3D; Header: TPMandHeader10; var X, Y: Double);

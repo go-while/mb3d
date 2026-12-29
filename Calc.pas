@@ -308,6 +308,7 @@ begin
       for x := 0 to ThreadCount - 1 do MandCalcThread2D[x].MCTparas.iThreadCount := ThreadCount;
     end;
     PCTS.iTotalThreadCount := ThreadCount;
+    PCTS.iNextRow := hRect.Top + ThreadCount;
     PCTS.cCalcTime         := GetTickCount;
     Header.bHScalculated   := 0;
     if MCTparas.calc3D then

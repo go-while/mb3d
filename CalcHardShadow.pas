@@ -103,6 +103,7 @@ begin
     for x := 0 to ThreadCount - 1 do HardShadowCalcThread[x].MCTparas.iThreadCount := ThreadCount;
     PCTS.HandleType := 1;
     PCTS.iTotalThreadCount := ThreadCount;
+    PCTS.iNextRow := hRect.Top + ThreadCount;
     PCTS.cCalcTime         := GetTickCount;
     for x := 0 to ThreadCount - 1 do HardShadowCalcThread[x].Start;
   end
@@ -253,7 +254,7 @@ begin
           if PCalcThreadStats.pLBcalcStop^ then Break;
         end;
         if PCalcThreadStats.pLBcalcStop^ then Break;
-        Inc(y, iThreadCount);
+        y := NextWorkRow(PCalcThreadStats, y, iThreadCount);
       end;
       bInsideRendering := bInsideTmp;
       bCalcInside := bInsideTmp;
@@ -442,7 +443,7 @@ begin
           if PCalcThreadStats.pLBcalcStop^ then Break;
         end;
         if PCalcThreadStats.pLBcalcStop^ then Break;
-        Inc(y, iThreadCount);
+        y := NextWorkRow(PCalcThreadStats, y, iThreadCount);
       end;
     finally
       bInsideRendering := bInsideTmp;

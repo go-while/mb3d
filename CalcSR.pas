@@ -147,6 +147,7 @@ begin
     PCTS.HandleType := 1;
     for x := 0 to ThreadCount - 1 do SRCalcThread[x].MCTparas.iThreadCount := ThreadCount;
     PCTS.iTotalThreadCount := ThreadCount;
+    PCTS.iNextRow := CalcR.Top + ThreadCount;
     for x := 0 to ThreadCount - 1 do SRCalcThread[x].Start;
   end;
 end;
@@ -818,7 +819,7 @@ begin
           if PCalcThreadStats.pLBcalcStop^ then Break;
         end;
         if PCalcThreadStats.pLBcalcStop^ then Break;
-        Inc(y, iThreadCount);
+        y := NextWorkRow(PCalcThreadStats, y, iThreadCount);
       end;
     finally
       if not PCalcThreadStats.pLBcalcStop^ then

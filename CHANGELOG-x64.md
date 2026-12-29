@@ -7,6 +7,7 @@
 - Shorten the wait after 15-bit and 24-bit screen-space ambient occlusion passes on Win64. The completion timer checks again after 5 ms when all workers have finished.
 - Combine scale, translation and rotation for stock `transformIFS` with SSE2. Define `MB3D_PORTABLE_ROTATE` for the scalar transform.
 - Reuse sine and cosine results per worker for repeated polygon angles with matching x87 settings. Define `MB3D_PORTABLE_DIFS` to disable reuse.
+- Give the next image row to the worker that is ready instead of a fixed share per worker. This applies to the main render, hard shadows, DEAO and reflections on Win64. Random sampling noise can fall differently, as it already does between runs. Define `MB3D_STATIC_ROWS` for the previous split.
 - Call the built-in Amazing Box distance formula directly when it is the only slot and runs once per cycle. Define `MB3D_GENERIC_BOX_DRIVER` to use the full hybrid loop.
 - Skip four identity rotations in ABoxPlatinumB for finite inputs, including the Hydra example. The final rotation still runs. Define `MB3D_GENERIC_PLATINUM` to use the original projections.
 - Reduce work in the dIFS loop when selecting a formula and comparing distances. Equal distances keep the previous winner. Define `MB3D_PORTABLE_DIFS` for the Pascal comparison.
