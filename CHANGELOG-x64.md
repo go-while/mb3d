@@ -2,6 +2,8 @@
 
 ## Unreleased · RC.3 renderer
 
+- Sort the three Menger3 coordinates with SSE2 when they are contiguous. The portable rotation switch also selects the original comparisons.
+- Inline both axis folds in Amazing Surf 2 so the compiler can use a constant mask for each axis.
 - Shorten the wait after 15-bit and 24-bit screen-space ambient occlusion passes on Win64. The completion timer checks again after 5 ms when all workers have finished.
 - Combine scale, translation and rotation for stock `transformIFS` with SSE2. Define `MB3D_PORTABLE_ROTATE` for the scalar transform.
 - Reuse sine and cosine results per worker for repeated polygon angles with matching x87 settings. Define `MB3D_PORTABLE_DIFS` to disable reuse.
