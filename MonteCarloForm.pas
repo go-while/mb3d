@@ -191,6 +191,7 @@ type
     FBatchEntries: TObjectList;
     FCurrBatchWorkList: TList;
     FInsideBatch: boolean;
+    FStartingCalc: Boolean;
     FBatchMaxRayCount, FBatchCurrRayCount: Integer;
     FT0: Int64;
   end;
@@ -1185,7 +1186,10 @@ begin
 end;
 
 procedure TMCForm.StartCalc;
+var Started: LongBool;
 begin
+    // CalcMCT handles window messages while it calculates a volume light map.
+    if FStartingCalc then Exit;
     if withZBuffer and (Length(siLightMCExt) <> MCparas.Width * MCparas.Height) then begin
       FinishMCPaint;
       SetLength(siLightMCExt, MCparas.Width * MCparas.Height);
@@ -1226,8 +1230,14 @@ begin
     MCctstats.pLBcalcStop := @MCCalcStop;
     MCctstats.pMessageHwnd := Self.Handle;
     Button2.Caption := 'Stop rendering';
-    if CalcMCT(@MCparas, @MCHeaderLightVals, @siLightMC[0], @MCctstats,
-               AvrgSqrNoise, AvrgRCount, bGotZeroCounts, @siLightMCExt[0], withZBuffer) then
+    FStartingCalc := True;
+    try
+      Started := CalcMCT(@MCparas, @MCHeaderLightVals, @siLightMC[0], @MCctstats,
+                         AvrgSqrNoise, AvrgRCount, bGotZeroCounts, @siLightMCExt[0], withZBuffer);
+    finally
+      FStartingCalc := False;
+    end;
+    if Started then
     begin
       MCActiveCalcThreads := MCctstats.iTotalThreadCount;
       Button3.Enabled := False;
@@ -1495,7 +1505,7 @@ var
   I: Integer;
   BatchEntry: TBatchEntry;
 begin
-  if Timer1.Enabled then Exit;
+  if FStartingCalc or Timer1.Enabled then Exit;
   FBatchMaxRayCount := StrToIntTry(BatchMaxRayCountEdit.Text, 20);
   FCurrBatchWorkList.Clear;
   for I := 0 to FBatchEntries.Count - 1  do begin
