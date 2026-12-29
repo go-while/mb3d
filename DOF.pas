@@ -422,7 +422,7 @@ begin
 
         SetLength(RBuf, Width * Height);         //4bytes
         SetLength(TranspBuf, Width * Height);    //4bytes
-        SetLength(ColBuf, Width * Height * 3);   //12bytes
+        SetLength(ColBuf, Width * Height * 3 + 1); //12bytes
         if Length(ColBuf) < Width * Height * 3 then
         begin
           Mand3DForm.OutMessage('Not enough memory, DoF aborted.');
