@@ -2572,8 +2572,13 @@ begin  //only on start check if all forms are made then start app
     begin
       Timer5.Enabled := False;
       FirstShowUpdate;
-      LightAdjustForm.Visible := True;
-      FormulaGUIForm.Visible := True;
+      {$IFDEF WIN64}
+      if not HeadlessMode then
+      {$ENDIF}
+      begin
+        LightAdjustForm.Visible := True;
+        FormulaGUIForm.Visible := True;
+      end;
       LoadStartupParas;
     end;
 end;
