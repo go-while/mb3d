@@ -159,6 +159,7 @@ var x, ThreadCount: Integer;
     sRI, sAMBmaxL: Single;
     CalcReflects, bDiffReflectsBigEnough: LongBool;
     MCTparas: TMCTparameter;
+    MapHeader: TMandHeader10;
     MCThread: array of TMCCalcThread;
 begin
   Result := False;
@@ -195,10 +196,15 @@ begin
     if (not MCVMapcalculated) and ((Header.bVolLightNr and 7) > 0) then
     begin
       MCForm.Label15.Caption := 'calculating volumetric map...';
-      Result := CalcVolLightMap(Header, PLightVals);
+      // TilingOptions holds the stored noise here, not a tile layout.
+      MapHeader := Header^;
+      MapHeader.TilingOptions := 0;
+      Result := CalcVolLightMap(@MapHeader, PLightVals);
       MCForm.Label15.Caption := '';
       if not Result then Exit;
       MCVMapcalculated := True;
+      // Stop does not interrupt the map. Start no workers after it.
+      if PCTS.pLBcalcStop^ then Exit(False);
     end;
     bDiffReflectsBigEnough := PLightVals.bBackBMP and (M3DBackGroundPic.LMWidth * Header.MCdiffReflects > 5000);
     sRI := Header.sTRIndex;

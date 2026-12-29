@@ -169,7 +169,7 @@ type
     procedure SaveCurrentBatchImage;
     procedure ProcessNextBatchEntry;
     procedure EnableControls;
-    function LoadNextBatchEntry: Boolean;
+    function LoadNextBatchEntry(out Reservation: THandle): Boolean;
     function MakeZBufFilename(const Filename: string): String;
   protected
     procedure WmThreadReady(var Msg: TMessage); message WM_ThreadReady;
@@ -191,6 +191,7 @@ type
     FBatchEntries: TObjectList;
     FCurrBatchWorkList: TList;
     FInsideBatch: boolean;
+    FStartingCalc: Boolean;
     FBatchMaxRayCount, FBatchCurrRayCount: Integer;
     FT0: Int64;
   end;
@@ -222,6 +223,8 @@ const
 
 procedure TMCForm.WmThreadReady(var Msg: TMessage);
 begin
+    // During a start only workers of the previous pass can report.
+    if FStartingCalc then Exit;
     if Msg.LParam = 0 then
     begin
       Dec(MCActiveCalcThreads); //calc number from calcthreadstat
@@ -955,7 +958,6 @@ var Stream: TFileStream;
     Addon: THeaderCustomAddon;
 begin
     Screen.Cursor := crHourGlass;
-    Application.ProcessMessages;
     try
       Disk := CurrentDiskHeader(MCparas, Authors);
       Addon := MCHAddon;
@@ -1185,7 +1187,10 @@ begin
 end;
 
 procedure TMCForm.StartCalc;
+var Started: LongBool;
 begin
+    // CalcMCT handles window messages while it calculates a volume light map.
+    if FStartingCalc then Exit;
     if withZBuffer and (Length(siLightMCExt) <> MCparas.Width * MCparas.Height) then begin
       FinishMCPaint;
       SetLength(siLightMCExt, MCparas.Width * MCparas.Height);
@@ -1226,8 +1231,27 @@ begin
     MCctstats.pLBcalcStop := @MCCalcStop;
     MCctstats.pMessageHwnd := Self.Handle;
     Button2.Caption := 'Stop rendering';
-    if CalcMCT(@MCparas, @MCHeaderLightVals, @siLightMC[0], @MCctstats,
-               AvrgSqrNoise, AvrgRCount, bGotZeroCounts, @siLightMCExt[0], withZBuffer) then
+    Started := False;
+    FStartingCalc := True;
+    try
+      Started := CalcMCT(@MCparas, @MCHeaderLightVals, @siLightMC[0], @MCctstats,
+                         AvrgSqrNoise, AvrgRCount, bGotZeroCounts, @siLightMCExt[0], withZBuffer);
+    finally
+      FStartingCalc := False;
+      if not Started then
+      begin
+        Button2.Caption := 'Start rendering';
+        ProgressBar1.Visible := False;
+        Label8.Visible := False;
+        Button3.Enabled := True;
+        Button8.Enabled := True;
+        Button9.Enabled := True;
+        // Without this a manual render could continue the failed batch entry.
+        FInsideBatch := False;
+        EnableBatchControls;
+      end;
+    end;
+    if Started then
     begin
       MCActiveCalcThreads := MCctstats.iTotalThreadCount;
       Button3.Enabled := False;
@@ -1242,12 +1266,6 @@ begin
       Timer1.Interval := 200;
       LastUpdate := GetTickCount;
       Timer1.Enabled := True;
-    end
-    else
-    begin
-      Button2.Caption := 'Start rendering';
-      ProgressBar1.Visible := False;
-      Label8.Visible := False;
     end;
 end;
 
@@ -1267,17 +1285,21 @@ end;
 procedure TMCForm.StopRendering;
 var i, minY: Integer;
 begin
-  if bGotZeroCounts then MCparas.iCalcTime := (GetTickCount - MCctstats.cCalcTime) div 100
-  else Inc(MCparas.iCalcTime, (GetTickCount - MCctstats.cCalcTime) div 100);
-  minY := MCparas.Height - 1;
-  for i := 1 to MCctstats.iTotalThreadCount do
-    minY := Min(minY, MCctstats.CTrecords[i].iActualYpos);
-  MCparas.MClastY := minY;
-  if minY = 0 then MCparas.bSSAO24BorderMirrorSize := 0 else
+  // Before the first worker starts, MCctstats still describes the previous run.
+  if not FStartingCalc then
   begin
-    PSingle(@MCparas.TilingOptions)^ := AvrgSqrNoise;   //used as OldAvrgSqrNoise
-    PSingle(@MCparas.iReflectsCalcTime)^ := AvrgRCount; //used as OldAvrgRayCount
-    MCparas.bSSAO24BorderMirrorSize := 1;
+    if bGotZeroCounts then MCparas.iCalcTime := (GetTickCount - MCctstats.cCalcTime) div 100
+    else Inc(MCparas.iCalcTime, (GetTickCount - MCctstats.cCalcTime) div 100);
+    minY := MCparas.Height - 1;
+    for i := 1 to MCctstats.iTotalThreadCount do
+      minY := Min(minY, MCctstats.CTrecords[i].iActualYpos);
+    MCparas.MClastY := minY;
+    if minY = 0 then MCparas.bSSAO24BorderMirrorSize := 0 else
+    begin
+      PSingle(@MCparas.TilingOptions)^ := AvrgSqrNoise;   //used as OldAvrgSqrNoise
+      PSingle(@MCparas.iReflectsCalcTime)^ := AvrgRCount; //used as OldAvrgRayCount
+      MCparas.bSSAO24BorderMirrorSize := 1;
+    end;
   end;
   MCCalcStop := True;
   ProgressBar1.Visible := False;
@@ -1495,6 +1517,7 @@ var
   I: Integer;
   BatchEntry: TBatchEntry;
 begin
+  if FStartingCalc or Timer1.Enabled then Exit;
   FBatchMaxRayCount := StrToIntTry(BatchMaxRayCountEdit.Text, 20);
   FCurrBatchWorkList.Clear;
   for I := 0 to FBatchEntries.Count - 1  do begin
@@ -1510,13 +1533,15 @@ begin
   ProcessNextBatchEntry;
 end;
 
-function TMCForm.LoadNextBatchEntry: Boolean;
+function TMCForm.LoadNextBatchEntry(out Reservation: THandle): Boolean;
+const
+  DeleteAccess = $00010000;
 var
   Entry: TBatchEntry;
-  Reservation: THandle;
   LastError: DWORD;
 begin
   Result := False;
+  Reservation := INVALID_HANDLE_VALUE;
   while FCurrBatchWorkList.Count > 0 do begin
     Entry := TBatchEntry(FCurrBatchWorkList[0]);
     if NetworkRenderCBx.Checked and FileExists(Entry.OutputImageFilename) then begin
@@ -1530,7 +1555,7 @@ begin
     if NetworkRenderCBx.Checked then begin
       // Only reserve a valid scene. Another worker may have claimed it during the load.
       // LCL dialog paths are UTF-8, independent of the Windows ANSI code page.
-      Reservation := Windows.CreateFileW(PWideChar(UTF8Decode(Entry.OutputImageFilename)), GENERIC_WRITE,
+      Reservation := Windows.CreateFileW(PWideChar(UTF8Decode(Entry.OutputImageFilename)), GENERIC_WRITE or DeleteAccess,
         0, nil, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
       if Reservation = INVALID_HANDLE_VALUE then begin
         LastError := GetLastError;
@@ -1538,13 +1563,36 @@ begin
         FCurrBatchWorkList.Delete(0);
         Continue;
       end;
-      CloseHandle(Reservation);
     end;
     Exit(True);
   end;
 end;
 
+function SetBatchFileInformation(Handle: THandle; InfoClass: DWORD;
+  Info: Pointer; Size: DWORD): BOOL; stdcall; external 'kernel32.dll' name 'SetFileInformationByHandle';
+
 procedure TMCForm.ProcessNextBatchEntry;
+var
+  Reservation: THandle;
+
+  procedure ReleaseReservation;
+  const
+    FileDispositionInfo = 4;
+  var
+    DeleteOnClose: Byte;
+  begin
+    if Reservation = INVALID_HANDLE_VALUE then Exit;
+    try
+      // Discard only our own claim if rendering never started.
+      if not Timer1.Enabled then begin
+        DeleteOnClose := 1;
+        if not SetBatchFileInformation(Reservation, FileDispositionInfo,
+            @DeleteOnClose, SizeOf(DeleteOnClose)) then RaiseLastOSError;
+      end;
+    finally
+      CloseHandle(Reservation);
+    end;
+  end;
 
   procedure FinishBatch;
   begin
@@ -1555,21 +1603,20 @@ procedure TMCForm.ProcessNextBatchEntry;
   end;
 begin
   try
-    if not LoadNextBatchEntry then begin
-      FinishBatch;
-      Exit;
+    if not LoadNextBatchEntry(Reservation) then Exit;
+    FBatchCurrRayCount := 0;
+    Button3Click(nil);
+    BringToFront2(Self.Handle);
+    FT0 := DateUtils.MilliSecondsBetween(Now, 0);
+    RefreshBatchGrid;
+    Button2Click(nil);
+  finally
+    try
+      ReleaseReservation;
+    finally
+      if not Timer1.Enabled then FinishBatch;
     end;
-  except
-    FinishBatch;
-    raise;
   end;
-  FBatchCurrRayCount := 0;
-  Button3Click(nil);
-  BringToFront2(Self.Handle);
-  FT0 := DateUtils.MilliSecondsBetween(Now, 0);
-  RefreshBatchGrid;
-  Button2Click(nil);
-  if not Timer1.Enabled then FinishBatch;
 end;
 
 procedure TMCForm.WithZBufferCbxClick(Sender: TObject);
