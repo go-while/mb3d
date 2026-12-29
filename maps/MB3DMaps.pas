@@ -525,6 +525,7 @@ var Params: TMCTparameter;
     Stats: TCalcThreadStats;
     Threads: array of TCalcVolumetricLightMapThread;
     x, ThreadCount: Integer;
+    Error: String;
 begin
     MCalcStop := False;
     Stats := Default(TCalcThreadStats);
@@ -549,11 +550,15 @@ begin
       Stats.CTrecords[x + 1].isActive := 1;
     end;
     for x := 0 to ThreadCount - 1 do Threads[x].Start;
+    Error := '';
     for x := 0 to ThreadCount - 1 do
     begin
       Threads[x].WaitFor;
+      if (Error = '') and (Threads[x].FatalException is Exception) then
+        Error := Exception(Threads[x].FatalException).Message;
       Threads[x].Free;
     end;
+    if Error <> '' then raise Exception.Create(Error);
     // A worker that fails or gives up sets MCalcStop.
     Result := not MCalcStop;
 end;
