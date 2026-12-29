@@ -956,7 +956,6 @@ var Stream: TFileStream;
     Addon: THeaderCustomAddon;
 begin
     Screen.Cursor := crHourGlass;
-    Application.ProcessMessages;
     try
       Disk := CurrentDiskHeader(MCparas, Authors);
       Addon := MCHAddon;
