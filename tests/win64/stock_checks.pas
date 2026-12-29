@@ -69,7 +69,7 @@ end;
 procedure CheckTransformIFS;
 const
   // Rotation by (-90, 45, -45) degrees, with sqrt(1/2) rounded to Single.
-  H = 0.707106769084930419921875;
+  H: Double = 0.707106769084930419921875; // Evaluate expected products as Double.
   Rows: array[0..8] of Single = (0.5, 0.5, H, -0.5, -0.5, H, H, -H, 0);
   SignBit = QWord(1) shl 63;
 var
