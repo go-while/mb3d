@@ -2,6 +2,8 @@
 
 ## Unreleased · RC.3 renderer
 
+- Call the built-in Amazing Box distance formula directly when it is the only slot and runs once per cycle. Define `MB3D_GENERIC_BOX_DRIVER` to use the full hybrid loop.
+- Skip four identity rotations in ABoxPlatinumB for finite inputs, including the Hydra example. The final rotation still runs. Define `MB3D_GENERIC_PLATINUM` to use the original projections.
 - Reduce work in the dIFS loop when selecting a formula and comparing distances. Equal distances keep the previous winner. Define `MB3D_PORTABLE_DIFS` for the Pascal comparison.
 - Skip sine and cosine for the central sector of positive-order stock polygon folds, including Apollo2D-IFS. Symmetric folds still reflect the result.
 
