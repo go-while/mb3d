@@ -2171,6 +2171,9 @@ begin
         else yy := yy + ymax;
       end;
     end;
+    // A queued preview can reach the bitmap after the CLI has saved it.
+    // Let the last tick paint the complete pass synchronously instead.
+    if HeadlessMode and (c > 0) and (MCalcThreadStats.iProcessingType in [1, 3, 4]) then Exit;
     yoff := MCalcThreadStats.ctCalcRect.Top;   //HS:3  AO:4
     if (MCalcThreadStats.iProcessingType in [1, 3, 4]) and (ymin > CalcYact) and             //DEAO
        ((MCalcThreadStats.iProcessingType in [1, 3]) or ((MHeader.bCalcAmbShadowAutomatic and 12) = 12)) then
