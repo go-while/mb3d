@@ -27,6 +27,7 @@ type
   private
     FBuffer: PWord;
     FWidth, FHeight: Integer;
+    FMapMaxValue: Integer;
     procedure LoadBinary(Stream: TStream);
     procedure LoadText(Stream: TStream);
   public
@@ -36,6 +37,7 @@ type
     property Width: Integer read FWidth;
     property Height: Integer read FHeight;
     property Buffer: PWord read FBuffer;
+    property MapMaxValue: Integer read FMapMaxValue;
   end;
 
 implementation
@@ -132,6 +134,7 @@ begin
     Data := nil;
     FWidth := W;
     FHeight := H;
+    FMapMaxValue := MaxValue;
   finally
     if Assigned(Data) then FreeMem(Data);
   end;
@@ -191,6 +194,7 @@ begin
        GetMem( FBuffer, FWidth * FHeight * SizeOf( Word ) );
        Lst.Delimiter := ' ';
        CurrPGMBuffer := FBuffer;
+       FMapMaxValue := High(Word); // Preserve the legacy P2 map scale.
        for I:=0 to FHeight - 1 do begin
          Lst.DelimitedText := Trim( Lines[LineIdx] ); Inc(LineIdx);
          if Lst.Count <> FWidth then

@@ -1032,6 +1032,9 @@ begin
             RowStart := pw;
             for xx := 0 to LM.LMWidth - 1 do begin
               pw[0] := PGM^;
+              if PGM16Reader.MapMaxValue <> High(Word) then
+                pw[0] := (Int64(pw[0]) * High(Word) + PGM16Reader.MapMaxValue div 2)
+                         div PGM16Reader.MapMaxValue;
               pw[1] := pw[0];
               pw[2] := pw[0];
               Inc(pw);
