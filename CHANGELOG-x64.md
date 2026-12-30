@@ -8,7 +8,7 @@ This Win64 release candidate spreads rendering work across available threads, re
 
 - Workers take the next available row during the main render, hard shadows, DE ambient occlusion and reflections. Reflections keep fixed rows for dIFS-only transparency to preserve cut-surface shading. Random sampling noise can vary between renders.
 - Depth of field splits output rows across workers while keeping source pixels in order. After you press Stop on the main image, render controls stay disabled until those workers finish.
-- Command-line renders skip building the formula menus at startup. Volume light maps use the worker count selected with `--threads`, limited by the number of rows in a map face.
+- Command-line renders skip building the formula menus at startup. Volume light maps can use up to the worker count selected with `--threads`, capped at 64 workers and the number of rows in a map face.
 - The interface checks for messages during 15-bit ambient shadow smoothing. The completion timer responds sooner after 15-bit and 24-bit screen-space ambient occlusion passes.
 - Level 8 normal smoothing reuses intermediate coordinates while keeping the same 124 samples in order. Formula maps filter three color channels together with SSE2.
 
@@ -20,7 +20,7 @@ This Win64 release candidate spreads rendering work across available threads, re
 
 ### Monte Carlo
 
-- Ignore batch starts during a manual render. Restore batch controls after a stopped render and release the network reservation for an unsaved frame. If cleanup fails during use, check the file named in the warning.
+- Ignore batch starts during a manual render. Restore batch controls after a stopped render and release the network reservation for an unsaved frame. If cleanup fails, check the frame’s output file for an empty reservation before retrying.
 - Skip a discarded noise calculation when loading, resuming or stopping a render.
 
 ### Trying RC.3
