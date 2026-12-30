@@ -1700,7 +1700,7 @@ begin
     EndRow := Min(EndRow, PaintParameter.ppPaintHeight - 1);
     if MHeader.bPlanarOptic = 2 then sFOV := Pi else
       sFOV := MHeader.dFOVy * Pid180;
-    if (wid > 15) and (wid < 32767) then
+    if (wid > 0) and (wid < 32767) then
     begin
       Dfunc := HeaderLightVals.iDfunc; //-> $101  100:dfunc=2 1:dfunc=0
       CalcStepWidth(@MHeader);
