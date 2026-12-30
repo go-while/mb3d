@@ -1,31 +1,37 @@
 # Mandelbulb 3D x64 changelog
 
-## Unreleased · RC.3 renderer
+## mb3d-x64-v0.1.1-rc.3 (2026-12-30)
 
-- Reuse intermediate coordinates at normal smoothing level 8 while keeping all 124 neighboring samples in the same order.
-- In the Win64 analytical DE loop, call Amazing Surf directly when it occupies the only slot and runs once per cycle. The existing `MB3D_GENERIC_BOX_DRIVER` switch also selects the full hybrid loop for this case.
-- Reuse sine and cosine results for repeated polygon angles in the Win64 polygon operators, KnotsIFS and PolyPyraIFS. Define `MB3D_PORTABLE_DIFS` to use the original calculations.
-- Keep the lighting and formula windows hidden during Win64 command-line renders. This skips building the formula menus at startup.
-- Skip a discarded noise calculation when loading, resuming or stopping a Monte Carlo render.
-- Release the network batch reservation if a Monte Carlo render fails to start, and ignore batch starts during a manual render.
-- When a Monte Carlo batch stops before a frame is saved, remove its network reservation and enable the batch button again.
-- When you stop depth of field on the main image, keep render controls disabled until the workers finish.
-- Build volume light maps in command-line renders using the worker count set by `--threads`, up to the number of rows in a map face.
-- Split depth of field by destination row on Win64. Each worker processes source pixels in the original order. Define `MB3D_SINGLE_DOF` for one worker. The main thread handles window messages while it waits for workers.
-- On Win64, check for window messages at 30 ms intervals during row smoothing for 15-bit ambient shadows.
-- Filter the three color channels of formula maps together with SSE2 on Win64. Both 32-bit and 48-bit pixels keep the existing spline weights and rounding order. Define `MB3D_PORTABLE_MAPS` to use the Pascal filter.
-- Inline the axis folds in `ABoxMod1` and `ASurfMod1`.
-- Sort the three Menger3 coordinates with SSE2 when they are contiguous. The portable rotation switch also selects the original comparisons.
-- Inline both axis folds in Amazing Surf 2 so the compiler can use a constant mask for each axis.
-- Shorten the wait after 15-bit and 24-bit screen-space ambient occlusion passes on Win64. The completion timer checks again after 5 ms when all workers have finished.
-- Copy and clear short vectors directly instead of through the generic memory routines. Define `MB3D_PORTABLE_COPY` for the Pascal versions.
-- Combine scale, translation and rotation for stock `transformIFS` with SSE2. Define `MB3D_PORTABLE_ROTATE` for the scalar transform.
-- Reuse sine and cosine results per worker for repeated polygon angles with matching x87 settings. Define `MB3D_PORTABLE_DIFS` to disable reuse.
-- Give the next image row to the worker that is ready instead of a fixed share per worker. This applies to the main render, hard shadows, DEAO and reflections on Win64. Reflections keep fixed rows when transparency is restricted to dIFS so cut surfaces retain their shading. Random sampling noise can fall differently, as it already does between runs. Define `MB3D_STATIC_ROWS` for the previous split.
-- Call the built-in Amazing Box distance formula directly when it is the only slot and runs once per cycle. Define `MB3D_GENERIC_BOX_DRIVER` to use the full hybrid loop.
-- Skip four identity rotations in ABoxPlatinumB for finite inputs, including the Hydra example. The final rotation still runs. Define `MB3D_GENERIC_PLATINUM` to use the original projections.
-- Reduce work in the dIFS loop when selecting a formula and comparing distances. Equal distances keep the previous winner. Define `MB3D_PORTABLE_DIFS` for the Pascal comparison.
-- Skip sine and cosine for the central sector of positive-order stock polygon folds, including Apollo2D-IFS. Symmetric folds still reflect the result.
+This Win64 release candidate spreads rendering work across available threads, reduces command-line startup work and fixes several ways a Monte Carlo batch could get stuck after Stop.
+
+### Rendering and post-processing
+
+- Workers take the next available row during the main render, hard shadows, DE ambient occlusion and reflections. Reflections keep fixed rows for dIFS-only transparency to preserve cut-surface shading. Random sampling noise can vary between renders.
+- Depth of field splits output rows across workers while keeping source pixels in order. After you press Stop on the main image, render controls stay disabled until those workers finish.
+- Command-line renders skip building the formula menus at startup. Volume light maps use the worker count selected with `--threads`, limited by the number of rows in a map face.
+- The interface checks for messages during 15-bit ambient shadow smoothing. The completion timer responds sooner after 15-bit and 24-bit screen-space ambient occlusion passes.
+- Level 8 normal smoothing reuses intermediate coordinates while keeping the same 124 samples in order. Formula maps filter three color channels together with SSE2.
+
+### Formulas
+
+- The analytical distance estimator can call Amazing Box or Amazing Surf directly when the formula occupies the only slot and runs once per cycle.
+- Reuse trigonometric results for repeated polygon angles. Reduce work in dIFS distance comparisons, stock polygon folds and identity rotations in ABoxPlatinumB.
+- Use SSE2 for stock `transformIFS` and contiguous Menger3 coordinate sorting. Inline axis folds in Amazing Surf 2, ABoxMod1 and ASurfMod1. Copy and clear short vectors directly.
+
+### Monte Carlo
+
+- Ignore batch starts during a manual render. Restore batch controls after a stopped render and release the network reservation for an unsaved frame. If cleanup fails during use, check the file named in the warning.
+- Skip a discarded noise calculation when loading, resuming or stopping a render.
+
+### Trying RC.3
+
+Extract the complete `MB3D-Win64.zip` into a new writable folder. Keep previous versions separate and back up your scenes. Run `Mandelbulb3D64.exe` and follow `NATIVE-WINDOWS.txt`. Try the same scene with one and four workers, then try stopping depth of field on the main image.
+
+**Known limitations** — Wait for a Monte Carlo batch to stop before using Clear or Del Entry. The running batch can still reference those entries. Wait for volume map preparation to finish before importing another scene. Stopping automatic depth of field in a batch can leave the main batch list in the stopping state. Use separate working directories for simultaneous launches under Wine.
+
+### Build options
+
+For comparisons, define `MB3D_STATIC_ROWS` for fixed row assignment, `MB3D_SINGLE_DOF` for single-worker depth of field, `MB3D_GENERIC_BOX_DRIVER` for the full hybrid loop or `MB3D_GENERIC_PLATINUM` for the original projections. The portable paths use `MB3D_PORTABLE_DIFS`, `MB3D_PORTABLE_ROTATE`, `MB3D_PORTABLE_MAPS` and `MB3D_PORTABLE_COPY`.
 
 ---
 
