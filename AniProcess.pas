@@ -117,7 +117,7 @@ begin
       begin
         j := AnimationForm.KFposLUT[i];
         PH := @AnimationForm.KeyFrames[j].HeaderParas;
-        if CheckBox1.Checked then PH.iOptions := UpDown1.Position shl 6;  //Smooth normals
+        if CheckBox1.Checked then PH.iOptions := (PH.iOptions and $FC3F) or (UpDown1.Position shl 6);  //Smooth normals
         if CheckBox2.Checked then PH.sDEstop := StrToFloatK(Edit25.Text);
         if CheckBox3.Checked then PostProForm.PutAmbientParsToHeader(PH); //AO
         if CheckBox4.Checked then PH.mZstepDiv := Min(1, Max(0.01, StrToFloatK(Edit7.Text)));

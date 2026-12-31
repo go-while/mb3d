@@ -49,11 +49,22 @@ var CalcMaps: TFormulaMaps;
     MapIsMissing: LongBool;
   //  CalcDE: TCaldDEfunction = CalcDEfull;
 
+{$IFDEF CPUI386}
+threadvar
+    PreviewHeader: TPMandHeader10;
+    PreviewMapTarget: TPFormulaMaps;
+{$ENDIF}
+
 implementation
 
 uses Mand, LightAdjust, CalcThread, CalcThread2D, HeaderTrafos, Math, MB3DMaps,
      Navigator, SysUtils, Types, DivUtils, Forms, ImageProcess, FileHandling,
      MapSequences, IterationState{$IFNDEF CPUI386}, NativeFormulas{$ENDIF};
+
+{$IFDEF CPUI386}
+// The two Win32 formula callbacks have no argument for a map context.
+threadvar WorkerMaps: TPFormulaMaps;
+{$ENDIF}
 
 //{$CODEALIGN 8}
 
@@ -316,6 +327,7 @@ begin
       for x := 0 to ThreadCount - 1 do MandCalcThread[x].Start;
     end else
       for x := 0 to ThreadCount - 1 do MandCalcThread2D[x].Start;
+    Result := ThreadCount > 0;
   end;
 end;
 
@@ -2765,19 +2777,22 @@ var n: Integer;
     dv: TVec3D;
     x, y: Double;
 begin                  //4 st slots might be already used by calling formula!!!
-    {$IFDEF CPUI386}Maps := @CalcMaps;{$ENDIF}
+    {$IFDEF CPUI386}
+    Maps := WorkerMaps;
+    if Maps = nil then Maps := @CalcMaps;
+    {$ENDIF}
     n := 0;
     repeat
       if Maps^[n].LMnumber = MapNr then Break;
       {$IFDEF CPUI386}
-      if Maps^[n].LMnumber = 0 then
+      if (WorkerMaps = nil) and (Maps^[n].LMnumber = 0) then
       if LoadLightMapNr(MapNr, @Maps^[n]) then Break;
       {$ENDIF}
       Inc(n);
     until n > 2;
     if n > 2 then
     begin
-      {$IFDEF CPUI386}MapIsMissing := True;{$ENDIF}
+      {$IFDEF CPUI386}if WorkerMaps = nil then MapIsMissing := True;{$ENDIF}
       ClearDVec(Result);
       Exit;
     end;
@@ -2855,19 +2870,22 @@ var n: Integer;
     {$IFDEF CPUI386}Maps: TPFormulaMaps;{$ENDIF}
     x, y: Double;
 begin
-    {$IFDEF CPUI386}Maps := @CalcMaps;{$ENDIF}
+    {$IFDEF CPUI386}
+    Maps := WorkerMaps;
+    if Maps = nil then Maps := @CalcMaps;
+    {$ENDIF}
     n := 0;
     repeat
       if Maps^[n].LMnumber = MapNr then Break;
       {$IFDEF CPUI386}
-      if Maps^[n].LMnumber = 0 then
+      if (WorkerMaps = nil) and (Maps^[n].LMnumber = 0) then
       if LoadLightMapNr(MapNr, @Maps^[n]) then Break;
       {$ENDIF}
       Inc(n);
     until n > 2;
     if n > 2 then
     begin
-      {$IFDEF CPUI386}MapIsMissing := True;{$ENDIF}
+      {$IFDEF CPUI386}if WorkerMaps = nil then MapIsMissing := True;{$ENDIF}
       ClearDVec(Result);
       Exit;
     end;
@@ -2883,6 +2901,7 @@ end;
 
 procedure IniIt3D(PMCT: PMCTparameter; It3Dex: TPIteration3Dext);
 begin
+    {$IFDEF CPUI386}WorkerMaps := PMCT^.PreviewMaps;{$ENDIF}
     InitIterationState(PMCT, It3Dex, GetMapPixelSphereSpline, GetMapPixelDirectXYspline);
 end;
 
@@ -2961,6 +2980,7 @@ begin
              <> WAIT_TIMEOUT) do
       begin
         Application.ProcessMessages;
+        Mand3DForm.UsePicSize;
         if Application.Terminated or PCTS.pLBcalcStop^ then Exit;
         x := 0;
         for y := 1 to ThreadCount do if PCTS.CTrecords[y].isActive > 0 then Inc(x);

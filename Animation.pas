@@ -251,8 +251,9 @@ begin
                  @siLight5[0], InterpolHeader.Width * 18, aFSIstart, aFSIoffset, Types.Rect(0, 0, InterpolHeader.Width - 1, InterpolHeader.Height - 1)) then
     begin
       iActiveThreads := CalcThreadStats.iTotalThreadCount;
-      Timer3.Enabled := True;
-    end;
+    end
+    else bCalcStop := True;  // Timer3 then frees the buttons.
+    Timer3.Enabled := True;
 end;
 
 function TAnimationForm.OccupyDFile(Fname: String): LongBool;
@@ -262,7 +263,10 @@ begin  //Try to open OutFile in write access mode
     AniOutFileName := '';
     if Fname = '' then Exit;
     try
-      AniOutFile := TFileStream.Create(Fname, fmCreate or fmShareExclusive);
+      if FileExists(Fname) then  //keep the old image until the new one is saved
+        AniOutFile := TFileStream.Create(Fname, fmOpenReadWrite or fmShareExclusive)
+      else
+        AniOutFile := TFileStream.Create(Fname, fmCreate or fmShareExclusive);
       Result := True;
     except
       Result := False;
@@ -568,7 +572,7 @@ begin
       SetDialogDirectory(OpenDialog4, IniDirs[4]);
       if not AniStartLoad then
       begin
-        RadioGroup2.ItemIndex := Min(2, StrToIntTry(IniVal[9], 1));
+        RadioGroup2.ItemIndex := Min(1, StrToIntTry(IniVal[9], 1));
         AniOutputFolder := IniDirs[5];
         Edit2.Text := AniOutputFolder;
         AniProjectName := 'new';
@@ -1039,6 +1043,12 @@ begin
     begin
       Button2.Caption := 'Pause rendering';
     end else begin
+      if AniOutputFolder > '' then AniOutputFolder := IncludeTrailingPathDelimiter(AniOutputFolder);
+      if not DirectoryExists(AniOutputFolder) then
+      begin
+        ShowMessage('The output folder does not exist: ' + AniOutputFolder);
+        Exit;
+      end;
    //   DummyFile := '';
       AniOption := 3;  //for DisableButtons to disable prevButtons etc.
       Mand3DForm.DisableButtons;
@@ -1107,12 +1117,15 @@ end;
 procedure TAnimationForm.EndRendering;
 var i: Integer;
 begin
+    Timer2.Enabled := False;
     Label19.Caption := '';
     AniOption := 0;
-    for i := 1 to 9 do SetLength(ATrousWL[i], 0);
+    if Mand3DForm.MCalcThreadStats.iProcessingType <> 4 then  //else still in use, freed by Mand3DForm.Timer4
+      for i := 1 to 9 do SetLength(ATrousWL[i], 0);
     Mand3DForm.EnableButtons;
     Button2.Caption := 'Start rendering animation images';
-    Button2.Enabled := True;
+    Button2.Enabled := Mand3DForm.MCalcThreadStats.iProcessingType = 0;  //else when the threads are done
+    Mand3DForm.SaveAniImage := False;  //a repaint that still runs must not be saved in the next animation
     CloseOutPutStream;
 end;
 
@@ -1282,6 +1295,12 @@ begin
 
       ImageScale := AniScale;
       Mand3DForm.CalcMand(False);
+      // Without a running frame nothing else would ever end the animation.
+      if (AniOption > 0) and not (Timer2.Enabled or Mand3DForm.Timer4.Enabled) then
+      begin
+        EndRendering;
+        Mand3DForm.OutMessage('Frame ' + IntToStr(AniFileIndex) + ' could not be calculated. Animation stopped.');
+      end;
 end;
 
 procedure TAnimationForm.SpeedButton9Click(Sender: TObject);       //Save Ani pars
@@ -1378,7 +1397,6 @@ begin
       ShowMessage('Not enough memory available')
     else
     begin
-      isCalculating := True; //To disable Buttons;
       AniPreviewForm.FastNinaccurate := CheckBox3.Checked;
       AniPreviewForm.StartRendering;
     end;
@@ -1431,7 +1449,8 @@ begin
             4:  begin
                   CalcThreadStats.iProcessingType := 3;
                   if CalcHardShadowT(@InterpolHeader, @CalcThreadStats, @siLight5[0], sloff, @InterpolLightVals, False, R) then
-                    iActiveThreads := CalcThreadStats.iTotalThreadCount;
+                    iActiveThreads := CalcThreadStats.iTotalThreadCount
+                  else bCalcStop := True;
                 end;
             8:  begin
                   CalcThreadStats.iProcessingType := 4;

@@ -218,6 +218,7 @@ type
   public
     { Public-Deklarationen }
     bUserChange: LongBool;
+    function RenderRuns: Boolean;
     procedure SetFormulaCBs(s: String);
     procedure LoadFormulaNames;
     procedure UpdateFromHeader(Header: TPMandHeader10);
@@ -266,10 +267,26 @@ begin
     end;
 end;
 
+// The workers read the main window's formula values, and every later pass
+// loads them again: refuse a change and show the running scene's values.
+function TFormulaGUIForm.RenderRuns: Boolean;
+var s: String;
+begin
+    Result := Mand3DForm.MCalcThreadStats.iProcessingType > 0;
+    if Result then
+    begin
+      Mand3DForm.OutMessage('Stop the render before changing formulas.');
+      bUserChange := False;
+      s := Edit23.Text;                  // may already be meant for the next render
+      TabControl2Change(Self);
+      Edit23.Text := s;
+    end;
+end;
+
 procedure TFormulaGUIForm.UpDown1Click(Sender: TObject; Button: TUDBtnType);
 var i: Integer;
 begin
-    if bUserChange then
+    if bUserChange and not RenderRuns then
     begin
       i := Max(2, Min(6, UpDown1.Position));
       if (Button = btNext) and (i < 6) then Inc(i) else
@@ -328,7 +345,9 @@ var p: TPoint;
     L: TLabel;
     X: Integer;
 begin
-    Panel2.Visible := Is4Dtype(@Mand3DForm.MHeader);
+    // This loads the formula files again, into the values the workers read.
+    if Mand3DForm.MCalcThreadStats.iProcessingType = 0 then
+      Panel2.Visible := Is4Dtype(@Mand3DForm.MHeader);
     AdjustTC1height;
     SpeedButton2.Enabled := DescrOfFName(ComboEdit1.Text) > '';
     RichEdit1.Visible := False;
@@ -620,7 +639,7 @@ end;
 
 procedure TFormulaGUIForm.SpeedButton11Click(Sender: TObject);  //load a new formula file
 begin
-    if OpenDialog3.Execute then
+    if OpenDialog3.Execute and not RenderRuns then
       if LoadCustomFormula(OpenDialog3.FileName,
         PTCustomFormula(Mand3DForm.MHeader.PHCustomF[TabControl1.TabIndex])^,
         Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].CustomFname,
@@ -652,12 +671,12 @@ end;
 
 procedure TFormulaGUIForm.EditItCountChange(Sender: TObject);
 begin
-    if bUserChange then
+    if bUserChange and not RenderRuns then
     begin
       if TabControl2.TabIndex <> 1 then
         TryStrToInt(Trim(EditItCount.Text), Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].iItCount)
       else
-        TryStrToFloat(Trim(EditItCount.Text), PSingle(@Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].iItCount)^);
+        PSingle(@Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].iItCount)^ := StrToFloatK(EditItCount.Text);
       CalcRstop;
     end; 
 end;
@@ -683,7 +702,7 @@ end;
 
 procedure TFormulaGUIForm.Edit1Change(Sender: TObject);
 begin
-    if bUserChange then
+    if bUserChange and not RenderRuns then
     begin
       if not StrToFloatKtry((Sender as TEdit).Text,
         Mand3DForm.HAddon.Formulas[TabControl1.TabIndex].dOptionValue[(Sender as TEdit).Tag]) then
@@ -697,7 +716,7 @@ end;
 procedure TFormulaGUIForm.CheckBox1Click(Sender: TObject);
 var i: Integer;
 begin
-    if bUserChange then
+    if bUserChange and not RenderRuns then
     begin
       if CheckBox1.Checked then i := TabControl1.TabIndex else i := 0;
       if (TabControl2.TabIndex = 2) and (TabControl1.TabIndex + 1 >= UpDown1.Position) then
@@ -727,6 +746,7 @@ end; }
 procedure TFormulaGUIForm.TabControl2Change(Sender: TObject);
 var i: Integer;
 begin
+    if bUserChange and RenderRuns then Exit;
     if not bUserChange then //  bOptions1:   Byte;   //type of hybrid: 0:alt  1:interpolhybrid  2:DEcombinated  3: (K/L?)IFS
       TabControl2.TabIndex := Mand3DForm.HAddon.bOptions1 and 3
     else
@@ -788,6 +808,7 @@ var i, j, t: Integer;
     s: String;
     d: Double;
 begin
+    if RenderRuns then Exit;
     with Mand3DForm.HAddOn do
     begin
       TabControl2.TabIndex := 0;
@@ -863,6 +884,7 @@ procedure TFormulaGUIForm.Button4Click(Sender: TObject);
 var i, n, t: Integer;
     d: Double;
 begin
+    if RenderRuns then Exit;
     t := TabControl1.TabIndex;
     with Mand3DForm.HAddon do
     begin
@@ -1082,14 +1104,7 @@ var i: Integer;
     {$ENDIF}
 begin
     if ListBoxEx15.Visible then ShowListBox(ListBoxEx15, False);
-    {$IFNDEF CPUI386}
-    // Workers borrow the active slots' variable buffers until rendering ends.
-    if Mand3DForm.MCalcThreadStats.iProcessingType > 0 then
-    begin
-      Mand3DForm.OutMessage('Stop the render before changing formulas.');
-      Exit;
-    end;
-    {$ENDIF}
+    if RenderRuns then Exit;
     s := Trim(FName);
     success := False;
     if s <> '' then
@@ -1224,6 +1239,7 @@ end;
 
 procedure TFormulaGUIForm.SpeedButton3Click(Sender: TObject);   //Reset formulas
 begin   
+    if RenderRuns then Exit;
     ResetFormulas(@Mand3DForm.HAddon);
   //  Mand3DForm.MHeader.byRepeatFrom := 0;
     Mand3DForm.MHeader.MinimumIterations := 1;  //not displayed...
@@ -1242,6 +1258,7 @@ end;
 
 procedure TFormulaGUIForm.RadioGroup1Click(Sender: TObject);
 begin
+    if bUserChange and RenderRuns then Exit;
     if bUserChange then Mand3DForm.HAddon.bOptions3 := DECombineCmb.ItemIndex;
     Label18.Visible := DECombineCmb.ItemIndex > 2;
     Edit23.Visible := Label18.Visible;
@@ -1474,11 +1491,14 @@ end;
 
 procedure TFormulaGUIForm.Copythevaluesto1Click(Sender: TObject);
 var SourceNr, DestNr, i: Integer;
+    s: String;
 begin
     SourceNr := TabControl1.TabIndex;
     if SourceNr = 0 then DestNr := 2 else DestNr := 1;
-    DestNr := StrToIntTrim(InputBox('Copy the values', 'to formula nr:', IntToStr(DestNr))) - 1;
-    if DestNr <> SourceNr then
+    s := IntToStr(DestNr);
+    if not InputQuery('Copy the values', 'to formula nr:', s) or RenderRuns then Exit;
+    DestNr := StrToIntTry(s, 0) - 1;
+    if (DestNr >= 0) and (DestNr <= 5) and (DestNr <> SourceNr) then
     begin
       for i := 0 to Mand3DForm.HAddon.Formulas[SourceNr].iOptionCount - 1 do
         Mand3DForm.HAddon.Formulas[DestNr].dOptionValue[i] := Mand3DForm.HAddon.Formulas[SourceNr].dOptionValue[i];
@@ -1490,6 +1510,7 @@ procedure TFormulaGUIForm.Copythisformulatoformulanr11Click( Sender: TObject);
 var SourceNr, DestNr, i, j: Integer;
     dOptionValues: array[0..15] of Double;
 begin  //copy formula to...
+    if RenderRuns then Exit;
     DestNr := Min(5, Max(0, (Sender as TMenuItem).Tag));
     SourceNr := TabControl1.TabIndex;
     if DestNr <> SourceNr then
@@ -1512,6 +1533,7 @@ procedure TFormulaGUIForm.Shiftallformulasonetotheright1Click( Sender: TObject);
 var StartNr, i: Integer;
     dOptionValues: array[0..15] of Double;
 begin    // shitf all f's from tabnr one to right
+    if RenderRuns then Exit;
     StartNr := TabControl1.TabIndex;
     for i := 5 downto StartNr + 1 do
     begin
@@ -1535,6 +1557,7 @@ procedure TFormulaGUIForm.Shifttotheleft1Click(Sender: TObject);
 var StartNr, i: Integer;
     dOptionValues: array[0..15] of Double;
 begin    // shitf all f's from tabnr one to left
+    if RenderRuns then Exit;
     StartNr := Max(0, TabControl1.TabIndex - 1);
     for i := StartNr to 4 do
     begin
@@ -1570,6 +1593,7 @@ var t, i: Integer;
     HAF: THAformula;
     dOptionValues: array[0..15] of Double;
 begin
+  if RenderRuns then Exit;
   t := TabControl1.TabIndex;
   if t > 0  then begin
     HAF := Mand3DForm.HAddon.Formulas[t];
@@ -1592,6 +1616,7 @@ var t, i: Integer;
     HAF: THAformula;
     dOptionValues: array[0..15] of Double;
 begin
+  if RenderRuns then Exit;
   t := TabControl1.TabIndex;
   if t < 5  then begin
     HAF := Mand3DForm.HAddon.Formulas[t];

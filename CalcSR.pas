@@ -100,12 +100,13 @@ begin
         m := NormaliseMatrixToS(1, @MCTparas.Vgrads);
       end;
     end;
-  finally
+    if Result and not bSRVolLightMapCalculated then Result := CalcVolLightMap(Header, PLightVals);
+  except
+    Application.HandleException(nil);
+    Result := False;
   end;
   if Result then
   begin
-    if not bSRVolLightMapCalculated then
-      if not CalcVolLightMap(Header, PLightVals) then Exit(False);
     bSRVolLightMapCalculated := True;
     if (PTHeaderCustomAddon(Header.PCFAddon).bOptions2 and 6) = 4 then sRI := 1
     else sRI := Header.sTRIndex;

@@ -455,6 +455,8 @@ type
   public
     { Public-Deklarationen }
     MHeader: TMandHeader10;
+    PicHeader: TMandHeader10;  //header of the picture in the buffers, MHeader can have the size of the next one
+    LastWidth: Integer;        //the width that DE stop belongs to
     MCalcThreadStats: TCalcThreadStats;
     siLight5: TLightPlane;
     mSLoffset: Integer;
@@ -503,10 +505,14 @@ type
     procedure getI1BMPSLs;
     procedure MButtonsUp;
     procedure RepaintMand3DnoThread;
+    procedure PrepareForReflections;
+    procedure StopPainting;
     procedure UpdateAspectCaption;
     function SizeOK(Verbose: LongBool): LongBool;
+    procedure UsePicSize;
     procedure ClearScreen;
     procedure ParasChanged;
+    procedure AbortShadows(const Reason: String);
     procedure CalcAmbShadow;
     procedure SaveM3I(FileName: String; bSaveImgBuf: LongBool);
     procedure ProofPosLight;
@@ -602,12 +608,12 @@ begin
       SetImageSize;
       bUserChange := True;
     end;
-    UpdateScaledImage(0, (MHeader.Height - 1) div ImageScale);
+    UpdateScaledImage(0, Image1.Picture.Height - 1);
 end;
 
 procedure TMand3DForm.UpdateScaledImageFull;
 begin
-    UpdateScaledImage(0, (MHeader.Height - 1) div ImageScale);
+    UpdateScaledImage(0, Image1.Picture.Height - 1);
 end;
 
 procedure TMand3DForm.UpDown1Click(Sender: TObject; Button: TUDBtnType);
@@ -634,6 +640,8 @@ procedure TMand3DForm.UpDown2Click(Sender: TObject; Button: TUDBtnType);
 var b: LongBool;
 begin
     DisableTiling(@MHeader);
+    MHeader.Width := StrToIntTry(Edit11.Text, MHeader.Width);  //MHeader can have the size of the running calculation
+    MHeader.Height := StrToIntTry(Edit12.Text, MHeader.Height);
     b := bUserChange;
     bUserChange := False;
     if Button = btPrev then
@@ -737,6 +745,7 @@ end;
 procedure TMand3DForm.ParasChanged;
 begin
     Image1.Picture.Bitmap.Canvas.TextOut(8, 16, 'Press ''Calculate 3D'' to render');
+    getI1BMPSLs;                     //drawing on the canvas has freed the old pixel memory
     bImageText := True;
 end;
 
@@ -775,6 +784,7 @@ end;
 
 procedure TMand3DForm.ClearScreen;
 begin
+    StopPainting;
     Image1.Picture.Bitmap.Canvas.FillRect(Image1.Picture.Bitmap.Canvas.ClipRect);
     ParasChanged;
 end;
@@ -1025,12 +1035,8 @@ begin
     inherited WndProc(Message);
 end;
 
-procedure TMand3DForm.CalcAmbShadow;
-var pw: PWord;
-    x: Integer;
-
-  procedure AbortShadows(const Reason: String);
-  begin
+procedure TMand3DForm.AbortShadows(const Reason: String);
+begin
     if HeadlessMode then
     begin
       HeadlessLog('Error: ' + Reason);
@@ -1056,8 +1062,11 @@ var pw: PWord;
     end
     else EnableButtons;
     OutMessage(Reason);
-  end;
+end;
 
+procedure TMand3DForm.CalcAmbShadow;
+var pw: PWord;
+    x: Integer;
 begin
     if not SizeOK(False) then
     begin
@@ -1133,27 +1142,23 @@ begin
     ProgressBar1.Visible := True;
     MCalcThreadStats.pLBcalcStop := @MCalcStop;
     MCalcThreadStats.pMessageHwnd := Self.Handle;
-    MCalcThreadStats.iProcessingType := 3; //AP=4
     AssignLightVal(@HScalcHeaderLightVals, @HeaderLightVals);
     if CalcHardShadowT(@MHeader, @MCalcThreadStats, @siLight5[0], mSLoffset, @HScalcHeaderLightVals, True, GetCalcRect) then
     begin
+      MCalcThreadStats.iProcessingType := 3; //AP=4
       iActiveThreads  := MCalcThreadStats.iTotalThreadCount;
       Timer4.Interval := 500;
       CalcYact        := -1;
       Timer4.Enabled  := True;
       Label6.Caption  := 'hard shadow calculation';
     end
-    else
-    begin
-      EnableButtons;
-      OutMessage('Error in hard shadow calculation. Stopped.');
-    end;
+    else AbortShadows('Error in hard shadow calculation. Stopped.');
 end;
 
 procedure TMand3DForm.EnableButtons;
 var P: TPoint;
 begin
-    if HeadlessMode or DofRunning then Exit;
+    if HeadlessMode or DofRunning or (MCalcThreadStats.iProcessingType > 0) then Exit;
     Label6.Caption := '';
     Button2.Caption := 'Calculate 3D';
     Button2.Hint := 'Sart the main rendering of the image.';
@@ -1162,6 +1167,9 @@ begin
     SpeedButton34.Enabled := True;
     Button1.Enabled := True;
     Button6.Enabled := True;
+    Button7.Enabled := True;
+    ButtonR0.Enabled := True;
+    SpeedButton31.Enabled := True;
     Button5.Enabled := True;
     Button9.Enabled := True;
     Button11.Enabled := True;
@@ -1254,6 +1262,9 @@ begin
     SpeedButton34.Enabled := False;
     Button1.Enabled := False;
     Button6.Enabled := False;
+    Button7.Enabled := False;
+    ButtonR0.Enabled := False;
+    SpeedButton31.Enabled := False;
     Button5.Enabled := False;
     Button9.Enabled := False;
     Button11.Enabled := False;
@@ -1394,6 +1405,7 @@ begin
         Edit11.Text := IntToStr(Width);
         Edit12.Text := IntToStr(Height);
       end;
+      LastWidth := Width;
       Edit1.Text  := FloatToStr(dZstart);
       Edit3.Text  := FloatToStr(dZend);
       Edit6.Text  := FloatToStrSingle(mZstepDiv);
@@ -1502,10 +1514,15 @@ end;
 
 procedure TMand3DForm.MakeHeader;
 var d: Double;
+    Tile: TMandHeader10;
 begin
     with MHeader do
     begin
       MandId := actMandId;
+      Tile := MHeader;
+      DisableTiling(@Tile);
+      if (Tile.Width <> StrToIntTrim(Edit11.Text)) or (Tile.Height <> StrToIntTrim(Edit12.Text)) then
+        TilingOptions := 0;  //a size was entered while the tile was calculated
       if TilingOptions = 0 then
       begin
         Width  := StrToIntTrim(Edit11.Text);
@@ -1607,8 +1624,18 @@ function TMand3DForm.SizeOK(Verbose: LongBool): LongBool;
 var sp: TPoint;
 begin
     sp := GetTileSize(@MHeader);
-    Result := (sp.X > 0) and (Length(siLight5) = sp.X * sp.Y);
-    if Verbose and not Result then OutMessage('Error with image size.');
+    Result := (MHeader.Width = PicHeader.Width) and (MHeader.Height = PicHeader.Height) and
+      (MHeader.TilingOptions = PicHeader.TilingOptions) and
+      (sp.X > 0) and (Length(siLight5) = sp.X * sp.Y) and (mSLoffset = sp.X * SizeOf(TsiLight5));
+    if Verbose and not Result then OutMessage('The size does not fit the calculated picture (' + IntToStr(PicHeader.Width) +
+      'x' + IntToStr(PicHeader.Height) + '). Set it back or calculate the picture again.');
+end;
+
+procedure TMand3DForm.UsePicSize;  //during a calculation: a size entered meanwhile is for the next picture
+begin
+    MHeader.Width := PicHeader.Width;
+    MHeader.Height := PicHeader.Height;
+    MHeader.TilingOptions := PicHeader.TilingOptions;
 end;
 
 function AniFileAlreadyExists(var s: String): LongBool;
@@ -1623,10 +1650,10 @@ begin
     else sa := AnimationForm.AniProjectName;
     s := AnimationForm.AniOutputFolder + sa + StringOfChar('0', 6 - Length(s)) + s;
     case AnimationForm.AniOutputFormat of
-      0:  s := ChangeFileExt(s, '.bmp');
-      1:  s := ChangeFileExt(s, '.png');
-      2:  s := ChangeFileExt(s, '.jpg');
-      3:  s := ChangeFileExt(s, '.m3p');
+      0:  s := s + '.bmp';
+      1:  s := s + '.png';
+      2:  s := s + '.jpg';
+      3:  s := s + '.m3p';
     end;
     Result := FileExists(s);
 end;
@@ -1671,7 +1698,7 @@ begin
     SSAORiteration := 0;
     CalcStart := GetTickCount;
     Shape1.Visible := False;
-    Inc(RepaintCounter);
+    StopPainting;
     MHeader.bHScalculated := 0;
     // MakeHeader clamps the light number entered in the editor to 1..6.
     // Reject invalid input before the CLI can silently substitute light 6.
@@ -1704,6 +1731,7 @@ begin
         raise EOutOfMemory.Create('Light buffer exceeds the addressable size');
       SetLength(siLight5, SizeInt(TileSize.X) * TileSize.Y);
       mSLoffset := TileSize.X * SizeOf(TsiLight5);
+      PicHeader := MHeader;
       SetImageSize;
     except
       SetLength(siLight5, 0);
@@ -1734,13 +1762,18 @@ begin
       MapCalcWindow.pMap := @VolumeLightMap;
       MapCalcWindow.pHeader := @MHeader;
       MapCalcWindow.PLightVals := @HeaderLightVals;
+      MCalcThreadStats.iProcessingType := 1;  //no other calculation and no closing during the wait
       MapCalcWindow.Visible := True;
-      while MapCalcWindow.Visible do delay(200);
+      while MapCalcWindow.Visible and not Application.Terminated do delay(200);
+      MCalcThreadStats.iProcessingType := 0;
       if MCalcStop then
       begin
-        EnableButtons;
+        if AnimationForm.AniOption > 0 then AnimationForm.EndRendering
+        else if BatchStatus < 0 then BatchForm1.NextFile
+        else EnableButtons;
         Exit;
       end;
+      UsePicSize;
       bSRVolLightMapCalculated := True;
     end;
     MHeader.iCalcHStime := 0;
@@ -1752,6 +1785,11 @@ begin
     MCalcThreadStats.pMessageHwnd := Self.Handle;
     MCalcThreadStats.iProcessingType := 1;
     MCalcThreadStats.iAllProcessingOptions := AllAutoProcessings(@MHeader);
+    if (MHeader.TilingOptions <> 0) and ((MCalcThreadStats.iAllProcessingOptions and 64) > 0) then
+    begin
+      MCalcThreadStats.iAllProcessingOptions := MCalcThreadStats.iAllProcessingOptions and not 64;
+      OutMessage('No DoF on tiles.');
+    end;
 
     if CalcMandT(@MHeader, @HeaderLightVals, @MCalcThreadStats,
                  @siLight5[0], mSLoffset, mFSIstart, mFSIoffset, GetCalcRect) then
@@ -1773,8 +1811,8 @@ begin
         HeadlessLog('Error: CalcMandT failed - no threads created');
         Halt(1);
       end;
-      EnableButtons;
       MCalcThreadStats.iProcessingType := 0;
+      EnableButtons;
     end;
 end;
 
@@ -2139,25 +2177,47 @@ var i, c, y: Integer;
 begin
     i := maxSeconds * 50;
     repeat
-      c := 0;
+      c := ActivePRThreads;
       for y := 0 to RepYThreads - 1 do if RepaintCounts[y] > 0 then Inc(c);
       if c > 0 then Sleep(20);
       Dec(i);
     until (c = 0) or (i = 0);
 end;
 
+procedure TMand3DForm.PrepareForReflections;
+begin
+    SaveTileImage := False;
+    WaitForPaintStop(0);
+    if Timer3.Enabled then  //finish pending lighting before adding reflections
+    begin
+      Timer3.Enabled := False;
+      RepaintMand3D(True);
+      WaitForPaintStop(0);
+    end;
+end;
+
+procedure TMand3DForm.StopPainting;  //before the picture buffers are replaced
+begin
+    Inc(RepaintCounter);             //ends all painting threads at their next pixel
+    WaitForPaintStop(0);
+    SaveTileImage := False;          //the end of the old repaint must not save the new picture
+end;
+
 procedure TMand3DForm.RepaintMand3DnoThread;
 begin
     Screen.Cursor := crHourGlass;
+    MCalcThreadStats.iProcessingType := 10;
     try
       Inc(RepaintCounter);
       Application.ProcessMessages;
+      UsePicSize;
       WaitForPaintStop(3);
       RepaintMand3D(False);
       WaitForPaintStop(40);
     finally
       Screen.Cursor := crDefault;
       isRepainting := False;
+      MCalcThreadStats.iProcessingType := 0;
     end;
 end;
 
@@ -2178,6 +2238,7 @@ begin
     s := AnimationForm.AniOutputFolder + sa + si;
     if Assigned(AnimationForm.AniOutFile) then
     begin
+      AnimationForm.AniOutFile.Size := 0;
       case AnimationForm.AniOutputFormat of
         0:  SaveBMP2FStream(s, Image1.Picture.Bitmap, pf24bit, AnimationForm.AniOutFile);
         1:  SavePNG2FStream(s, Image1.Picture.Bitmap, AnimationForm.AniOutFile);
@@ -2193,6 +2254,7 @@ begin
     if AnimationForm.CheckBox7.Checked then
     begin
       s := AnimationForm.AniOutputFolder + 'ZBuf ' + sa + si;
+      UsePicSize;
       SaveZBuf(s, 0, StrToFloatK(ZBuf16BitGenFrm.ZOffsetEdit.Text), StrToFloatK(ZBuf16BitGenFrm.ZScaleEdit.Text), ZBuf16BitGenFrm.InvertZBufferCBx.Checked);
     end;
     AnimationForm.NextSubFrame;
@@ -2202,6 +2264,12 @@ procedure TMand3DForm.DoSaveTileImage;
 var s: String;
 begin
     SaveTileImage := False;    //do the correct scaling...
+    if MCalcStop then          //stopped or closed while the tile was painted: it is calculated again later
+    begin
+      TilingForm.SaveThisTile := False;
+      EnableButtons;
+      Exit;
+    end;
     if ImageScale <> TilingForm.BigRenderData.brDownScale then
       UpdateAndScaleImageFull(TilingForm.BigRenderData.brDownScale);
     Image1.Repaint;
@@ -2220,6 +2288,7 @@ begin
       if BigRenderData.brSaveZBuf then
       begin
         s := SaveDirectory + 'ZBuf ' + ProjectName + MakeFilePointIndizes(brActTile, 2, BigRenderData);
+        UsePicSize;
         SaveZBuf(s, 0, StrToFloatK(ZBuf16BitGenFrm.ZOffsetEdit.Text), StrToFloatK(ZBuf16BitGenFrm.ZScaleEdit.Text), ZBuf16BitGenFrm.InvertZBufferCBx.Checked);
       end;
       NextTile;
@@ -2232,6 +2301,7 @@ var x, y, z, ymin, c, yoff, yimi: Integer;
     s: String;
     DoFrec: TDoFrec;
 begin
+    UsePicSize;
     ymin := 999999;
     c    := 0;
     yy   := 0;
@@ -2256,6 +2326,12 @@ begin
         end
         else yy := yy + ymax;
       end;
+    end;
+    if MCalcThreadStats.iProcessingType = 5 then  // The picture is painted before it is saved.
+    begin
+      if MCalcStop then Inc(RepaintCounter);
+      for y := 0 to High(RepaintCounts) do if RepaintCounts[y] > 0 then Inc(c);
+      isRepainting := c > 0;
     end;
     yoff := MCalcThreadStats.ctCalcRect.Top;   //HS:3  AO:4
     if (MCalcThreadStats.iProcessingType in [1, 3, 4]) and (ymin > CalcYact) and             //DEAO
@@ -2356,8 +2432,12 @@ begin
                 MHeader.iCalcHStime := Round(y * 0.01);
                 Label8.Caption := IntToTimeStr(MHeader.iCalcHStime);
                 for z := 0 to 5 do
+                begin
                   HeaderLightVals.iHScalced[HeaderLightVals.SortTab[z]] :=
                     (MHeader.bHScalculated shr (z + 2)) and 1;
+                  HeaderLightVals.iHSmask[HeaderLightVals.SortTab[z]] :=
+                    HScalcHeaderLightVals.iHSmask[HScalcHeaderLightVals.SortTab[z]];  //-1 for soft shadows
+                end;
               end;
           4:  begin //AO
                 {$IFDEF FPC_DIAG}
@@ -2411,8 +2491,8 @@ begin
                   ProgressBar1.Visible := True;
                   Label6.Caption := 'Reflections';
                   RepaintMand3DnoThread;
-                  MCalcThreadStats.iProcessingType := 6;
                   UpdateScaledImageFull;
+                  MCalcThreadStats.iProcessingType := 6;
                   if CalcSRT(@MHeader, @HeaderLightVals, @MCalcThreadStats,
                              @siLight5[0], mFSIstart, mFSIoffset, GetCalcRect) then
                   begin
@@ -2429,7 +2509,11 @@ begin
                     SdoAA;
                     HeadlessOnRenderComplete(Image1.Picture.Bitmap);
                   end
-                  ;
+                  else
+                  begin
+                    MCalcThreadStats.iProcessingType := 0;
+                    if (AnimationForm.AniOption <= 0) and (BatchStatus <= 0) then EnableButtons;
+                  end;
                 end;  
            64:  begin
                   ProgressBar1.Max := MHeader.Height;
@@ -2463,6 +2547,14 @@ begin
         end;
         if (MCalcThreadStats.iAllProcessingOptions and x) = 0 then
         begin
+          if SaveM3IfileAuto or (BatchStatus > 0) then
+          begin
+            if (c = 5) and (RepYThreads > 0) and (Timer4.Tag <> RepaintCounter) then c := 4;  // The light was changed, paint again.
+            Timer3.Enabled := False;  // Nobody else may paint until the picture is saved.
+            Inc(RepaintCounter);
+            WaitForPaintStop(0);
+            while ActivePRThreads > 0 do Sleep(1);
+          end;
           if AnimationForm.AniOption > 0 then
           begin
             if MCalcThreadStats.iAllProcessingOptions = 0 then  // for all last processings where no repaint has to occur
@@ -2481,8 +2573,25 @@ begin
               end;
             end;
           end
+          else if (SaveM3IfileAuto or (BatchStatus > 0)) and (c < 5) and (MCalcThreadStats.iAllProcessingOptions <> 0) then
+          begin
+            // Reflections and depth of field are in the picture already, all else has to be painted first.
+            MCalcThreadStats.iProcessingType := 5;  // Comes back when the painters have ended.
+            Timer4.Interval := 50;
+            Timer4.Enabled := True;
+            Timer8.Enabled := False;
+            RepYThreads := 0;
+            RepaintMand3D(False);
+            Timer4.Tag := RepaintCounter;
+          end
+          else if (c = 5) and (RepYThreads = 0) then
+          begin
+            OutMessage('The picture could not be painted and was not saved.');
+            if BatchStatus > 0 then BatchForm1.NextFile(False) else EnableButtons;
+          end
           else if SaveM3IfileAuto then
           begin
+            UpdateScaledImageFull;
             SaveM3I(SaveAutoM3Ifilename, True);
             EnableButtons;
           end
@@ -2491,12 +2600,11 @@ begin
             if BatchForm1.CheckBox2.Checked then s := IncludeTrailingPathDelimiter(IniDirs[0]) +
               ExtractFileName(BatchForm1.ListView1.Items[BatchForm1.CurrentListIndex].Caption)
             else s := BatchForm1.ListView1.Items[BatchForm1.CurrentListIndex].Caption;
-            RepaintMand3DnoThread;
+            UpdateScaledImageFull;
             SaveM3I(s, True);
             if BatchForm1.SavePNGPreviewCBx.Checked then begin
               SaveImageO(0 (* PNG *), s);
             end;
-            RepaintMand3D(True);
             BatchForm1.NextFile;
           end
           else if TilingForm.SaveThisTile and (MHeader.TilingOptions <> 0) then  //with TilingForm
@@ -2519,9 +2627,11 @@ begin
           end
           else
           begin
+            if BatchStatus < 0 then BatchForm1.NextFile;  // Stopped during depth of field.
             if PPFormCreated and PostProForm.CheckBox25.Checked then  //calcSR rect   access violation, not created on startup?
             begin
               PostProForm.Button15.Enabled := True;
+              PostProForm.CheckBox25.Enabled := True;
               Image1.Cursor := crCross;
             end
             else EnableButtons;
@@ -2531,7 +2641,7 @@ begin
             // Depth of field has already updated the bitmap and cleared
             // the options. A fresh lighting pass would overwrite that image.
             else if (c < 4) and (MCalcThreadStats.iAllProcessingOptions <> 0) and
-                    ((MCalcThreadStats.iAllProcessingOptions and $FFFC) = 0) then
+                    ((MCalcThreadStats.iAllProcessingOptions and $FFF8) = 0) then
               RepaintMand3D(True)
             else if c > 4 then
               UpdateScaledImageFull;
@@ -2557,7 +2667,7 @@ begin
         EnableButtons;
         UpdateScaledImageFull;
         if c = 4 then for x := 1 to 9 do SetLength(ATrousWL[x], 0);
-        if BatchStatus > 0 then
+        if BatchStatus <> 0 then
         begin
           BatchStatus := -1;
           BatchForm1.NextFile;
@@ -2691,7 +2801,8 @@ begin
           Shape1.SetBounds(X + Image1.Left, Y + Image1.Top, 0, 0);
           Shape1.Visible := True;
         end  
-        else if iGetPosFromImage > 0 then  //if ssRight in Shift then popupmenu1.popup(x,y);
+        else if (iGetPosFromImage > 0) and (MHeader.TilingOptions <> 0) then OutMessage('No positions from tiles.')
+        else if (iGetPosFromImage > 0) and SizeOK(True) then  //if ssRight in Shift then popupmenu1.popup(x,y);
         begin
           if iGetPosFromImage in [1, 10] then       //DOF Zsharp
           begin
@@ -3029,11 +3140,13 @@ var Stream: TFileStream;
     Addon: THeaderCustomAddon;
 begin
     Screen.Cursor := crHourGlass;
-    Application.ProcessMessages;
     try
       MHeader.bImageScale := ImageScale;
       LightAdjustForm.PutLightFInHeader(MHeader);
       Disk := CurrentDiskHeader(MHeader, Authors);
+      Disk.Width := PicHeader.Width;
+      Disk.Height := PicHeader.Height;
+      Disk.TilingOptions := PicHeader.TilingOptions;
       Addon := HAddon;
       Addon.bHCAversion := MandAddonVersion;
       Stream := TFileStream.Create(ChangeFileExtSave(FileName, '.m3i'), fmCreate);
@@ -3142,7 +3255,11 @@ begin
     Inc(RepaintCounter);
     Inc(NglobalCounter);
     MCalcStop := True;
+    if (BatchStatus > 0) and (MCalcThreadStats.iProcessingType = 1) and not Timer4.Enabled then BatchStatus := -1;
     MCForm.MCCalcStop := True;
+    AnimationForm.bCalcStop := True;
+    AniPreviewForm.bRenderCancel := True;
+    if AnimationForm.AniOption = 3 then AnimationForm.EndRendering;
     CanClose  := not ((MCalcThreadStats.iProcessingType > 0) or isRepainting or
                      (FNavigator.Visible and FNavigator.isCalculating));
     Inc(CloseTries);
@@ -3302,6 +3419,12 @@ begin
           HeadlessLog('Error: cannot compact ' + HeadlessInputFile)
         else HeadlessLog('Error: failed to load parameter file (up to ID ' +
           IntToStr(actMandId) + ', six formula slots): ' + HeadlessInputFile);
+        Halt(1);
+      end;
+      if MHeader.TilingOptions <> 0 then
+      begin
+        HeadlessLog('Error: this scene is set to one tile of a larger picture. ' +
+          'Save it as a whole picture, not as a tile, in a program that can open the scene.');
         Halt(1);
       end;
       // Log formula configuration for test diagnostics
@@ -3775,7 +3898,7 @@ end;
 procedure TMand3DForm.FormDestroy(Sender: TObject);
 var i: Integer;
 begin
-    SaveIni(False); //only if filedatetime = lastIniFileDatetime
+    if not HeadlessMode then SaveIni(False); //only if filedatetime = lastIniFileDatetime
     for i := 0 to 5 do FreeCF(@HybridCustoms[i]);
     for i := 0 to 5 do FreeCF(@calcHybridCustoms[i]);
     OPD.Free;
@@ -3901,6 +4024,7 @@ var i: Integer;
 begin
     if bUserChange then
     begin
+      if LastWidth > 0 then MHeader.Width := LastWidth;
       AllPresetsUp;
       if CheckBox10.Checked and ((Sender as TEdit).Tag > 0) then
       begin
@@ -3938,6 +4062,7 @@ begin
         MHeader.Height := i;
       MHeader.TilingOptions := 0;
     end;
+    if (Sender = Edit11) and TryStrToInt(Trim(Edit11.Text), i) and (i > 0) then LastWidth := i;
 end;
 
 procedure TMand3DForm.Edit33Change(Sender: TObject);
@@ -4075,9 +4200,9 @@ var TileRect: TRect;
     Crop: Integer;
     bmp: TBitmap;
 begin
-    if (MHeader.TilingOptions shr 28) and 3 <> 0 then
+    if (PicHeader.TilingOptions shr 28) and 3 <> 0 then
     begin
-      GetTilingInfosFromHeader(@MHeader, TileRect, Crop);
+      GetTilingInfosFromHeader(@PicHeader, TileRect, Crop);
       SdoAA;
       bmp := TBitmap.Create;
       try
@@ -4142,11 +4267,13 @@ begin
     MHeader.bStereoMode := 0;
     MakeLightValsFromHeaderLight(@MHeader, @HeaderLightVals, 1, MHeader.bStereoMode);
     ProofPosLight;
+    StopPainting;
     try
       if Int64(TileSize.X) * TileSize.Y * SizeOf(TsiLight5) > High(SizeInt) then
         raise EOutOfMemory.Create('Light buffer exceeds the addressable size');
       SetLength(siLight5, SizeInt(TileSize.X) * TileSize.Y);
       mSLoffset := TileSize.X * SizeOf(TsiLight5);
+      PicHeader := MHeader;
       SetImageSize;
     except
       SetLength(siLight5, 0);
@@ -4160,13 +4287,14 @@ begin
       Exit;
     end;
     DisableButtons;
+    MCalcThreadStats.iProcessingType := 10;
     try
       MCalcThreadStats.pLBcalcStop := @MCalcStop;
       MCalcThreadStats.pMessageHwnd := Self.Handle;
       CalcMandBlocky;
     finally
-      EnableButtons;
       MCalcThreadStats.iProcessingType := 0;
+      EnableButtons;
     end;
 end;
 

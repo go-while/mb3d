@@ -106,8 +106,9 @@ begin
     PCTS.iNextRow := hRect.Top + ThreadCount;
     PCTS.cCalcTime         := GetTickCount;
     for x := 0 to ThreadCount - 1 do HardShadowCalcThread[x].Start;
-  end
-  else Header.bHScalculated := bhs;
+    Result := ThreadCount > 0;
+  end;
+  if not Result then Header.bHScalculated := bhs;
 end;
 
 procedure THardShadowCalcThread.HSminLengthToCutPlane(HVec: TPVec3D; var dLength: Double; vPos: TPPos3D);

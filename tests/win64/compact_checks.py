@@ -110,7 +110,7 @@ def exercise(folder):
           and original[F8 + 12:F8 + 20] == b"_Atan4D\0", "unexpected Test8 fixture")
     run(folder, "Test8", "default", reject=True)
     compact(folder, "original", original)
-    # Each encoder normalizes the output suffix, even with an explicit format.
+    # A name that does not fit the format is refused, and the other file stays.
     cmd = sys.argv[1:] or [r".\Mandelbulb3D64.exe"]
     missing = subprocess.run(cmd + ["--compact8"], timeout=20)
     check(missing.returncode == 1, "compact import without a render")

@@ -18,7 +18,7 @@ var
   HeadlessCompact8: Boolean;
   HeadlessInputFile: String;
   HeadlessOutputFile: String;
-  HeadlessFormat: Integer;    // 0=PNG(default), 1=JPG, 2=BMP
+  HeadlessFormat: Integer;    // 0=PNG, 1=JPG, 2=BMP
   HeadlessWidth: Integer;     // 0 = use .m3p value
   HeadlessHeight: Integer;    // 0 = use .m3p value
   HeadlessThreads: Integer;   // 0 = use default
@@ -27,12 +27,18 @@ procedure HeadlessParseArgs;
 procedure HeadlessStart;
 procedure HeadlessOnRenderComplete(bmp: TBitmap);
 procedure HeadlessLog(const S: String);
+procedure HeadlessMissing(const S: String);
 
 implementation
 
 uses
   Windows, SysUtils, Classes, Forms,
   FileHandling;
+
+{$I-} // The caller may stop reading the output or close it at any time.
+
+var
+  Missing: String;
 
 procedure EnsureConsole;
 const
@@ -55,12 +61,22 @@ begin
   if Ext = '.jpg' then Result := 1
   else if Ext = '.jpeg' then Result := 1
   else if Ext = '.bmp' then Result := 2
-  else Result := 0; // default PNG
+  else if Ext = '.png' then Result := 0
+  else Result := -1;
 end;
 
 procedure HeadlessLog(const S: String);
 begin
   WriteLn('[MB3D] ' + S);
+  InOutRes := 0; // else the next file access reports the failed output
+end;
+
+// The light values are built several times per render. Name each item once.
+procedure HeadlessMissing(const S: String);
+begin
+  if not HeadlessMode or (Pos(S + ';', Missing) > 0) then Exit;
+  Missing := Missing + S + ';';
+  HeadlessLog('Warning: ' + S + ' is missing or cannot be read. The picture is rendered without it.');
 end;
 
 function HasHeadlessArgs: Boolean;
@@ -177,8 +193,8 @@ begin
       {$IFNDEF CPUI386}
       WriteLn('  --compact8       Render an alternating ID 45 .m3p with up to six active slots');
       {$ENDIF}
-      WriteLn('  --output FILE    Output image path (required)');
-      WriteLn('  --format FMT     Output format: png (default), jpg, bmp');
+      WriteLn('  --output FILE    Output image path ending in .png, .jpg, .jpeg or .bmp (required)');
+      WriteLn('  --format FMT     Output format: png, jpg, bmp (must match the ending)');
       WriteLn('  --width N        Override image width (1..30000)');
       WriteLn('  --height N       Override image height (1..30000)');
       WriteLn('  --threads N      Number of render threads');
@@ -211,17 +227,17 @@ begin
   end;
 
   // Auto-detect format from extension if not explicitly set
+  I := FormatFromExtension(HeadlessOutputFile);
   if HeadlessFormat < 0 then
-    HeadlessFormat := FormatFromExtension(HeadlessOutputFile);
+    HeadlessFormat := I;
+  if (I < 0) or (I <> HeadlessFormat) then
+  begin
+    WriteLn(StdErr, 'Error: the output name must end in .png, .jpg, .jpeg or .bmp and match --format: ' + HeadlessOutputFile);
+    Halt(1);
+  end;
 
   if HeadlessCompact8 then
   begin
-    // SavePNG, SaveJPEGfromBMP and SaveBMP may change the output suffix.
-    case HeadlessFormat of
-      0: HeadlessOutputFile := ChangeFileExtSave(HeadlessOutputFile, '.png');
-      1: HeadlessOutputFile := ChangeFileExtSave(HeadlessOutputFile, '.jpg');
-      2: HeadlessOutputFile := ChangeFileExtSave(HeadlessOutputFile, '.bmp');
-    end;
     if not SameText(ExtractFileExt(HeadlessInputFile), '.m3p')
       or FileExists(HeadlessOutputFile) then
     begin

@@ -55,7 +55,12 @@ procedure TMapCalcWindow.FormShow(Sender: TObject);
 begin
     bStopDone := False;
     ProgressBar1.Position := 0;
-    if not MakeVolumicLightMapThreads(pHeader, PLightVals, @VLMThreadStats) then MCalcStop := True;
+    try
+      if not MakeVolumicLightMapThreads(pHeader, PLightVals, @VLMThreadStats) then MCalcStop := True;
+    except
+      Application.HandleException(nil);
+      MCalcStop := True;  //Timer1 closes the window
+    end;
     ProgressBar1.Max := VolumeLightMap.CubeSize;
     Timer1.Enabled := True;
     LastUpdate := GetTickCount;

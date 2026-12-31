@@ -20,11 +20,19 @@ type
     FMB3DParamsFacade: TMB3DParamsFacade;
     FProgress: Double;
     FBlankBackground: Boolean;
+    FFormulas: array[0..5] of TCustomFormula;
+    {$IFDEF CPUI386}
+    FMaps: TFormulaMaps;  // retain the pixel arrays even if a worker outlives cancellation
+    {$ENDIF}
+    FSwapped: Boolean;
+    FBitmap, FKeep: TBitmap;
+    procedure SwapFormulas;
   protected
   public
     { Public-Deklarationen }
     constructor Create(const MB3DParamsFacade: TMB3DParamsFacade);
     destructor Destroy; override;
+    procedure FreeInstance; override;
     procedure RenderPreview(var bmp: TBitmap; maxWidth, maxHeight: Integer);
     procedure SignalCancel;
     property Progress: Double read FProgress;
@@ -34,7 +42,7 @@ type
 implementation
 
 uses CustomFormulas, Math, Math3D, HeaderTrafos, DivUtils, Calc, Paint,
-  ImageProcess, CalcHardShadow, CalcSR, DOF, SysUtils, Types;
+  ImageProcess, CalcHardShadow, CalcSR, DOF, SysUtils, Types, Forms;
 
 { ---------------------------- TPreviewRenderer ------------------------------ }
 constructor TPreviewRenderer.Create(const MB3DParamsFacade: TMB3DParamsFacade);
@@ -43,9 +51,55 @@ begin
 end;
 
 destructor TPreviewRenderer.Destroy;
+var
+  i: Integer;
+  GiveUp: QWord;
 begin
+  if FSwapped then SwapFormulas; // after an exception
+  bCalcStop := True;
+  GiveUp := GetTickCount64 + 4000; // after 5 s Windows calls the program not responding
+  for i := 1 to CalcThreadStats.iTotalThreadCount do // after a cancel some still use the buffers
+    while CalcThreadStats.CTrecords[i].isActive <> 0 do begin
+      if GetTickCount64 > GiveUp then begin // a formula can hang: its worker keeps all it uses
+        FKeep := TBitmap.Create;
+        FKeep.Assign(FBitmap); // the same pixels
+        Exit;
+      end;
+      Sleep(5);
+    end;
+  for i := 0 to 5 do
+    if FFormulas[i].bCPmemReserved then VirtualFree(FFormulas[i].pCodePointer, 0, MEM_RELEASE);
+  FMB3DParamsFacade.Free;
   SetLength(siLight5, 0);
   inherited Destroy;
+end;
+
+procedure TPreviewRenderer.FreeInstance;
+begin
+  if FKeep = nil then inherited FreeInstance;
+end;
+
+{ The formula code of Win32 runs in calcHybridCustoms. The main picture may be using it, so a preview has its own. }
+procedure TPreviewRenderer.SwapFormulas;
+var
+  i: Integer;
+  CF: TCustomFormula;
+begin
+  for i := 0 to 5 do begin
+    CF := calcHybridCustoms[i];
+    calcHybridCustoms[i] := FFormulas[i];
+    FFormulas[i] := CF;
+  end;
+  FSwapped := not FSwapped;
+  {$IFDEF CPUI386}
+  if FSwapped then begin
+    PreviewHeader := FMB3DParamsFacade.Core.PHeader;
+    PreviewMapTarget := @FMaps;
+  end else begin
+    PreviewHeader := nil;
+    PreviewMapTarget := nil;
+  end;
+  {$ENDIF}
 end;
 
 procedure TPreviewRenderer.RenderPreview(var bmp: TBitmap; maxWidth, maxHeight: Integer);
@@ -67,6 +121,7 @@ var
     if CalcThreadStats.iTotalThreadCount > 0 then begin
       repeat
         Delay(25);
+        if Application.Terminated then bCalcStop := True;
         t := 0;
         for i := 1 to CalcThreadStats.iTotalThreadCount do begin
           if CalcThreadStats.CTrecords[i].isActive <> 0 then begin
@@ -109,6 +164,7 @@ begin
     bmp.PixelFormat := pf32Bit;
     bmp.Width  := w;
     bmp.Height := h;
+    FBitmap := bmp;
     aFSIstart  := PtrInt(bmp.Scanline[0]);
     aFSIoffset := PtrInt(bmp.Scanline[1]) - aFSIstart;
     IniCFsFromHAddon(FMB3DParamsFacade.Core.PHAddOn, PHeader^.PHCustomF);
@@ -130,8 +186,10 @@ begin
     CalcThreadStats.pLBcalcStop := @bCalcStop;
     CalcThreadStats.iProcessingType := 1;
     CalcThreadStats.iAllProcessingOptions := AllAutoProcessings(PHeader);
+    SwapFormulas;
     if not CalcMandT(PHeader, @HeaderLightVals, @CalcThreadStats,
-                 @siLight5[0], w * 18, aFSIstart, aFSIoffset, Types.Rect(0, 0, w - 1, h - 1)) then Exit;
+                 @siLight5[0], w * 18, aFSIstart, aFSIoffset, Types.Rect(0, 0, w - 1, h - 1)) then bCalcStop := True;
+    SwapFormulas;
     iActiveThreads := CalcThreadStats.iTotalThreadCount;
     while (iActiveThreads > 0) and (not bCalcStop) do begin
       WaitForThreads(50);
@@ -149,6 +207,8 @@ begin
           if (CalcThreadStats.iAllProcessingOptions and x) > 0 then begin  //next processing step
             CalcThreadStats.pLBcalcStop := @bCalcStop;
     //        CalcThreadStats.pMessageHwnd := Self.Handle;
+            // the passes that run formulas; the others may handle window messages while they start
+            if (x in [4, 32]) or ((x = 8) and (PHeader^.bCalcAmbShadowAutomatic and 12 = 12)) then SwapFormulas;
             case x of        // 2: NsOnZBuf, 4: hard shadow postcalc, 8: AO, 16: free, 32: reflections, 64: DOF
               2:  begin
                     CalcThreadStats.iProcessingType := 2;
@@ -195,6 +255,7 @@ begin
                     except end;
                   end;
             end;
+            if FSwapped then SwapFormulas;
           end;
         end;
       end

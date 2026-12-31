@@ -42,6 +42,7 @@ begin
       if not SizeOK(True) then Exit;
       MHeader.bCalc3D := 1;
       MakeLightValsFromHeaderLight(@MHeader, @HeaderLightVals, 1, MHeader.bStereoMode);
+      MCalcStop := False;  //a refused close can leave the selection enabled
       MCalcThreadStats.pLBcalcStop := @MCalcStop;
       MCalcThreadStats.pMessageHwnd := Handle;
 
@@ -91,6 +92,7 @@ begin
       MCalcThreadStats.HandleType := 0;
       for x := 0 to ThreadCount - 1 do CalcPartThread[x].MCTparas.iThreadCount := ThreadCount;
       MCalcThreadStats.iTotalThreadCount := ThreadCount;
+      MCalcThreadStats.iProcessingType := 10;
       for x := 0 to ThreadCount - 1 do CalcPartThread[x].Start;
       Label6.Caption := 'calc part';
       //wait for threads to finish
@@ -104,9 +106,9 @@ begin
           ymin := Min(ymin, MCalcThreadStats.CTrecords[y].iActualYpos);
         end;
         ProgressBar1.Position := ymin - CalcR.Top;
-      until (x = 0) or MCalcThreadStats.pLBcalcStop^;
+      until (x = 0) or Application.Terminated;
 
-      if CalcDEAO and not DontTouchAS then //why not in calcp thread? (slower?)
+      if CalcDEAO and not (DontTouchAS or MCalcStop or Application.Terminated) then //why not in calcp thread? (slower?)
       begin
         Label6.Caption := 'ambient';
         if CalcAmbShadowDET(@MHeader, @MCalcThreadStats, @siLight5[CalcR.Top *
@@ -121,8 +123,9 @@ begin
             ymin := Min(ymin, MCalcThreadStats.CTrecords[x].iActualYpos);
           end;
           ProgressBar1.Position := ymin - CalcR.Top;
-        until (x = 0) or MCalcThreadStats.pLBcalcStop^;
+        until (x = 0) or Application.Terminated;
       end;
+      MCalcThreadStats.iProcessingType := 0;
       ProgressBar1.Visible := False;
       Label6.Caption := '';
       PaintRows(CalcR.Top, CalcR.Bottom);

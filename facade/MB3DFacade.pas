@@ -306,17 +306,22 @@ begin
   FastMove(Header, FHeader, SizeOf(TMandHeader10));
   FHeader.PCFAddon := @FHAddOn;
   FastMove(HAddOn, FHeader.PCFAddon^, SizeOf(THeaderCustomAddon));
-  for i := 0 to 5 - 1 do
+  for i := 0 to 5 do begin
+    FastMove(HAddOn.Formulas[i].byOptionType, FHybridCustoms[i].byOptionTypes, 16); // whole numbers stay whole
     FHeader.PHCustomF[i] := @FHybridCustoms[i];
-  IniCFsFromHAddon(FHeader.PCFAddon, Header.PHCustomF);
+  end;
 end;
 
 destructor TMB3DCoreFacade.Destroy;
 var
   i: Integer;
 begin
-  for i := 0 to 5 do
+  for i := 0 to 5 do begin
+    if FHybridCustoms[i].bCPmemReserved then // FreeCF does not give the address space back
+      VirtualFree(FHybridCustoms[i].pCodePointer, 0, MEM_RELEASE);
+    FHybridCustoms[i].bCPmemReserved := False;
     FreeCF(@FHybridCustoms[i]);
+  end;
   inherited Destroy;
 end;
 

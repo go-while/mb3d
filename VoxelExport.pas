@@ -586,6 +586,7 @@ begin
       ImageScale := 1;
       SetImageSize;
     end;
+    Mand3DForm.UsePicSize;
     PaintVoxRows(Max(0, PaintedYsofar), ymin);
     PaintedYsofar := Min(hei - 1, ymin + 1);
     if it = 0 then //ready, save png, start next slice
@@ -884,13 +885,22 @@ end;
 procedure TFVoxelExport.Button2Click(Sender: TObject);   //start rendering slices
 begin
     MakeM3V;
+    M3Vfile.VHeader.TilingOptions := 0;
+    if GetTileSize(@M3Vfile.VHeader).X = 0 then
+    begin
+      Mand3DForm.OutMessage('Slice width and height must be between 1 and 30000 pixels.');
+      Exit;
+    end;
  //   Mand3DForm.bCalcTile := False;
     FileNumber := 1;
     ImageScale := 1;
+    Mand3DForm.StopPainting;
     SetLength(Mand3DForm.siLight5, M3Vfile.VHeader.Width * M3Vfile.VHeader.Height);
     Mand3DForm.mSLoffset := M3Vfile.VHeader.Width * SizeOf(TsiLight5);
     Mand3DForm.MHeader.Width := M3Vfile.VHeader.Width;
     Mand3DForm.MHeader.Height := M3Vfile.VHeader.Height;
+    Mand3DForm.MHeader.TilingOptions := 0;
+    Mand3DForm.PicHeader := Mand3DForm.MHeader;
     SetImageSize;
     CalcPreview := False;
     M3Vfile.VHeader.sDEstop := M3Vfile.DE; 

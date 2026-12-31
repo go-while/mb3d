@@ -43,7 +43,7 @@ type
   public
     { Public-Deklarationen }
     CurrentListIndex: Integer;
-    procedure NextFile;
+    procedure NextFile(Rendered: Boolean = True);
   end;
 
 var
@@ -145,6 +145,7 @@ end;
 procedure TBatchForm1.ListView1Insert(Sender: TObject; Item: TListItem);
 begin
     Item.Checked := True;
+    if Item.SubItems.Count < 1 then Item.SubItems.Add('Selected');  // Missing while a batch runs.
 end;
 
 procedure TBatchForm1.ListView1Change(Sender: TObject; Item: TListItem;
@@ -158,13 +159,14 @@ begin
     end;
 end;
 
-procedure TBatchForm1.NextFile;
+procedure TBatchForm1.NextFile(Rendered: Boolean = True);
 begin
     if BatchStatus < 0 then CurrentListIndex := ListView1.Items.Count;
     if (CurrentListIndex < ListView1.Items.Count) and (CurrentListIndex >= 0) then
     begin
-      ListView1.Items[CurrentListIndex].Checked := False;
-      ListView1.Items[CurrentListIndex].SubItems[0] := 'M3I done';
+      ListView1.Items[CurrentListIndex].Checked := not Rendered;
+      if Rendered then ListView1.Items[CurrentListIndex].SubItems[0] := 'M3I done'
+                  else ListView1.Items[CurrentListIndex].SubItems[0] := 'Not rendered';
     end;
     repeat
       Inc(CurrentListIndex)
@@ -174,6 +176,8 @@ begin
     begin
       Mand3DForm.MHeader.bCalc3D := 1;
       Mand3DForm.CalcMand(True);
+      // A scene that could not be started must not end the batch.
+      if not (Mand3DForm.Timer4.Enabled or Application.Terminated) then NextFile(False);
     end
     else
     begin

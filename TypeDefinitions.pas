@@ -734,7 +734,9 @@ type
     withZBuffer:      boolean;
     MCrecordExt:      TPMCrecordExt;
     SLoffsetExt:      Integer;
-    {$IFNDEF CPUI386}
+    {$IFDEF CPUI386}
+    PreviewMaps:      TPFormulaMaps;  // owned by the preview, nil for other renders
+    {$ELSE}
     // Record assignment retains the loaded pixel arrays for each worker.
     FormulaMaps:      TFormulaMaps;
     {$ENDIF}

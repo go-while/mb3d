@@ -1321,10 +1321,13 @@ begin
     BTracer2Header.SaveTypeIndex := 3;
   end;
   ImageScale := 1;
+  Mand3DForm.StopPainting;
   SetLength(Mand3DForm.siLight5, VHeader.Width * VHeader.Height);
   Mand3DForm.mSLoffset := VHeader.Width * SizeOf(TsiLight5);
   Mand3DForm.MHeader.Width := VHeader.Width;
   Mand3DForm.MHeader.Height := VHeader.Height;
+  Mand3DForm.MHeader.TilingOptions := 0;
+  Mand3DForm.PicHeader := Mand3DForm.MHeader;
   SetImageSize;
   CalcPreview := False;
   UpdateVertexGenConfig;

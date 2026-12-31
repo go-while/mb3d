@@ -368,6 +368,7 @@ begin
           begin
             if Verbose then Mand3DForm.ProgressBar1.Position := Job.Row;
             Application.ProcessMessages;
+            if Verbose then Mand3DForm.UsePicSize;
             // End the wait early once Stop is set; finally joins all workers.
             if MCalcStop then Exit(False);
           end;

@@ -47,7 +47,7 @@ type
     destructor Destroy; override;
     procedure AddFormulaName(Category: TFormulaCategory; const FormulaName: String);
     function GetFormulaNamesByCategory(const Category: TFormulaCategory): TStringList;
-    function GetCategoryByFormulaName(const FormulaName: String): TFormulaCategory;
+    function GetCategoryByFormulaName(const FormulaName: String; out Category: TFormulaCategory): Boolean;
     property Count: Integer read GetCount;
     property Formulas[Index: Integer]: TFormulaName read GetFormulaName;
   end;
@@ -128,17 +128,17 @@ begin
   end;
 end;
 
-function TFormulaNames.GetCategoryByFormulaName(const FormulaName: String): TFormulaCategory;
+function TFormulaNames.GetCategoryByFormulaName(const FormulaName: String; out Category: TFormulaCategory): Boolean;
 var
   I: Integer;
 begin
+  Result := False;
   for I := 0 to Count-1 do begin
-    if Formulas[I].FormulaName = FormulaName then begin
-      Result := Formulas[I].Category;
-      exit;
+    if SameText(Formulas[I].FormulaName, FormulaName) then begin // like the file name
+      Category := Formulas[I].Category;
+      exit(True);
     end;
   end;
-  raise Exception.Create('TFormulaNames.GetCategoryByFormulaName: Formula <'+FormulaName+'> not found');
 end;
 { -------------------------- TFormulaNamesLoader ----------------------------- }
 class function TFormulaNamesLoader.GetFavouriteStatus(formulaname: String): Integer;  //-2: hide, -1: dislike, 0: normal, 1: like

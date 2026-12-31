@@ -137,6 +137,8 @@ var se: String;
 const cExtToCh: String = '.BMP.PNG.JPG.JPE.TXT.JPEG.TIF.TIFF.BIG.M3A.M3P.M3I.M3L.M3V.M3C.PGM';
 begin
     se := UpperCase(ExtractFileExt(FileName));
+    // The rendered picture keeps the given name. HeadlessParseArgs has checked its ending.
+    if HeadlessMode and (Ext > '') and (FileName = HeadlessOutputFile) then Result := FileName else
     if Pos(se, cExtToCh) > 0 then Result := ChangeFileExt(FileName, Ext) else
     if Ext > '' then
     begin
@@ -590,7 +592,7 @@ begin
     HistoryFolder := AppFolder + 'History';
     if not DirectoryExists(HistoryFolder) then CreateDir(HistoryFolder);
     sa := AppDataDir + 'Mandelbulb3D.ini';
-    if (not FileExists(s)) and FileExists(sa) then
+    if not HeadlessMode and (not FileExists(s)) and FileExists(sa) then
     begin
       if MessageDlg('The m3d Ini-file is now stored in the application folder.' + #13#10 +
         'Do you want to copy the existing Ini-file from the appdata folder?' + #13#10 +
@@ -1072,14 +1074,12 @@ begin
 end;
 
 procedure SdoAA;
-var tp: TPoint;
 begin
     if ImageScale in [2..3] then
     begin
-      Mand3DForm.getI1BMPSLs;
-      tp := GetTileSize(@Mand3DForm.MHeader);
+      SetImageSize;
       doAA(mFSIstart, I1BMPstartSL, mFSIoffset, I1BMPoffset,
-           tp.X div ImageScale, tp.Y div ImageScale,
+           Mand3DForm.Image1.Picture.Width, Mand3DForm.Image1.Picture.Height,
            ImageScale, StrToInt(Mand3DForm.Label23.Caption));
     end;
 end;
@@ -1353,6 +1353,7 @@ var tbmp: TBitmap;
     TileRect: TRect;
     Crop: Integer;
 begin
+  if not Mand3DForm.SizeOK(True) then Abort;
   if stype = 3 then
     SaveZBufPNG16(Filename, ZOffset, ZScale, InvertZBuffer)
   else begin
@@ -1368,7 +1369,7 @@ begin
              Types.Rect(Crop div ImageScale, Crop div ImageScale,
                   Crop div ImageScale + tbmp.Width, Crop div ImageScale + tbmp.Height));
       end
-      else tbmp.SetSize(Mand3DForm.Image1.Picture.Width, Mand3DForm.Image1.Picture.Height);
+      else tbmp.SetSize(Mand3DForm.MHeader.Width div ImageScale, Mand3DForm.MHeader.Height div ImageScale);
       Make8bitGreyscalePalette(tbmp);
       MakeZbufBMP(tbmp);
       if stype = 1 then
@@ -1994,6 +1995,7 @@ begin
           begin
             Mand3DForm.OutMessage('The background picture: ' + s +
               ' could not be loaded. Put it in the picture directory specified with the "INI DIRS" button.');
+            HeadlessMissing('background picture ' + s);
             Light.BGbmp[0] := 0;
           end;
         end;
@@ -2145,6 +2147,7 @@ begin
       end;
       if not LoadImagePlanes(Stream, Header, bTrigRepaint) then Exit;
       Mand3DForm.Timer1.Enabled := False;
+      Mand3DForm.Timer3.Enabled := False;
     end;
     AssignHeader(@Para10, @Header);
     Result := True;
@@ -2174,6 +2177,7 @@ begin
     begin
       SetImageSize;
       LightAdjustForm.MakeHisto;
+      Mand3DForm.Timer3.Enabled := False;  //changing focus can queue another repaint
       if bTrigRepaint then TriggerRepaint else UpdateScaledImage(0, Tile.Y);
     end;
 
@@ -2398,8 +2402,10 @@ begin
   finally
     Display.Free;
   end;
+  Mand3DForm.StopPainting;
   Mand3DForm.siLight5 := NewLights;
   Mand3DForm.mSLoffset := tp.X * SizeOf(TSiLight5);
+  Mand3DForm.PicHeader := Header;
   fullSizeImage := NewColors;
   mFSIstart := PtrInt(Pointer(fullSizeImage));
   mFSIoffset := tp.X * SizeOf(Cardinal);

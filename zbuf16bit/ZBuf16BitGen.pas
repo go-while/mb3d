@@ -33,6 +33,7 @@ var
   TileRect: TRect;
   Crop: Integer;
 begin
+  if not Mand3DForm.SizeOK(True) then Abort;
   Result := TBitmap.Create;
   try
     Result.PixelFormat := pf8Bit;
@@ -45,7 +46,7 @@ begin
            Types.Rect(Crop div ImageScale, Crop div ImageScale,
                 Crop div ImageScale + Result.Width, Crop div ImageScale + Result.Height));
     end
-    else Result.SetSize(Mand3DForm.Image1.Picture.Width, Mand3DForm.Image1.Picture.Height);
+    else Result.SetSize(Mand3DForm.MHeader.Width div ImageScale, Mand3DForm.MHeader.Height div ImageScale);
     Make8bitGreyscalePalette(Result);
     MakeZbufBMP(Result);
   except

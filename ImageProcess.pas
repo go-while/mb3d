@@ -983,7 +983,8 @@ begin
     with Mand3DForm do
     begin
       OrigScale := ImageScale;
-      TileSize := GetTileSize(@MHeader);
+      if Length(siLight5) > 0 then TileSize := GetTileSize(@PicHeader)
+      else TileSize := GetTileSize(@MHeader);
       w := TileSize.X;
       h := TileSize.Y;
       if w = 0 then

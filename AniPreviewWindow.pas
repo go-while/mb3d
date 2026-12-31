@@ -116,6 +116,12 @@ begin
     begin
       iActiveThreads := CalcThreadStats.iTotalThreadCount;
       Timer2.Enabled := True;
+    end
+    else
+    begin
+      Mand3DForm.OutMessage('Frame ' + IntToStr(IFrendered * iFStep + PreviewStartFrame) + ' could not be calculated. Preview stopped.');
+      bRenderCancel := True;  // End as after Close and show the frames so far.
+      IncSubFrame;
     end;
 end;
 
@@ -206,13 +212,11 @@ begin
       ProgressBar1.Visible := False;
       if bRenderCancel and (IFrendered < 3) then
       begin
-        Mand3DForm.EnableButtons;
-        Mand3DForm.Button2.Enabled := True;
         bRenderDone := True;
+        Button1Click(Self);  // Nothing to play. Closed later it would free the buttons during another render.
       end
       else
       begin
-        SpeedButton1.Visible := True;
         MakeAniGif := False;
         if bRenderCancel then Dec(IFrendered);
         bRenderCancel := False;
@@ -230,7 +234,7 @@ begin
             Inc(c);
           end;
           af := -1;
-          while (not bRenderCancel) and Visible do
+          while (not bRenderCancel) and Visible and not Application.Terminated do
           begin
             Delay(Round(1000 / Max(1, UpDown1.Position)));
             if CheckBox3.Checked and not MakeAniGif then
@@ -440,7 +444,8 @@ begin
       Mand3DForm.Button2.Enabled := False;
       Visible        := True;
       Timer1.Enabled := True;
-    end;  
+    end
+    else ShowMessage('The preview needs at least two frames.');
 end;
 
 procedure TAniPreviewForm.FormCreate(Sender: TObject);
@@ -518,7 +523,12 @@ begin
             4:  begin
                   CalcThreadStats.iProcessingType := 3;
                   if CalcHardShadowT(@InterpolHeader, @CalcThreadStats, @siLight[0], sloff, @InterpolLightVals, False, R) then
-                    iActiveThreads := CalcThreadStats.iTotalThreadCount;
+                    iActiveThreads := CalcThreadStats.iTotalThreadCount
+                  else
+                  begin
+                    Mand3DForm.OutMessage('Error in hard shadow calculation. Preview stopped.');
+                    bRenderCancel := True;
+                  end;
                 end;
             8:  begin
                   CalcThreadStats.iProcessingType := 4;
@@ -569,7 +579,7 @@ end;
 
 procedure TAniPreviewForm.FormHide(Sender: TObject);
 begin
-    if bRenderDone then
+    if bRenderDone and not (csDestroying in ComponentState) then
     begin
       Visible := False;
       Mand3DForm.EnableButtons;

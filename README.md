@@ -127,7 +127,7 @@ before editing scenes in an experimental build.
 - Try `ApolloBalloons dIFS.m3p` for repeated transforms, `dIFS heart shrub
   otrap.m3p` for map sampling, or `genQuat helix mix.m3p` for a combination.
   Keep `M3Maps` beside the program. Up to three distinct formula maps can
-  be active at once. A missing static map stops the render. Each dIFS orbit
+  be active at once. A missing static one stops the render. Each dIFS orbit
   needs a counted shape. Use a DE combination to put normal formulas and
   dIFS in separate parts. Interpolation does not support dIFS.
 - Of the 80 files under `M3Parameter`, the Win64 build can render the 79
@@ -204,7 +204,13 @@ Headless rendering mode for scripting and automation:
 Mandelbulb3D.exe --render input.m3p --output result.png [--width 1920] [--height 1080] [--threads 8]
 ```
 
-Supported output formats: PNG, JPG, BMP.
+Supported output formats: PNG, JPG, BMP. The output name must end in `.png`,
+`.jpg`, `.jpeg` or `.bmp`, and the picture is saved under exactly that name.
+If the background picture, or a light map or diffuse color map chosen in the
+Lighting window, is missing, the command prints a warning and saves the
+picture without it. A missing picture of a map sequence leaves a blank map
+without a warning. On Win64 a missing static map of a formula stops the
+render. A scene set to one tile of a larger picture is refused.
 
 For a scene with volumetric lighting, the command-line renderer builds the
 light map on one thread before starting the requested render workers. The

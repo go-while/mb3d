@@ -274,7 +274,7 @@ begin
     PrevSet := TMutationParamsSet(FMutationHistory[FCurrGenerationIndex]);
     for I := 0 to FPanelList.Count - 1 do begin
       MutaGenPanel := FPanelList.GetPanel(I);
-      if ((Sender = MutaGenPanel.Panel) or (Sender=MutaGenPanel.Image)) and (PrevSet.Params[MutaGenPanel.MutationIndex]<>nil) then begin
+      if ((Sender = MutaGenPanel.Panel) or (Sender=MutaGenPanel.Image)) and (PrevSet.Params[MutaGenPanel.MutationIndex].Params<>nil) then begin
         Result := PrevSet.Params[MutaGenPanel.MutationIndex];
         exit;
       end;
@@ -332,7 +332,9 @@ var
         for I := 0 to Config.ProbingMaxCount -1  do begin
           NewParams := MutateParams( Config, CurrSet.Params[FromPanel.MutationIndex].Params );
           NewBitmap := CreateProbingImage(Config,  NewParams );
-          if (NewBitmap = nil) or FForceAbort then begin
+          if (NewBitmap = nil) or FForceAbort or Application.Terminated then begin
+            NewParams.Free;
+            NewBitmap.Free;
             Result := False;
             Exit;
           end;
@@ -387,7 +389,7 @@ var
     end;
 
     ProgressStep;
-    Result := not FForceAbort;
+    Result := not (FForceAbort or Application.Terminated);
   end;
 
   function CreateAndRenderMutation(const ToPanel, FromPanel: TMutaGenPanel): Boolean;
@@ -403,6 +405,8 @@ begin
     SignalCancel;
     Exit;
   end;
+  if FPreviewImageRenderer <> nil then // the first preview is still being calculated
+    exit;
 
   InitialParams := GetInitialParams( Sender );
   if InitialParams = nil then
@@ -491,6 +495,8 @@ end;
 
 procedure TMutaGenFrm.RestartFromMain;
 begin
+  if FIsRunning or (FPreviewImageRenderer <> nil) then // the panels are still being calculated
+    exit;
   ClearPanels;
   CreateInitialSet;
 end;
@@ -524,12 +530,15 @@ function TMutaGenFrm.MutateParams(Config: TMutationConfig;const Params: TMB3DPar
 var
   I: Integer;
   Mutations: TList;
+  Prev: TMB3DParamsFacade;
 begin
   Mutations := TMutationCreator.CreateMutations(Config);
   try
     Result := Params.Clone;
     for I := 0 to Mutations.Count-1 do begin
-      Result := TMutation(Mutations[I]).MutateParams(Result);
+      Prev := Result;
+      Result := TMutation(Mutations[I]).MutateParams(Prev);
+      Prev.Free;
     end;
   finally
     Mutations.Free;
@@ -642,7 +651,9 @@ begin
       Panel := FPanelList.GetPanel(I);
       bmp := CurrSet.Params[Panel.MutationIndex].Bitmap;
       if bmp = nil then
-        bmp := CreateBlankBitmap(Panel.ImageWidth, Panel.ImageHeight);
+        bmp := CreateBlankBitmap(Panel.ImageWidth, Panel.ImageHeight)
+      else
+        bmp := CloneBitmap(bmp);
       Panel.Bitmap := bmp;
       if Panel.MutationIndex = miP_1 then begin
         Panel.Panel.Caption := CurrSet.Params[Panel.MutationIndex].Params.UUID;

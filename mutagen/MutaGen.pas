@@ -316,6 +316,7 @@ end;
 procedure TMutaGenPanel.SetBitmap(const Image: TBitmap);
 begin
   FImage.Picture.Bitmap := Image;
+  Image.Free; // the picture has its own copy
 end;
 { ---------------------------- TMutaGenPanelList ----------------------------- }
 constructor TMutaGenPanelList.Create(const RootPanel: TPanel; const XSize, YSize: Double);
@@ -655,7 +656,7 @@ begin
   OldValue := Param.Value;
   if Param.Datatype=ptInteger then begin
     Delta := (1.0+RandGen.NextRandomDouble * 1.5) * Strength;
-    if RandGen.NextRandomDouble > 0.5 then
+    if (RandGen.NextRandomDouble > 0.5) and ((OldValue < 0) or (Round(OldValue - Delta) > 0)) then // below 1 some formulas never end
       Delta := 0.0 - Delta;
   end
   else begin
@@ -831,6 +832,7 @@ begin
           Inc(Attempts);
         end;
       end;
+      FormulaNamesForCategory.Free;
       break;
     end;
   end;
@@ -854,18 +856,20 @@ begin
   FormulaNames := GetAllFormulaNames;
   for I := 0 to 5 do begin
     if not Result.Formulas[I].IsEmpty then begin
-      Category := FormulaNames.GetCategoryByFormulaName(Result.Formulas[I].FormulaName);
+      if not FormulaNames.GetCategoryByFormulaName(Result.Formulas[I].FormulaName, Category) then
+        break; // not in the list, e.g. hidden by the user: keep it
       FormulaNamesOfSameCategory := FormulaNames.GetFormulaNamesByCategory(Category);
       Attempts := 0;
       while(Attempts < 24) do begin
         Idx := RandGen.NextRandomInt(FormulaNamesOfSameCategory.Count);
         NewFormulaName := FormulaNamesOfSameCategory[Idx];
-        if (NewFormulaName <> Result.Formulas[I].FormulaName) and (StartsWithUnderScore(NewFormulaName)=StartsWithUnderScore(Result.Formulas[I].FormulaName)) then begin
+        if not SameText(NewFormulaName, Result.Formulas[I].FormulaName) and (StartsWithUnderScore(NewFormulaName)=StartsWithUnderScore(Result.Formulas[I].FormulaName)) then begin
           Result.Formulas[I].FormulaName := NewFormulaname;
           break;
         end;
         Inc(Attempts);
       end;
+      FormulaNamesOfSameCategory.Free;
       break;
     end;
   end;

@@ -301,6 +301,7 @@ begin
     TilingForm.SaveThisTile := False;
     Mand3DForm.SaveM3IfileAuto := False;
     Mand3DForm.MakeHeader;
+    if not Mand3DForm.SizeOK(True) then Exit;
     Mand3DForm.DisableButtons;
     Mand3DForm.Button2.Caption := 'Stop';
     Mand3DForm.ProgressBar1.Max := Mand3DForm.MHeader.Height;
@@ -482,11 +483,12 @@ begin
     CheckBox24Click(Sender);
     with Mand3DForm do
     begin
+      PrepareForReflections;
       CalcStart := GetTickCount;
       TilingForm.SaveThisTile := False;
       Mand3DForm.SaveM3IfileAuto := False;
       MakeHeader;
-      if (MHeader.Width < 1) or (MHeader.Height < 1) then Exit;
+      if not SizeOK(True) then Exit;
       MakeLightValsFromHeaderLight(@MHeader, @HeaderLightVals, 1, MHeader.bStereoMode);
       MHeader.bSliceCalc := 0;
       MHeader.bCalc3D    := 1;
@@ -509,6 +511,7 @@ begin
       SetImageSize;
       if Length(siLight5) <> TSize.X * TSize.Y  then Exit;
       DisableButtons;
+      CheckBox25.Enabled := False;
       MCalcThreadStats.pLBcalcStop := @MCalcStop;
       MCalcThreadStats.pMessageHwnd := Self.Handle;
       MCalcThreadStats.iProcessingType := 6;
@@ -526,8 +529,9 @@ begin
       end
       else
       begin
-        if CheckBox25.Checked then Button15.Enabled := True else EnableButtons;
         MCalcThreadStats.iProcessingType := 0;
+        CheckBox25.Enabled := True;
+        if CheckBox25.Checked then Button15.Enabled := True else EnableButtons;
       end;
     end;
 end;
@@ -671,7 +675,7 @@ end;
 function TPostProForm.ClipIRect: LongBool;
 var TSize: TPoint;
 begin
-    TSize := GetTileSize(@Mand3DForm.MHeader);
+    TSize := GetTileSize(@Mand3DForm.PicHeader);
     if iRect.Top < 0 then iRect.Top := 0;
     if iRect.Left < 0 then iRect.Left := 0;
     if iRect.Right >= TSize.X then iRect.Right := TSize.X - 1;
@@ -698,9 +702,12 @@ begin
     if ClipIRect then
     begin
       Button13.Enabled := False;
+      CheckBox21.Enabled := False;
       CalcPartT(iRect, CheckBox9.Checked, CheckBox19.Checked, CheckBox11.Checked
                 and (TabControl1.TabIndex = 3), CheckBox30.Checked, UpDown4.Position);
-      Button13.Enabled := True;
+      Button13.Enabled := CheckBox21.Checked;
+      CheckBox21.Enabled := True;
+      if not CheckBox21.Checked then Mand3DForm.EnableButtons;  //stopped
     end;
 end;
 
@@ -746,8 +753,7 @@ end;
 
 procedure TPostProForm.Button14Click(Sender: TObject);   // normals on zbuf
 begin
-    if (Mand3DForm.MHeader.Width * Mand3DForm.MHeader.Height) =
-       Length(Mand3DForm.siLight5) then
+    if (Mand3DForm.MHeader.TilingOptions = 0) and Mand3DForm.SizeOK(False) then
     begin
       Screen.Cursor := crHourGlass;
       try

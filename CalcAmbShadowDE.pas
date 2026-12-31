@@ -79,7 +79,9 @@ begin
       MCTparas.CalcRect := iRect;
       SetLength(CalcAmbShadowDEThread, ThreadCount);
     end;
-  finally
+  except
+    Application.HandleException(nil);
+    Result := False;
   end;
   if Result then
   begin

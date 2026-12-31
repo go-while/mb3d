@@ -895,10 +895,10 @@ begin
 end;
 
 procedure TFNavigator.SpeedButton1Click(Sender: TObject);   //navigating
-var t, i, n, ip: Integer;
+var t, n, ip: Integer;
     BackStep, notValid: LongBool;
     M: TMatrix3;
-    d, dZmidO, de, dM, dMinD, minDE, maxDE, de2, ds, dZstartO: Double;
+    i, d, dZmidO, de, dM, dMinD, minDE, maxDE, de2, ds, dZstartO: Double;
     V: TVec3D;
     lVGrads: TMatrix3;
 begin
@@ -916,7 +916,7 @@ begin
       if Moving then
       begin
         notValid := CheckBox1.Checked;
-        i := Min(90, StrToIntTrim(Edit1.Text)); //stepsize in%
+        i := Min(90, StrToFloatK(Edit1.Text)); //stepsize in%
         if not notValid then de := GetLocalAbsoluteDE(notValid) * NDEmultiplier;
         if notValid then de := LengthOfSize(@NaviHeader) * dStepWidth;
         mCopyVec(@V, @dXmid);
@@ -1411,12 +1411,12 @@ var k: Word;
 begin
     k := Key;
     if (k = 27) and (Screen.Cursor = crNone) then ChangeNaviMode;  //esc
-    if (k in [112, 113]) and TryStrToFloat(Edit4.Text, d) then //F1,F2 - farplane
+    if (k in [112, 113]) and StrToFloatKtry(Edit4.Text, d) then //F1,F2 - farplane
     begin
       if k = 112 then d := d * 0.8 else d := d * 1.25;
       Edit4.Text := FloatToStrF(Max(1, Min(10000, d)), ffFixed, 5, 1);
     end;
-    if (k in [114, 115]) and TryStrToFloat(Edit3.Text, d) then //F3,F4 - fov
+    if (k in [114, 115]) and StrToFloatKtry(Edit3.Text, d) then //F3,F4 - fov
     begin
       if k = 114 then d := d * 0.8 else d := d * 1.25;
       Edit3.Text := FloatToStrF(Max(1, Min(360, d)), ffFixed, 5, 1);
@@ -1510,7 +1510,7 @@ begin
     if bUserChange then
     begin
       s := (Sender as TEdit).Text;
-      if not TryStrToFloat(s, d) then
+      if not StrToFloatKtry(s, d) then
         (Sender as TEdit).Text := StrOnlyNumbers(s)
       else
       if Sender = Edit4 then SetZoom; //farplane change
@@ -2257,6 +2257,7 @@ end;
 procedure TFNavigator.SpeedButton27Click(Sender: TObject);
 var E: TEdit;
 begin  //send formula value to main
+    if FormulaGUIForm.RenderRuns then Exit;
     CurrentFindex := FormulaIndex(FocusedSlider);
     Mand3DForm.HAddOn.Formulas[CurrentFindex.X].dOptionValue[CurrentFindex.Y] := AdjustSliderValues[3 + FocusedSlider];
     if FormulaGUIForm.TabControl1.TabIndex = CurrentFindex.X then
@@ -2288,6 +2289,7 @@ end;
 
 procedure TFNavigator.SpeedButton28Click(Sender: TObject);
 begin   //send all fvals to main
+    if FormulaGUIForm.RenderRuns then Exit;
     RoundFvals;
     Mand3DForm.HAddOn := NaviHAddon;
     FormulaGUIForm.TabControl1Change(Sender);
@@ -2425,7 +2427,6 @@ begin  //reset a divers value
            Naviheader.bColorOnIt := Mand3DForm.MHeader.bColorOnIt;
            AdjustSliderPos0Values[9] := Naviheader.bColorOnIt - 1;
          end;
-         AdjustSliderPos0Values[9] := Naviheader.bDFogIt;
        end;
     4: begin
          Naviheader.RStop := Mand3DForm.MHeader.RStop;
@@ -2436,8 +2437,9 @@ begin  //reset a divers value
          AdjustSliderPos0Values[11] := Naviheader.sDEcombS;
        end;
     6: begin
-         Naviheader.sDEcombS := Mand3DForm.MHeader.sDEcombS;
-         AdjustSliderPos0Values[11] := Naviheader.sDEcombS;
+         Naviheader.sDEstop := Mand3DForm.MHeader.sDEstop;
+         DEstopChanged := False;
+         AdjustSliderPos0Values[12] := Naviheader.sDEstop;
        end;
     7: begin
          Naviheader.Iterations := Mand3DForm.MHeader.Iterations;
@@ -2445,6 +2447,9 @@ begin  //reset a divers value
        end;
     else Exit;
     end;
+    bUserChange := False;                // after the keyboard the slider is not centered
+    (FindComponent('TrackBarEx' + IntToStr(FocusedSlider + 7)) as TTrackBarEx).Position := 0;
+    bUserChange := True;
     AdjustSliderValues[6 + FocusedSlider] := AdjustSliderPos0Values[6 + FocusedSlider];
     UpdateDiversLabels;
     Newcalc;

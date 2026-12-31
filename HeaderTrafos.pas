@@ -55,8 +55,7 @@ implementation
 
 uses Math, DivUtils, formulas, CustomFormulas, Mand, SysUtils, LightAdjust,
      Navigator, Animation, Interpolation, PaintThread, Types, DOF, Tiling,
-     FileHandling, Calc, MB3DMaps{, OTrapDEcalc}
-     {$IFNDEF CPUI386}, HeadlessRender{$ENDIF}
+     FileHandling, Calc, MB3DMaps{, OTrapDEcalc}, HeadlessRender
      {$IFDEF FPC_DIAG}, DiagHarness{$ENDIF};
 
 function GetDEstopFactor(Header: TPMandHeader10): Double;
@@ -1011,13 +1010,16 @@ begin
           if bMCTisValid then
           begin
             {$IFDEF CPUI386}
+            if @Header = PreviewHeader then Result.PreviewMaps := PreviewMapTarget;
             if bIniCalcMaps then
             {$ENDIF}
             try
               // Voxel and mesh previews also need the maps on Win64. A later
               // preview may reuse the cache while another render is running.
               IniCalcMaps(@Header);
-              {$IFNDEF CPUI386}
+              {$IFDEF CPUI386}
+              if Result.PreviewMaps <> nil then Result.PreviewMaps^ := CalcMaps;
+              {$ELSE}
               Result.FormulaMaps := CalcMaps;
               {$ENDIF}
             except
@@ -1341,7 +1343,10 @@ begin
           lvMapScale := Power(1.05, HLight.Lights[2].AdditionalByteEx - 30);  //..scale for its+otrap
         end;
         if not LoadLightMapNr(GetDiffMapNr(HLight), DiffColLightMap) then
+        begin
           iColOnOT := iColOnOT and 1; //and?
+          HeadlessMissing('color map ' + IntToStr(GetDiffMapNr(HLight)));
+        end;
       end;
       bFarFog := (HLight.TBoptions and $40000) <> 0;
       i := (HLight.TBoptions shr 23) and $3F;
@@ -1408,7 +1413,10 @@ begin
         if iLightOption[i] = 2 then
         begin             //lightmap
           if not LoadLightMapNr(HLight.Lights[i].LightMapNr, LLightMaps[i]) then
+          begin
             iLightOption[i] := 1;
+            HeadlessMissing('light map ' + IntToStr(HLight.Lights[i].LightMapNr));
+          end;
           BuildRotMatrixS(Pi - HLight.Lights[i].LXpos[0] * Pi * 0.0078125,
                           HLight.Lights[i].LYpos[0] * Pi * 0.0078125,
                           HLight.Lights[i].LZpos[0] * Pi * 0.0078125,

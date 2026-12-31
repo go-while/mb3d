@@ -1483,8 +1483,9 @@ end;
 
 procedure TMCForm.EnableBatchControls;
 begin
-  ClearBatchLstBtn.Enabled := FBatchEntries.Count > 0;
-  RemoveBatchLstEntryBtn.Enabled := FBatchEntries.Count > 0;
+  // A running batch still uses the entries.
+  ClearBatchLstBtn.Enabled := not FInsideBatch and (FBatchEntries.Count > 0);
+  RemoveBatchLstEntryBtn.Enabled := ClearBatchLstBtn.Enabled;
   BatchRenderBtn.Enabled := CountNonRenderedItems > 0;
   BatchRenderBtn.Enabled := not FInsideBatch;
 end;

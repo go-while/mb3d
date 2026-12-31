@@ -23,7 +23,7 @@ procedure CalcMandBlocky;
 
 implementation
 
-uses Math, Mand, HeaderTrafos, LightAdjust, DivUtils, PaintThread, Calc;
+uses Math, Mand, HeaderTrafos, LightAdjust, DivUtils, PaintThread, Calc, Forms;
 
 function CalcBlockyT(Header: TPMandHeader10; PLightVals: TPLightVals; PCTS: TPCalcThreadStats;
                      PsiLight5: TPsiLight5; hSLoffset: Integer; FSIstart: PtrInt; FSIoffset: Integer; hRect: TRect): Boolean;
@@ -95,6 +95,7 @@ begin
       LastY := 3;
       repeat
         Delay(250);
+        Mand3DForm.UsePicSize;
         c := 0;
         y := CalcRect.Bottom - CalcRect.Top;
         for i := 1 to PCTS.iTotalThreadCount do if PCTS.CTrecords[i].isActive > 0 then
@@ -108,7 +109,7 @@ begin
           LastY := ((y - 3) and $FFF8) + 3;
           PaintRowsNoThreadBlocky(LYt - 3, Min(LastY + 4, CalcRect.Bottom - CalcRect.Top));
         end;
-      until c = 0;
+      until (c = 0) or Application.Terminated;
     end;
 end;
 
