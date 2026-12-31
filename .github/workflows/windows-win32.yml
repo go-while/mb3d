@@ -1,4 +1,4 @@
-name: Windows Win32 reference
+name: Windows reference
 
 # Builds the unchanged i386-win32 target with the documented toolchain
 # (Lazarus 4.4, FPC 3.2.2) on real Windows and renders every sample scene.
@@ -48,60 +48,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "lazbuild failed ($LASTEXITCODE)" }
           if (-not (Test-Path Mandelbulb3D.exe)) { throw 'Mandelbulb3D.exe was not produced' }
 
-      # A scene passes only if the program exits 0 within the time limit and
-      # writes an image that is not a single colour. No golden images yet.
-      # 200x150 is the render size: the program divides the saved PNG by the
-      # scene's anti-aliasing scale.
+      # Test8.m3p needs --compact8, which only the Win64 program has, so
+      # the Win32 job skips it and the Win64 job renders it.
       - name: Render sample scenes
         shell: pwsh
-        timeout-minutes: 60
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          New-Item -ItemType Directory -Force renders | Out-Null
-          $failed = 0
-          $scenes = Get-ChildItem M3Parameter -Filter *.m3p | Sort-Object Name
-          if ($scenes.Count -eq 0) { throw 'no scenes found' }
-          foreach ($s in $scenes) {
-            $png = Join-Path $PWD "renders\$($s.BaseName).png"
-            $start = Get-Date
-            Remove-Item mb3d_startup.log -ErrorAction SilentlyContinue
-            $p =Start-Process .\Mandelbulb3D.exe -PassThru -ArgumentList '--render', "`"$($s.FullName)`"", '--output', "`"$png`"", '--width', '200', '--height', '150', '--threads', '1'
-            $null = $p.Handle  # keeps ExitCode readable after the process ends
-            if (-not $p.WaitForExit(120000)) {
-              $p.Kill(); $p.WaitForExit()
-              $result = 'timeout'
-            } elseif ($p.ExitCode -ne 0) {
-              $result = "exit $($p.ExitCode)"
-            } elseif (-not (Test-Path -LiteralPath $png)) {
-              $result = 'no image'
-            } else {
-              $result = 'blank image'
-              try {
-                $bmp = [System.Drawing.Bitmap]::new($png)
-                $first = $bmp.GetPixel(0, 0).ToArgb()
-                for ($y = 0; $y -lt $bmp.Height -and $result -ne 'ok'; $y++) {
-                  for ($x = 0; $x -lt $bmp.Width; $x++) {
-                    if ($bmp.GetPixel($x, $y).ToArgb() -ne $first) { $result = 'ok'; break }
-                  }
-                }
-                $bmp.Dispose()
-              } catch { $result = 'unreadable image' }
-            }
-            if ($result -ne 'ok') {
-              $failed++
-              # the next scene rewrites this log
-              if (Test-Path mb3d_startup.log) { Copy-Item mb3d_startup.log "renders\$($s.BaseName).log" }
-            }
-            $row = [pscustomobject]@{ scene = $s.Name; result = $result; seconds = [math]::Round(((Get-Date) - $start).TotalSeconds, 1) }
-            $row | Export-Csv renders\summary.csv -Append -NoTypeInformation
-            Write-Host "$($row.result)`t$($row.seconds)s`t$($row.scene)"
-          }
-          $line = "$($scenes.Count - $failed) of $($scenes.Count) scenes passed"
-          Write-Host $line
-          $line >> $env:GITHUB_STEP_SUMMARY
-          Import-Csv renders\summary.csv | Where-Object result -ne 'ok' |
-            ForEach-Object { "- $($_.result): $($_.scene)" >> $env:GITHUB_STEP_SUMMARY }
-          if ($failed -gt 0) { exit 1 }
+        timeout-minutes: 90
+        run: >-
+          .github/scripts/render-scenes.ps1 -Exe Mandelbulb3D.exe
+          -Skip 'Test8.m3p' -Slow 'ImpossibleWorld dIFS.m3p'
 
       - name: Upload build and renders
         if: always()
@@ -112,6 +66,46 @@ jobs:
             build.log
             mb3d_startup.log
             Mandelbulb3D.exe
+            renders/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  win64:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: gcarreno/setup-lazarus@3ee9d77e0c771b37c1069f218cb68bd5ce7c30fe # v3.4.1
+        with:
+          lazarus-version: '4.0'
+          with-cache: 'false'
+
+      - name: Build
+        shell: pwsh
+        run: |
+          lazbuild --build-mode=Win64 --cpu=x86_64 --os=win64 --widgetset=win32 Mandelbulb3D.lpi 2>&1 | Tee-Object build.log
+          if ($LASTEXITCODE -ne 0) { throw "lazbuild failed ($LASTEXITCODE)" }
+          if (-not (Test-Path Mandelbulb3D64.exe)) { throw 'Mandelbulb3D64.exe was not produced' }
+
+      - name: Render sample scenes
+        shell: pwsh
+        timeout-minutes: 90
+        run: >-
+          .github/scripts/render-scenes.ps1 -Exe Mandelbulb3D64.exe
+          -Compact8 'Test8.m3p' -Slow 'ImpossibleWorld dIFS.m3p'
+
+      - name: Upload build and renders
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: win64-reference
+          path: |
+            build.log
+            mb3d_startup.log
+            Mandelbulb3D64.exe
             renders/
           if-no-files-found: ignore
           retention-days: 14
