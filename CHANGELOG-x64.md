@@ -6,15 +6,15 @@ RC.4 fixes problems with stopping renders, saving unfinished images and changing
 
 ### Rendering and saving
 
-- If you press Stop during a tile’s final repaint, the series stops and leaves that tile for the next run. A refused Close also cancels the pending tile save.
+- If you press Stop during a tile’s final repaint, the series stops without saving that tile. Closing the window during the repaint also cancels the pending save if the program has to wait for painting to stop.
 - The program waits for the last hard-shadow rows to be painted before saving batch output. Opening another image waits for the previous image’s painters to finish.
-- Size changes during a calculation apply to the next picture. Rotation reset is disabled during rendering.
+- Changing the image size in the main window during a calculation leaves the current picture’s dimensions unchanged. Rotation reset is disabled during rendering.
 - Mutation previews keep their formula state separate from the main calculation. A stalled preview worker can still use CPU and memory until the program exits.
 
 ### Batch rendering and animation
 
 - Stopping a batch during automatic depth of field returns control to the batch list. The Monte Carlo batch list blocks Clear and Del Entry while the batch runs.
-- Animation frame names keep embedded dots. Existing frames stay in place until a replacement is saved.
+- Animation frame names keep embedded dots. Existing frames stay in place until the program starts writing their replacements.
 
 ### Command-line rendering
 
