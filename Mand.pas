@@ -3433,6 +3433,8 @@ begin
       if RepaintCounts[y] > 0 then Inc(c);
       if RepYact[y] < ymin then ymin := RepYact[y];
     end;
+    // A painter can advance between the two row reads. The CLI only needs the final image.
+    if HeadlessMode and (c > 0) then Exit;
     if ymin >= RepaintYact then
       UpdateScaledImage(RepaintYact div ImageScale, ymin div ImageScale);
     RepaintYact := ymin;
