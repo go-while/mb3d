@@ -18,7 +18,7 @@ The port is a release candidate. The desktop editor and the command-line rendere
 
 | Area | State in RC.4 |
 |------|---------------|
-| Formulas | Eight built-ins, all 460 stock formulas and 37 by Edgar Malinovsky run as native 64-bit code. Edited or unknown `.m3f` files are refused. They still need Win32. |
+| Formulas | Eight standard built-ins, the legacy `testIFS` plane, all 460 stock formulas and 37 by Edgar Malinovsky run as native 64-bit code. Edited or unknown `.m3f` files are refused. They still need Win32. |
 | Example scenes | 79 of the 80 scenes in `M3Parameter` render normally. `Test8.m3p` uses eight slots and renders only from the command line with `--compact8`. |
 | Speed | Against Win32 in seven benchmark cases, three were 18–33% faster, three about equal and one 10% slower. |
 | Memory | Images can be larger than the 32-bit address space allows. One 120-megapixel image was rendered without tiling. Small renders used about 20–22 MiB more RAM than Win32. |
@@ -47,7 +47,7 @@ This project builds on the work of many talented people:
 
 - Fully ported to **Free Pascal (FPC 3.2.2) / Lazarus 4.4** — Delphi support removed
 - **Headless CLI rendering** for scripting and automation
-- A **native Win64 build** next to the Win32 build. Win32 has the original formula library. Win64 runs eight built-ins and 460 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
+- A **native Win64 build** next to the Win32 build. Win32 has the original formula library. Win64 runs eight standard built-ins, the legacy `testIFS` plane and 460 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
 
 ### Desktop themes
 
@@ -381,7 +381,7 @@ In the 'Rotation' menu: You can change the rotation angles by hand, but you must
 
 Calc-: Calculates a 8x8 blocky image, for example to roughly locate structures to preview with a selective recalculation in the postprocessing formular. Calculate 3D: Main rendering of the current parameters. Choose the options for hard and ambient shadows in the postprocessing formular before if you want them to be calculated automatically or to disable the automatic calculation. Formulas, Postprocess and Lighting: Brings up the specific formulars for making changes. Right click on these buttons to choose from the sticky options. 
 
-Note: The image size is limited because a 32 bit program can use only about 2 to 3 GB of memory, dependend on the operating system and its settings. Some postprocessings need also additional memory (SSAO15, DoF), so the absolute limit would be 100 megapixel, but to use postprocessings and not run into any trouble, i suggest to go no much higher than 50 MPixel.
+Note for Win32: The image size is limited because a 32 bit program can use only about 2 to 3 GB of memory, dependend on the operating system and its settings. Some postprocessings need also additional memory (SSAO15, DoF), so the absolute limit would be 100 megapixel, but to use postprocessings and not run into any trouble, i suggest to go no much higher than 50 MPixel. Win64 does not have this memory limit. There, each side can have up to 30,000 pixels if the computer has enough RAM.
 
 For huge renderings the new 'Big renders' tool is available in the 'Utilities' tab on the top-left corner of the program.
 
