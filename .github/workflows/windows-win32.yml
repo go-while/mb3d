@@ -1,10 +1,10 @@
-name: Windows reference
+name: Windows fixed-seed comparison
 
 # Compare both targets with RC.3 on Windows using the same toolchain per pair.
 
 on:
   push:
-    branches: ['test/**']
+    branches: [test/rc4-seeded]
 
 permissions:
   contents: read
@@ -38,6 +38,10 @@ jobs:
           # Mandelbulb3D.lpi names C:\FPC\3.2.2; --compiler does not cover its packages
           New-Item -ItemType Junction -Path C:\FPC\3.2.2 -Target C:\lazarus\fpc\3.2.2 -Force | Out-Null
 
+      - name: Set candidate sampling seed
+        shell: pwsh
+        run: .github/actions/compare-rc3/seed.ps1
+
       - name: Build
         shell: pwsh
         run: |
@@ -64,7 +68,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: win32-reference
+          name: win32-fixed-seed
           path: |
             build.log
             mb3d_startup.log
@@ -88,6 +92,10 @@ jobs:
           lazarus-version: '4.0'
           with-cache: 'false'
 
+      - name: Set candidate sampling seed
+        shell: pwsh
+        run: .github/actions/compare-rc3/seed.ps1
+
       - name: Build
         shell: pwsh
         run: |
@@ -110,7 +118,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: win64-reference
+          name: win64-fixed-seed
           path: |
             build.log
             mb3d_startup.log

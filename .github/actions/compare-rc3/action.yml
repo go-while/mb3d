@@ -19,6 +19,7 @@ runs:
       env:
         TARGET: ${{ inputs.target }}
       run: |
+        & ..\.github\actions\compare-rc3\seed.ps1
         if ($env:TARGET -eq 'win32') {
           $fpc = 'C:\lazarus\fpc\3.2.2\bin\i386-win32\ppc386.exe'
           & 'C:\lazarus\lazbuild.exe' "--primary-config-path=$env:RUNNER_TEMP\rc3cfg" --lazarusdir=C:\lazarus `
@@ -71,7 +72,7 @@ runs:
         }
         $rows | Export-Csv renders\rc3-comparison.csv -NoTypeInformation
         $diffs = @($rows | Where-Object Changed -gt 0 | Sort-Object MeanAbsRGBA -Descending)
-        $summary = "RC.3 comparison for $($scenes.Count) scenes found $($diffs.Count) with different pixels. Random sampling can vary between runs."
+        $summary = "Fixed-seed RC.3 comparison for $($scenes.Count) scenes found $($diffs.Count) with different pixels. Both builds use startup seed 12345."
         Write-Host $summary
         $summary >> $env:GITHUB_STEP_SUMMARY
         $diffs | ConvertTo-Csv -NoTypeInformation | ForEach-Object { Write-Host "DIFF $_" }
