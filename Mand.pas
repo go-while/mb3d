@@ -2441,6 +2441,9 @@ begin
             if (c = 4) and ((MCalcThreadStats.iAllProcessingOptions and $FFF0) = 0) and
                (MCalcThreadStats.iAllProcessingOptions <> 0) then  //calcambsh only if no more calcs... or repaint seperate also in this function
               RepaintMand3D(True)
+            // Preview rows can predate the hard-shadow flags. Relight before the CLI saves.
+            else if HeadlessMode and (c = 3) and ((MCalcThreadStats.iAllProcessingOptions and 4) <> 0) then
+              RepaintMand3D(True)
             // Depth of field has already updated the bitmap and cleared
             // the options. A fresh lighting pass would overwrite that image.
             else if (c < 4) and (MCalcThreadStats.iAllProcessingOptions <> 0) and

@@ -2096,8 +2096,8 @@ begin
         Inc(y, ppYinc);
       end;
     finally
-      Dec(RepaintCounts[ppThreadID]);// := 0; //dec?
       if RepaintCounter = ppLocalCounter then RepYact[ppThreadID] := ppHeight - 1 else RepYact[ppThreadID] := 0;
+      Dec(RepaintCounts[ppThreadID]);  // Timer8 needs the final row before it can save
       PostMessage(ppMessageHwnd, WM_ThreadReady, 0, 3);
     end;
 end;
