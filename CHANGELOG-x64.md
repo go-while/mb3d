@@ -1,5 +1,29 @@
 # Mandelbulb 3D x64 changelog
 
+## mb3d-x64-v0.1.1-rc.4 (2027-01-01)
+
+RC.4 fixes problems with stopping renders, saving unfinished images and changing scenes while a calculation is running.
+
+### Rendering and saving
+
+- If you press Stop during a tile’s final repaint, the series stops without saving that tile. Closing the window during the repaint also cancels the pending save if the program has to wait for painting to stop.
+- The program waits for the last hard-shadow rows to be painted before saving batch output. Opening another image waits for the previous image’s painters to finish.
+- Changing the image size in the main window during a calculation leaves the current picture’s dimensions unchanged. Rotation reset is disabled during rendering.
+- Mutation previews keep their formula state separate from the main calculation. A stalled preview worker can still use CPU and memory until the program exits.
+
+### Batch rendering and animation
+
+- Stopping during automatic depth of field no longer saves the unfinished picture, in a batch or with “Start rendering and save M3I”. Stopping a batch there returns control to the batch list. The Monte Carlo batch list blocks Clear and Del Entry while the batch runs.
+- Animation frame names keep embedded dots. Existing frames stay in place until the program starts writing their replacements.
+
+### Command-line rendering
+
+- Give `--output` a filename ending in `.png`, `.jpg`, `.jpeg` or `.bmp`. If you specify `--format`, it must match the extension.
+- Save the scene as a whole picture before rendering. The command rejects scenes set to a single tile of a larger image.
+- A missing background picture, light map or diffuse color map from the Lighting window produces a warning. Missing frames in map sequences can still leave a blank map without a warning.
+
+---
+
 ## mb3d-x64-v0.1.1-rc.3 (2026-12-30)
 
 This Win64 release candidate spreads rendering work across available threads, reduces command-line startup work and fixes several ways a Monte Carlo batch could get stuck after Stop.
