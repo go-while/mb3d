@@ -13,7 +13,7 @@ RC.4 fixes problems with stopping renders, saving unfinished images and changing
 
 ### Batch rendering and animation
 
-- Stopping a batch during automatic depth of field returns control to the batch list. The Monte Carlo batch list blocks Clear and Del Entry while the batch runs.
+- Stopping during automatic depth of field no longer saves the unfinished picture, in a batch or with “Start rendering and save M3I”. Stopping a batch there returns control to the batch list. The Monte Carlo batch list blocks Clear and Del Entry while the batch runs.
 - Animation frame names keep embedded dots. Existing frames stay in place until the program starts writing their replacements.
 
 ### Command-line rendering

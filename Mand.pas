@@ -2542,6 +2542,11 @@ begin
                   end;
                   ProgressBar1.Visible := False;
                   MCalcThreadStats.iAllProcessingOptions := 0;
+                  if MCalcStop then  // Do not save a picture without its full depth of field.
+                  begin
+                    SaveM3IfileAuto := False;
+                    if BatchStatus > 0 then BatchStatus := -1;
+                  end;
                 end;
           end;
         end;
