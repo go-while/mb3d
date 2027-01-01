@@ -1,7 +1,6 @@
 name: Windows reference
 
-# Builds the unchanged i386-win32 target with the documented toolchain
-# (Lazarus 4.4, FPC 3.2.2) on real Windows and renders every sample scene.
+# Compare both targets with RC.3 on Windows using the same toolchain per pair.
 
 on:
   push:
@@ -57,6 +56,10 @@ jobs:
           .github/scripts/render-scenes.ps1 -Exe Mandelbulb3D.exe
           -Skip 'Test8.m3p' -Slow 'ImpossibleWorld dIFS.m3p'
 
+      - uses: ./.github/actions/compare-rc3
+        with:
+          target: ${{ github.job }}
+
       - name: Upload build and renders
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -67,6 +70,8 @@ jobs:
             mb3d_startup.log
             Mandelbulb3D.exe
             renders/
+            rc3/build.log
+            rc3/renders/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -97,6 +102,10 @@ jobs:
           .github/scripts/render-scenes.ps1 -Exe Mandelbulb3D64.exe
           -Compact8 'Test8.m3p' -Slow 'ImpossibleWorld dIFS.m3p'
 
+      - uses: ./.github/actions/compare-rc3
+        with:
+          target: ${{ github.job }}
+
       - name: Upload build and renders
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -107,5 +116,7 @@ jobs:
             mb3d_startup.log
             Mandelbulb3D64.exe
             renders/
+            rc3/build.log
+            rc3/renders/
           if-no-files-found: ignore
           retention-days: 14

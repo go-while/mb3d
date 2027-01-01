@@ -1,0 +1,77 @@
+name: Compare sample renders with RC.3
+description: Render RC.3 with the same Windows toolchain and report decoded pixel differences.
+inputs:
+  target:
+    description: win32 or win64
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        ref: e6427566c5590bb99300e9a56561aafb3939617d # mb3d-x64-v0.1.1-rc.3
+        path: rc3
+        persist-credentials: false
+
+    - name: Build and render RC.3
+      shell: pwsh
+      working-directory: rc3
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        if ($env:TARGET -eq 'win32') {
+          $fpc = 'C:\lazarus\fpc\3.2.2\bin\i386-win32\ppc386.exe'
+          & 'C:\lazarus\lazbuild.exe' "--primary-config-path=$env:RUNNER_TEMP\rc3cfg" --lazarusdir=C:\lazarus `
+            "--compiler=$fpc" --cpu=i386 --os=win32 --build-all Mandelbulb3D.lpi 2>&1 | Tee-Object build.log
+          $options = @{ Exe = 'Mandelbulb3D.exe'; Skip = 'Test8.m3p' }
+        } elseif ($env:TARGET -eq 'win64') {
+          lazbuild --build-mode=Win64 --cpu=x86_64 --os=win64 --widgetset=win32 Mandelbulb3D.lpi 2>&1 | Tee-Object build.log
+          $options = @{ Exe = 'Mandelbulb3D64.exe'; Compact8 = 'Test8.m3p' }
+        } else { throw "Unknown target $env:TARGET" }
+        if ($LASTEXITCODE -ne 0) { throw "RC.3 build failed ($LASTEXITCODE)" }
+        & ..\.github\scripts\render-scenes.ps1 @options -Slow 'ImpossibleWorld dIFS.m3p'
+        if ($LASTEXITCODE -ne 0) { throw 'RC.3 render failed' }
+
+    - name: Compare decoded pixels
+      shell: pwsh
+      run: |
+        Add-Type -AssemblyName System.Drawing
+        $scenes = @(Get-ChildItem rc3\renders -File -Filter *.png | Sort-Object Name)
+        $current = @(Get-ChildItem renders -File -Filter *.png)
+        if (!$scenes.Count -or $current.Count -ne $scenes.Count) { throw 'Different or empty scene sets' }
+
+        # Scene downscaling affects the PNG dimensions. Compare each pair at its saved size.
+        $rows = foreach ($scene in $scenes) {
+          $path = Join-Path $PWD "renders\$($scene.Name)"
+          $a = [System.Drawing.Bitmap]::new($scene.FullName)
+          $b = [System.Drawing.Bitmap]::new($path)
+          try {
+            if ($a.Width -ne $b.Width -or $a.Height -ne $b.Height) { throw "Size mismatch for $($scene.Name)" }
+            $changed = $peak = $sum = 0
+            for ($y = 0; $y -lt $a.Height; $y++) {
+              for ($x = 0; $x -lt $a.Width; $x++) {
+                $p = $a.GetPixel($x, $y)
+                $q = $b.GetPixel($x, $y)
+                if ($p.ToArgb() -eq $q.ToArgb()) { continue }
+                $changed++
+                foreach ($channel in 'R','G','B','A') {
+                  $delta = [Math]::Abs([int]$p.$channel - [int]$q.$channel)
+                  $peak = [Math]::Max($peak, $delta)
+                  $sum += $delta
+                }
+              }
+            }
+            $pixels = $a.Width * $a.Height
+            [pscustomobject]@{ Scene = $scene.Name; Pixels = $pixels; Changed = $changed
+              MaxChannel = $peak; MeanAbsRGBA = [Math]::Round($sum / (4 * $pixels), 6) }
+          } finally {
+            $a.Dispose()
+            $b.Dispose()
+          }
+        }
+        $rows | Export-Csv renders\rc3-comparison.csv -NoTypeInformation
+        $diffs = @($rows | Where-Object Changed -gt 0 | Sort-Object MeanAbsRGBA -Descending)
+        $summary = "RC.3 comparison for $($scenes.Count) scenes found $($diffs.Count) with different pixels. Random sampling can vary between runs."
+        Write-Host $summary
+        $summary >> $env:GITHUB_STEP_SUMMARY
+        $diffs | ConvertTo-Csv -NoTypeInformation | ForEach-Object { Write-Host "DIFF $_" }
