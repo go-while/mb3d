@@ -1,6 +1,8 @@
-# Mandelbulb 3D
+# Mandelbulb 3D for Win64
 
-**Version 1.9.9.1.38** — FPC/Lazarus port
+**64-bit Windows preview, v0.1.1-rc.4** · based on the FPC/Lazarus version 1.9.9.1.38
+
+[Download](https://github.com/go-while/mb3d-x64/releases) · [Website](https://mb3d.batjorge.com/) · [Changes](CHANGELOG-x64.md) · [Benchmarks](https://mb3d.batjorge.com/benchmarks.html)
 
 <a name='about'></a>
 
@@ -8,7 +10,21 @@
 
 Mandelbulb 3D (MB3D) is a free, open-source 3D fractal rendering application for Windows. It generates stunning 3D views of Mandelbulb, Mandelbox, and hundreds of other fractal types using distance estimation (DE) ray marching.
 
-This is a fork of the original Mandelbulb 3D, ported from Delphi to [Free Pascal](https://www.freepascal.org/) / [Lazarus](https://www.lazarus-ide.org/) and maintained independently.
+This repository ports it from 32-bit to 64-bit Windows. It is a fork of [cleoag/mb3d](https://github.com/cleoag/mb3d), which moved the original program from Delphi to [Free Pascal](https://www.freepascal.org/) / [Lazarus](https://www.lazarus-ide.org/). The Win64 source is on the `master-x64` branch.
+
+### State of the Win64 port
+
+The port is a release candidate. The desktop editor and the command-line renderer both work. Keep the Win32 version installed while you try it, and keep copies of your scenes.
+
+| Area | State in RC.4 |
+|------|---------------|
+| Formulas | Eight built-ins, all 460 stock formulas and 37 by Edgar Malinovsky run as native 64-bit code. Edited or unknown `.m3f` files are refused. They still need Win32. |
+| Example scenes | 79 of the 80 scenes in `M3Parameter` render normally. `Test8.m3p` uses eight slots and renders only from the command line with `--compact8`. |
+| Speed | Against Win32 in seven benchmark cases, three were 18–33% faster, three about equal and one 10% slower. |
+| Memory | Images can be larger than the 32-bit address space allows. One 120-megapixel image was rendered without tiling. Small renders used about 20–22 MiB more RAM than Win32. |
+| Testing | Desktop checks and benchmarks ran under Wine. On native Windows, GitHub runs built the program and rendered all 80 example scenes from the command line. The desktop still needs testing there. |
+
+To start, extract the whole ZIP to a new writable folder, run `Mandelbulb3D64.exe`, open `M3Parameter\ABoxScale2Start.m3p` and press **Calculate 3D**. Please report problems with the release name and your Windows or Wine version.
 
 ### Acknowledgments
 
@@ -31,7 +47,7 @@ This project builds on the work of many talented people:
 
 - Fully ported to **Free Pascal (FPC 3.2.2) / Lazarus 4.4** — Delphi support removed
 - **Headless CLI rendering** for scripting and automation
-- Win32 has the original formula library. The experimental Win64 build runs eight built-ins and 460 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
+- A **native Win64 build** next to the Win32 build. Win32 has the original formula library. Win64 runs eight built-ins and 460 stock formulas, plus 37 optional formulas by Edgar Malinovsky.
 
 ### Desktop themes
 
@@ -95,7 +111,7 @@ Example with default installation paths on Windows:
 
 Output: `Mandelbulb3D.exe` in the project root directory.
 
-### Experimental Win64 application
+### Build and use the Win64 version
 
 Open `Mandelbulb3D.lpi` in the IDE, select the Win64 build mode and build.
 With the Win64 compiler and Lazarus on your Windows path you can also run
@@ -113,7 +129,7 @@ Mandelbulb3D64.exe --render M3Parameter\ABoxScale2Start.m3p --output box.png --w
 
 Use the supplied data directories beside the executable. Run each build in
 a writable directory with its own preferences. Keep a copy of the input
-before editing scenes in an experimental build.
+before editing scenes in a preview build.
 
 - Win64 supports Integer Power, Real Power, Quaternion, Tricorn, Amazing
   Box, Bulbox, Folding Int Pow and Aexion C. Start with the supplied box or
@@ -203,6 +219,8 @@ Headless rendering mode for scripting and automation:
 ```bash
 Mandelbulb3D.exe --render input.m3p --output result.png [--width 1920] [--height 1080] [--threads 8]
 ```
+
+The Win64 program is `Mandelbulb3D64.exe` and takes the same options.
 
 Supported output formats: PNG, JPG, BMP. The output name must end in `.png`,
 `.jpg`, `.jpeg` or `.bmp`, and the picture is saved under exactly that name.
@@ -333,7 +351,7 @@ The project was originally built with Delphi and has been fully ported to Free P
 
 ## INSTALLATION
 
-An installation is not necessary, extract the whole archive to a folder of your choice and start the program by clicking on **Mandelbulb3D.exe**. If the formulas are not all available, specify the formula directory by clicking on the 'Initial directories' button in the 'INI' tab.
+An installation is not necessary, extract the whole archive to a folder of your choice and start the program by clicking on **Mandelbulb3D64.exe** (Win64) or **Mandelbulb3D.exe** (Win32). If the formulas are not all available, specify the formula directory by clicking on the 'Initial directories' button in the 'INI' tab.
 
 
 
